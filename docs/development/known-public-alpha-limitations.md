@@ -288,16 +288,18 @@ Whether a splat limit keeps you below that depends on how the asset was imported
 
 - **Imported automatically** (a `.ply` or `.spz` dropped into the project and imported with
   Godot's default options): this uses the Ultra import preset, which sets no splat-count cap
-  and full density. The renderer treats such an asset as full-fidelity and budgets for its whole splat
-  count, not the node's `max_splat_count`. On this route no splat limit applies, so a scene
-  with more than about 1.8 million splats in view can reach the cap on either node.
+  and full density.
 - **Imported through the module's import dialog** with its preselected settings: this uses
-  the Desktop preset, which keeps at most 750,000 splats at 0.7 density. The node's
-  `max_splat_count` then also applies. It is 500,000 on a default `GaussianSplatNode3D`,
-  because its Balanced quality preset sets that when the node is created. That comes to about
-  28 million records, or 3.6× under the cap. It is 1,000,000 on `GaussianSplatWorld3D` or on
-  the node's Quality preset, so the asset's 750,000 is the binding limit. That comes to about
-  42 million records, or 2.4×.
+  the Desktop preset, which keeps at most 750,000 splats at 0.7 density. That comes to about
+  42 million records for one such asset, or 2.4× under the cap.
+
+The node's `max_splat_count` applies to both. It is 4,000,000 on a default
+`GaussianSplatNode3D` and 1,000,000 on `GaussianSplatWorld3D`. All splat objects in a view
+share it, and an object that does not fit is left out whole
+([#2035](https://github.com/klausi3D/godotGS/issues/2035)). So a default object scene with
+more than about 1.8 million splats in view can reach the record cap.
+Objects whose records do not fit are left out whole, too. In both cases the node shows a
+warning in the scene tree, and the Output panel names it.
 
 Any other import preset or node quality setting changes these figures. The condition that
 matters is the one above: more than about 1.8 million splats in view at 1080p.

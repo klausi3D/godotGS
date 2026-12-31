@@ -1403,7 +1403,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Instanc
 
     LocalVector<Transform3D> instance_transforms;
     instance_transforms.push_back(Transform3D());
-    orchestrator.render_instanced(nullptr, GaussianSplatManager::SharedDynamicAssetHandle(),
+    orchestrator.render_instanced(nullptr,
             Transform3D(), Projection(), Projection(), instance_transforms);
 
     CHECK_MESSAGE(!prepare_called, "Expected readiness gate to skip frame preparation callback");
@@ -3628,7 +3628,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Serial 
     instance_transforms.push_back(Transform3D(Basis(), Vector3(-2.0f, 0.0f, 0.0f)));
     REQUIRE(instance_transforms.size() > 1);
 
-    renderer->render_instanced(&render_data, GaussianSplatManager::SharedDynamicAssetHandle(),
+    renderer->render_instanced(&render_data,
             world_to_camera, projection, projection, instance_transforms);
     end_pipeline_frame(renderer);
 

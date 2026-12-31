@@ -482,8 +482,7 @@ bool GaussianSplatSceneDirector::test_world_mutex_free_within(uint32_t p_msec) c
 #endif
 
 void GaussianSplatSceneDirector::on_scene_processed() {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs && !rs->is_on_render_thread()) { keep_publication_last(); }
+    keep_publication_last();
 }
 
 void GaussianSplatSceneDirector::keep_publication_last() {
@@ -645,7 +644,13 @@ uint64_t GaussianSplatSceneDirector::test_build_drawn_rows(const RID &p_scenario
 }
 #endif
 
+void GaussianSplatSceneDirector::_rebuild_stale_assets() {
+    GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+    for (KeyValue<RID, SharedWorld> &E : world_registry) { E.value.instance_store.rebuild_stale_assets(); }
+}
+
 void GaussianSplatSceneDirector::_publish_drawn_state() {
+    _rebuild_stale_assets(); // Also without a render thread: this is the last receiver, so the frame's setters are all in (#2028).
     RenderingServer *rs = RenderingServer::get_singleton();
     if (!rs || rs->is_on_render_thread()) { return; } // The main thread draws: it reads the registry itself.
 #ifdef TESTS_ENABLED
@@ -1182,29 +1187,14 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 		return true;
 	}
 
-	record->asset = p_asset;
-	record->full_fidelity = _asset_requests_full_fidelity_runtime(p_asset);
-	if (record->data.is_null() || record->edited_version != edited_version || record->payload_version != payload_version) {
-		Ref<GaussianData> refreshed_data;
-		if (!_populate_gaussian_data_from_asset(p_asset, refreshed_data)) {
-			GS_LOG_WARN_DEFAULT("[GaussianSplatSceneDirector] Failed to rebuild GaussianData from asset.");
-			// #798 review round 4: a failed rebuild must EVICT, not preserve. See
-			// _evict_asset_data() for why returning with the previous payload still
-			// installed is the worse of the two outcomes.
-			_evict_asset_data(*record);
-			return false;
-		}
-		record->data = refreshed_data;
-		record->edited_version = edited_version;
-		record->payload_version = payload_version;
-		_bump_instance_generation(instance_generation);
-		bump_asset_generation();
+	if (!refresh_asset(p_asset, p_asset_id)) {
+		return false;
 	}
 	record->refcount++;
 	return true;
 }
 
-bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<GaussianSplatAsset> &p_asset, uint64_t p_asset_id) {
+bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<GaussianSplatAsset> &p_asset, uint64_t p_asset_id, bool p_may_wait) {
 	assets_changed = true;
 	if (p_asset.is_null()) {
 		return false;
@@ -1224,6 +1214,12 @@ bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<Gaussian
 	if (!record->data.is_null() && record->edited_version == edited_version && record->payload_version == payload_version) {
 		return true;
 	}
+	if (p_may_wait && p_asset->is_open_for_setters()) {
+		record->stale = true;
+		has_stale_assets = true;
+		return true;
+	}
+	record->stale = false;
 	Ref<GaussianData> refreshed_data;
 	if (!_populate_gaussian_data_from_asset(p_asset, refreshed_data)) {
 		GS_LOG_WARN_DEFAULT("[GaussianSplatSceneDirector] Failed to refresh GaussianData from asset.");
@@ -1238,6 +1234,19 @@ bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<Gaussian
 	_bump_instance_generation(instance_generation);
 	bump_asset_generation();
 	return true;
+}
+
+void GaussianSplatSceneDirector::InstanceStore::rebuild_stale_assets() {
+	if (!has_stale_assets) {
+		return;
+	}
+	has_stale_assets = false;
+	for (KeyValue<uint64_t, AssetRecord> &E : asset_records) {
+		if (E.value.stale) {
+			refresh_asset(E.value.asset, E.key, false);
+		}
+	}
+	rebuild_sort_identity(); // The number of splats may have changed.
 }
 
 void GaussianSplatSceneDirector::InstanceStore::release_asset(uint64_t p_asset_id) {

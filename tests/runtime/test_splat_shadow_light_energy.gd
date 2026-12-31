@@ -16,7 +16,9 @@ extends SceneTree
 # large that the renderer takes the sun's shadow per pixel instead of per splat (the receiver grid in tile_binning.glsl).
 # Everything but the last point runs with direct_light_scale 0.5, for which the limits were set: a lamp's own light grows with it.
 #
+# A second view checks the whole RGB image after switching off a previously active shadow.
 # GODOTGS_SHADOW_ENERGY_IMAGES=<dir> writes images for a person to look at.
+# Append -- keep-light-on to leave the light burning in the zero-energy image. The comparison must fail.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SCENARIO := "Splat Shadows Follow Light Energy"
@@ -32,7 +34,7 @@ const SHADOW_AT := Vector2(0.0, 0.0) # On the wall, behind the box.
 const LIT_AT := Vector2(-1.7, 0.0)
 
 var _report := GsRuntimeReport.new(SCENARIO)
-var _metrics := {"shadow_energy_status": "not_started", "curves": {}}
+var _metrics := {"shadow_energy_status": "not_started", "curves": {}, "side_views": {}}
 var _deadline := 0
 var _failed := false
 var _scene: Node3D
@@ -187,6 +189,9 @@ func _picture() -> Image:
 	while equal < 3:
 		await GsRuntimeReport.frame_drawn()
 		var img := get_root().get_texture().get_image()
+		if img == null or img.is_empty() or img.get_size() != VIEW:
+			_fail("missing or incorrectly sized wall image")
+			return null
 		equal = equal + 1 if previous != null and img.get_data() == previous.get_data() else 0
 		previous = img
 		if not _check(Time.get_ticks_msec() < limit, "the picture never stood still"):
@@ -290,7 +295,43 @@ func _run_light(receiver: String, kind: String, plain: Array) -> bool:
 	if negative.is_empty() or not _check(absf(negative[0] - baked) < STEP and negative[1] < plain[1] - 0.03, "%s: negative light: %s, without a light %s" % [what, negative.slice(0, 2), plain.slice(0, 2)]):
 		return false
 	light.free()
-	return true
+	return await _side_view(receiver, kind)
+
+
+# Switch the same white light from lit to shadowed to zero, then remove it.
+# The two last pictures must agree even at the edge of the former shadow.
+func _side_view(receiver: String, kind: String) -> bool:
+	var label := "%s_%s_side" % [receiver, kind]
+	var original := _camera.transform
+	_camera.look_at_from_position(Vector3(1.5, 0.0, 3.0), Vector3.ZERO)
+	var light := _light(kind)
+	light.light_energy = 1.0
+	light.shadow_enabled = false
+	_scene.add_child(light)
+	var lit := await _measure(label + "_lit")
+	light.shadow_enabled = true
+	var shadow := await _measure(label + "_shadow")
+	if not OS.get_cmdline_user_args().has("keep-light-on"):
+		light.light_energy = 0.0
+	var zero := await _measure(label + "_zero")
+	light.free()
+	var removed := await _measure(label + "_removed")
+	_camera.transform = original
+	if lit.is_empty() or shadow.is_empty() or zero.is_empty() or removed.is_empty():
+		return false
+	var off: Image = zero[2]
+	var absent: Image = removed[2]
+	var delta := 0.0
+	for y in VIEW.y:
+		for x in VIEW.x:
+			var diff := off.get_pixel(x, y) - absent.get_pixel(x, y)
+			delta = maxf(delta, maxf(absf(diff.r), maxf(absf(diff.g), absf(diff.b))))
+	_metrics["side_views"][label] = {"lit": lit[0], "shadow": shadow[0], "zero": zero[0],
+			"removed": removed[0], "zero_removed_max_rgb": delta}
+	return (_check(removed[0] > 0.5 and removed[1] > 0.5, "%s: missing wall" % label)
+			and _check(lit[0] > removed[0] + 0.03 and shadow[1] > removed[1] + 0.03, "%s: missing direct light" % label)
+			and _check(shadow[0] < 0.8 * removed[0], "%s: missing box shadow" % label)
+			and _check(delta < STEP, "%s: energy zero differs from removed light by %.4f" % [label, delta]))
 
 
 # The world is here for the per-pixel shadow of large splats, which the renderer uses only under a single sun. So a second,
@@ -461,6 +502,8 @@ func _run() -> void:
 	if not await _run_receiver("object", _object()):
 		return
 	if not await _run_receiver("world", _world()):
+		return
+	if not _check(_metrics["side_views"].size() == 6, "missing side views for the two walls and three lights"):
 		return
 	_scene.queue_free()
 	var limit := Time.get_ticks_msec() + 20_000

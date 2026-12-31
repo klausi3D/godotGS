@@ -2352,15 +2352,9 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 			RID();
 	uint32_t splat_count = p_sorted_splat_count > 0 ? p_sorted_splat_count : 0;
 	uint32_t total_gaussians = instance_buffers.atlas_gaussian_count;
-	if (total_gaussians == 0) {
-		const auto &streaming_state = state_view.get_streaming_state();
-		if (streaming_state.shared_dynamic_asset_handle.is_valid()) {
-			total_gaussians = streaming_state.shared_dynamic_asset_handle.gaussian_count;
-		}
-		if (total_gaussians == 0 && instance_buffers.max_visible_splats > 0) {
-			total_gaussians = instance_buffers.max_visible_splats;
-			WARN_PRINT_ONCE("[TileRenderer] atlas_gaussian_count missing; using max_visible_splats for atlas bounds.");
-		}
+	if (total_gaussians == 0 && instance_buffers.max_visible_splats > 0) {
+		total_gaussians = instance_buffers.max_visible_splats;
+		WARN_PRINT_ONCE("[TileRenderer] atlas_gaussian_count missing; using max_visible_splats for atlas bounds.");
 	}
 	if (!sorted_indices.is_valid()) {
 		GS_LOG_ERROR_DEFAULT("[TileRenderer] Instance pipeline enabled but sorted indices buffer is invalid.");

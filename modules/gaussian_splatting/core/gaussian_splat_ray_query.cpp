@@ -543,10 +543,11 @@ void GaussianSplatSceneDirector::prepare_ray_query(const Ref<World3D> &p_world) 
 	LocalVector<Ref<GaussianData>> data;
 	{
 		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-		const SharedWorld *world = world_registry.find(p_world->get_scenario());
+		SharedWorld *world = world_registry.find(p_world->get_scenario());
 		if (!world) {
 			return;
 		}
+		world->instance_store.rebuild_stale_assets();
 		for (const InstanceRecord &record : world->instance_store.records()) {
 			const AssetRecord *asset = world->instance_store.find_asset(record.asset_id);
 			if (asset && asset->data.is_valid()) {
@@ -684,10 +685,11 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 			0.0f, 0.99f);
 	{
 		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-		const SharedWorld *world = world_registry.find(p_world->get_scenario());
+		SharedWorld *world = world_registry.find(p_world->get_scenario());
 		if (!world) {
 			return false;
 		}
+		world->instance_store.rebuild_stale_assets();
 		candidates.reserve(world->instance_store.records().size());
 		for (const InstanceRecord &record : world->instance_store.records()) {
 			const AssetRecord *asset = world->instance_store.find_asset(record.asset_id);

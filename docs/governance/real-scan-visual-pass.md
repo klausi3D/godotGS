@@ -124,15 +124,13 @@ as not controlled.
      (`modules/gaussian_splatting/editor/gaussian_import_dialog.cpp:973-976`):
      `max_splats = 750000`, `density_multiplier = 0.7`.
    - A `GaussianSplatNode3D` at its Balanced quality preset caps `max_splat_count` at
-     500,000 (`modules/gaussian_splatting/nodes/gaussian_splat_node_helpers.cpp:1680-1682`).
+     4,000,000 (`GaussianSplatNodeQualityHelper::fill_preset_config()`).
 
-   **On the automatic route, the node cap does not bind.** An asset imported with
-   `max_splats = 0` and `density_multiplier` of 1.0 or more is treated as requesting
-   full fidelity (`renderer/gaussian_splat_renderer.cpp:127-134`), and
-   `build_runtime_fidelity_policy()` then budgets the asset's whole count instead of the
-   node's `max_splat_count` (`:1617-1622`). So every `*-auto` run of the primary asset
-   is budgeted at all 8,000,000 splats, not 500,000. The signer should read memory and
-   overflow behaviour on those runs with that in mind.
+   **The node cap binds on both routes.** An object with more splats than the node's
+   `max_splat_count` is not drawn at all
+   ([#2035](https://github.com/klausi3D/godotGS/issues/2035)). A `*-auto` run of the primary
+   asset on a node needs the Custom preset with a limit above its 8,000,000 splats. The signer
+   should read memory and overflow behaviour on those runs with that in mind.
 
    For each run, record the preset id, `max_splats`, `density_multiplier`, the imported
    splat count, the node quality preset, the **effective runtime budget**, and the
@@ -464,7 +462,7 @@ and every `null` has to be explained in `EVIDENCE_README.md`.
       "execution_target": "editor | exported_game",
       "rendering_method": "forward_plus", "view_count": 1,
       "asset": "A1", "import_route": "automatic", "world_payloads": [],
-      "node_quality_preset": "balanced", "max_splat_count": 500000,
+      "node_quality_preset": "custom", "max_splat_count": 8000000,
       "runtime_budget_splats": 8000000,
       "scaling_3d_mode": "off | bilinear | fsr2", "scaling_3d_scale": 1.0,
       "use_taa": false, "route_policy": null,

@@ -24,7 +24,6 @@ public:
 	explicit RenderInstancingOrchestrator(const Dependencies &p_dependencies);
 
 	void render_instanced(RenderDataRD *p_render_data,
-			const GaussianSplatManager::SharedDynamicAssetHandle &p_handle,
 			const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
 			const LocalVector<Transform3D> &p_instance_transforms);
 

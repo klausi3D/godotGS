@@ -287,6 +287,31 @@ GaussianSplatNode3D *GaussianSplatNodeInspectorPlugin::_get_node(ObjectID p_node
     return Object::cast_to<GaussianSplatNode3D>(ObjectDB::get_instance(p_node_id));
 }
 
+// The Inspector and the shortcut buttons both record the preset before calling this hook.
+// Named presets derive both values. Custom keeps whatever the last preset left in the node,
+// so its two editable values must be restored AFTER the preset in the same action.
+void GaussianSplatNodeInspectorPlugin::append_preset_history(Object *p_manager, Object *p_object, const String &p_property, const Variant &p_value) {
+    if (p_property != "quality/preset") {
+        return;
+    }
+    GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(p_object);
+    if (!node) {
+        return;
+    }
+    EditorUndoRedoManager *manager = Object::cast_to<EditorUndoRedoManager>(p_manager);
+    ERR_FAIL_NULL(manager);
+    if (node->get_quality_preset() == GaussianSplatNode3D::QUALITY_CUSTOM) {
+        manager->add_undo_property(node, "quality/lod_bias", node->get_lod_bias());
+        manager->add_undo_property(node, "quality/max_splat_count", node->get_max_splat_count());
+    }
+    // A rapid dropdown sequence can merge Custom -> Performance -> Custom. MERGE_ENDS
+    // discards the Performance do operation, so redo needs its values explicitly.
+    if (int(p_value) == GaussianSplatNode3D::QUALITY_CUSTOM && manager->get_history_for_object(node).undo_redo->is_merging()) {
+        manager->add_do_property(node, "quality/lod_bias", node->get_lod_bias());
+        manager->add_do_property(node, "quality/max_splat_count", node->get_max_splat_count());
+    }
+}
+
 void GaussianSplatNodeInspectorPlugin::_commit_node_property_change(ObjectID p_node_id, const String &p_action_name, const StringName &p_property, const Variant &p_new_value, bool p_notify_property_list_changed) {
     GaussianSplatNode3D *node = _get_node(p_node_id);
     if (!node) {
@@ -310,6 +335,7 @@ void GaussianSplatNodeInspectorPlugin::_commit_node_property_change(ObjectID p_n
     undo_redo->create_action(p_action_name, UndoRedo::MERGE_DISABLE, node);
     undo_redo->add_do_property(node, p_property, p_new_value);
     undo_redo->add_undo_property(node, p_property, old_value);
+    append_preset_history(undo_redo, node, p_property, p_new_value);
     if (p_notify_property_list_changed) {
         undo_redo->add_do_method(node, "notify_property_list_changed");
         undo_redo->add_undo_method(node, "notify_property_list_changed");

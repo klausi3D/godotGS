@@ -17,6 +17,9 @@ extends SceneTree
 # room, which are the seams of the shadow cube, single pixels change with the shadow. Those pixels are left out for every
 # caster, and the mesh must pass without them, so the judge asks nothing of splats that meshes do not do.
 #
+# The side view of the right wall also runs with a sun and a spot. Local lights with a world outside the camera
+# are measured separately (#1424). Append -- skip-side-caster to disable just the new positive shadow control.
+# Append -- keep-light-on to leave the lamp burning. The exposed wall beside the shadow must catch it.
 # GODOTGS_OMNI_FACES_IMAGES=<dir> writes images for a person to look at.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -37,12 +40,13 @@ const LIT_LIMIT := 3.0 / 255.0 # Two 8-bit steps and a rounding: the shadow map 
 const FACES := {"right": Vector3.RIGHT, "left": Vector3.LEFT, "up": Vector3.UP, "down": Vector3.DOWN, "back": Vector3.BACK, "front": Vector3.FORWARD}
 
 var _report := GsRuntimeReport.new(SCENARIO)
-var _metrics := {"omni_faces_status": "not_started", "cases": {}}
+var _metrics := {"omni_faces_status": "not_started", "cases": {}, "side_views": {}, "offscreen_world": {}}
 var _deadline := 0
 var _failed := false
 var _scene: Node3D
 var _camera: Camera3D
 var _lamp: OmniLight3D
+var _left_wall: MeshInstance3D
 var _paged_paths: Array[String] = []
 
 
@@ -171,6 +175,8 @@ func _build_room() -> void:
 		wall.mesh = box
 		wall.position = LAMP + (FACES[face] as Vector3) * (ROOM + 0.1)
 		_scene.add_child(wall)
+		if face == "left":
+			_left_wall = wall
 
 
 func _look(from: Vector3, direction: Vector3, fov := 90.0) -> void: # 90 degrees: exactly one cube face.
@@ -186,6 +192,9 @@ func _picture() -> Image:
 	while equal < 3:
 		await GsRuntimeReport.frame_drawn()
 		var img := get_root().get_texture().get_image()
+		if img == null or img.is_empty() or img.get_size() != VIEW:
+			_fail("missing or incorrectly sized room image")
+			return null
 		equal = equal + 1 if previous != null and img.get_data() == previous.get_data() else 0
 		previous = img
 		if not _check(Time.get_ticks_msec() < limit, "the picture never stood still"):
@@ -267,7 +276,10 @@ func _run_case(label: String, caster: Node3D, at: Vector3) -> bool:
 	_look(LAMP, direction)
 	var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
 	while true:
-		var c := (await _picture()).get_pixel(VIEW.x / 2, VIEW.y / 2)
+		var ready := await _picture()
+		if ready == null:
+			return false
+		var c := ready.get_pixel(VIEW.x / 2, VIEW.y / 2)
 		# The deadline first: a caster that appears late is a failure, too.
 		if not _check(Time.get_ticks_msec() < limit, "%s: the caster was not in the image in time: %s" % [label, c]):
 			return false
@@ -311,12 +323,98 @@ func _run_case(label: String, caster: Node3D, at: Vector3) -> bool:
 			_save(img, "%s_shadow_%s_%s" % [label, probe, "on" if on else "off"])
 			shadows[probe] = (shadows.get(probe, []) as Array) + [img.get_pixel(VIEW.x / 2, VIEW.y / 2).g]
 	_metrics["cases"][label] = {"worst_change": worst, "seam_change": seam, "dark": dark, "shadow_with_and_without": shadows}
+	if label in ["object_right", "world_right"] and not await _side_lights(caster, at, label):
+		return false
 	caster.queue_free()
 	await process_frame
 	for probe in shadows:
 		if not _check(shadows[probe][0] < 0.6 * shadows[probe][1], "%s: no shadow on the wall at '%s': %f with, %f without" % [label, probe, shadows[probe][0], shadows[probe][1]]):
 			return false
 	return _check(dark.is_empty(), "%s: walls get darker although the shadow is hidden behind the caster: %s" % [label, ", ".join(dark)])
+
+
+# Green at the shadow centre and at an exposed point in the same picture. The narrow view uses only the centre.
+func _wall_sample(label: String, beside := VIEW / 2) -> Vector2:
+	var img := await _picture()
+	if img == null:
+		return Vector2(-1.0, -1.0)
+	_save(img, label)
+	return Vector2(img.get_pixel(VIEW.x / 2, VIEW.y / 2).g, img.get_pixelv(beside).g)
+
+
+func _side_lights(caster: Node3D, at: Vector3, label: String) -> bool:
+	# Let the sun in from the left. From beside the lamp both the caster and its shadow fit in the wide view.
+	_lamp.hide()
+	_left_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var from := LAMP + Vector3.BACK * 1.2
+	var to_wall := LAMP + Vector3.RIGHT * ROOM - from
+	var to_ball := at - from
+	var outline := asin(OUTLINE * RADIUS / to_ball.length()) + OUTLINE_MARGIN
+	var separation := to_wall.angle_to(to_ball)
+	for kind in ["sun", "spot", "omni"]:
+		var name := "%s_side_%s" % [label, kind]
+		_look(from, to_wall)
+		if not _check(separation > outline and separation + outline < deg_to_rad(_camera.fov / 2.0),
+				"%s: caster overlaps the wall probe or leaves the view" % name):
+			return false
+		# 1.25 m above centre is 22.6 degrees off the lamp axis. The ball including its
+		# splat outline and filter covers less than 15 degrees from the lamp.
+		var exposed_at := LAMP + Vector3.RIGHT * ROOM + Vector3.UP * 1.25
+		var beside := Vector2i(_camera.unproject_position(exposed_at))
+		if not _check(Rect2i(Vector2i.ZERO, VIEW).has_point(beside), "%s: exposed probe leaves the view" % name):
+			return false
+		var light: Light3D = {"sun": DirectionalLight3D, "spot": SpotLight3D, "omni": OmniLight3D}[kind].new()
+		light.light_energy = _lamp.light_energy
+		light.shadow_enabled = true
+		if light is SpotLight3D:
+			light.spot_range = _lamp.omni_range
+		elif light is OmniLight3D:
+			light.omni_range = _lamp.omni_range
+		_scene.add_child(light)
+		light.look_at_from_position(LAMP, at)
+		_set_casting(caster, false)
+		var lit := await _wall_sample(name + "_lit", beside)
+		_set_casting(caster, not OS.get_cmdline_user_args().has("skip-side-caster"))
+		var shadow := await _wall_sample(name + "_shadow", beside)
+		if not OS.get_cmdline_user_args().has("keep-light-on"):
+			light.light_energy = 0.0
+		var zero := await _wall_sample(name + "_zero", beside)
+		_scene.remove_child(light)
+		var removed := await _wall_sample(name + "_removed", beside)
+		_metrics["side_views"][name] = {"lit": lit.x, "shadow": shadow.x, "zero": zero.x, "removed": removed.x,
+				"beside": {"lit": lit.y, "casting": shadow.y, "zero": zero.y, "removed": removed.y}}
+		if _failed or not (_check(lit.x > removed.x + LIT_LIMIT, "%s: no light on the wall" % name)
+				and _check(shadow.x < 0.6 * lit.x, "%s: missing splat shadow on the mesh" % name)
+				and _check(shadow.y > removed.y + LIT_LIMIT and absf(shadow.y - lit.y) < LIT_LIMIT,
+						"%s: direct light lost beside the shadow" % name)
+				and _check(absf(zero.y - removed.y) < LIT_LIMIT, "%s: energy zero differs from removed beside the shadow" % name)
+				and _check(absf(zero.x - removed.x) < LIT_LIMIT, "%s: energy zero differs from removed" % name)):
+			light.free()
+			return false
+		if caster is GaussianSplatWorld3D and kind != "sun":
+			# Narrow the view until even its diagonal cannot reach the ball. Toggle casting here to avoid
+			# mistaking a cached shadow from the wide view for a new one. Local lights use the main view's
+			# world draw list (#1424), so record the actual contrast without claiming offscreen support.
+			_look(from, to_wall, 6.0)
+			var diagonal := atan(sqrt(2.0) * tan(deg_to_rad(_camera.fov / 2.0)))
+			if not _check(separation > diagonal + outline, "%s: caster still in view" % name):
+				light.free()
+				return false
+			var ambient := (await _wall_sample(name + "_narrow_removed")).x
+			_set_casting(caster, false)
+			light.light_energy = _lamp.light_energy
+			_scene.add_child(light)
+			var exposed := (await _wall_sample(name + "_narrow_lit")).x
+			_set_casting(caster, true)
+			var shaded := (await _wall_sample(name + "_narrow_shadow")).x
+			_metrics["offscreen_world"][kind] = {"scope": "diagnostic_only", "removed": ambient,
+					"lit": exposed, "casting": shaded, "difference": exposed - shaded}
+			if _failed or not _check(exposed > ambient + LIT_LIMIT, "%s: no light in the narrow view" % name):
+				return false
+		light.free()
+	_lamp.show()
+	_left_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return true
 
 
 func _wall_distance(direction: Vector3) -> float:
@@ -347,6 +445,9 @@ func _run() -> void:
 		var at: Vector3 = LAMP + (places[place] as Vector3).normalized() * AWAY
 		if not await _run_case("world_" + place, _world(at), at):
 			return
+	if not _check(_metrics["side_views"].size() == 6 and _metrics["offscreen_world"].size() == 2,
+			"missing side views or offscreen world diagnostics"):
+		return
 	_scene.queue_free()
 	var limit := Time.get_ticks_msec() + 20_000
 	while not _paged_paths.is_empty() and Time.get_ticks_msec() < limit:

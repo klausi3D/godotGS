@@ -28,17 +28,18 @@ needs BOTH a `no_assertions_reason` string in the payload AND an unexpired entry
 `issue_url`, `owner`, `expires_utc`); an entry whose scenario reports `assertions > 0`
 fails as stale and must be removed in the same change.
 
-**Advisory ladder (step 1, current):** a clean exit with NO marker classifies as the
-advisory status `no_completion_marker` — visible in the report, counted in
-`summary["no_completion_marker"]`, printed as `[ADVISORY]`, and not a failure. The
-fail-closed flip (step 2) is a later PR gated on a measurable soak: **5 consecutive runs
-of each CI-invoked profile (`headless-ci`, `streaming-gpu-ci`, `release-ci`), each
-preserved report showing `no_completion_marker == 0` with a marker recorded for every
-scenario the profile selected**, plus a code-level assertion that the soaked profiles'
-union covers all 11 GDScript registry scenarios. The two C++ scenarios run in no CI lane
-(`--skip-cpp` is universal), so their arming evidence is a recorded run without
-`--skip-cpp` produced by the flip PR itself. Full contract and the step-2
-assertion-floor obligation (ratchet against the immutable review base, per #914 A1):
+**A missing marker is a failure.** Only a profile that sets `fail_on_skip` to `false` and
+needs no renderer proof still records the advisory status `no_completion_marker`; no shipped
+CI profile does. Two more checks keep absence from passing: every GDScript registry scenario
+must be selected by at least one CI profile (`headless-ci`, `streaming-gpu-ci`, `release-ci`
+or `gs-combined-1`), and a run that executes no scenario fails. The two C++ scenarios run in
+no CI lane (`--skip-cpp` is universal).
+
+**A scenario needs a minimum number of assertions.** `minimum_assertions` in
+`runtime_scenarios.json` has an entry for every scenario, about half of the lowest count of
+recent clean CI runs; with fewer assertions the scenario fails. A new scenario needs an
+entry. To lower one, add a record with `scenario`, `minimum` and `reason` to
+`minimum_assertions_lowered`: the contract test compares the list with the PR base. Full contract:
 `run_runtime_validation.py`'s module docstring and
 `docs/architecture/adr-phase1-guard-hardening.md` section 4.
 
@@ -242,6 +243,26 @@ fixed pictures. `compare` writes before, after and difference side by side, and 
 and writes `verdict.md`.
 `capture` and `check` need a new or empty `--out` folder, or one of an earlier run, whose results they replace. Every report
 names the commit and the digest of the binary, and `compare` warns when both sides come from the same build.
+
+**Moving shadow.** Unset `GS_ROOM_SCAN` and use a new folder for each size. This separate check uses the generated
+room in Forward+ and has no timing result.
+
+```bash
+python3 tests/runtime/gs_room_1.py shadow-poses --binary <binary> --out <new-folder> --size 960 540
+python3 tests/runtime/gs_room_1.py shadow-poses --binary <binary> --out <another-folder> --size 1280 800
+```
+
+The character takes the poses at local frames 480, 540, 600 and 660 of `light_shadow` under the fixed Omni lamp at
+energy 16. First all six parts cast throughout the movement, then he repeats the poses without casting. Each picture
+settles before capture. The splat room (`pictures`) and mesh floor and wall (`references`) each have an empty view to
+exclude the character's own pixels. The shadow is where casting darkens the mean RGB by more than 3%. Every pose
+needs at least 2,000 mesh shadow pixels on the receivers and 1 − IoU at most 0.5 both before and after the exclusion.
+The shadow centers must move right, right, then left. Each step uses only receiver pixels visible in both poses on
+both surfaces, so the moving figure cannot shift the measured center of a stationary shadow by covering one edge.
+Each splat shadow displacement must be closer to the mesh displacement than a stationary shadow would be.
+See `masks/` for the receiver masks and `verdict.json` for the
+centers and per-pose results. Exit codes are 0 for pass, 1 for a mismatch, 2 for wrong use and 3 for missing evidence.
+This tests a moving mesh caster, not whether moving a splat object refreshes a light.
 
 **Scripted flight.** Use a new, empty output directory for each run.
 

@@ -1,0 +1,10 @@
+; Copied by test_quality_preset_undo.gd before launching the editor.
+config_version=5
+
+[application]
+
+config/name="GodotGS Preset Undo"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/preset_probe/plugin.cfg")

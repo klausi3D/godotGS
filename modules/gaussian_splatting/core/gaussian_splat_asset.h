@@ -115,6 +115,7 @@ private:
     // a compile-time 0 in exported builds and never bumped by procedural repopulation) it
     // is always live, letting the scene director detect that a DYNAMIC asset was
     // re-populated at runtime and rebuild its cached GaussianData. Guarded by populate_mutex.
+    // Every array setter and set_import_metadata() raise it, too (#2028), in _invalidate_gaussian_data_cache().
     uint32_t payload_version = 0;
     uint32_t sh_first_order_terms = 0;
     uint32_t sh_high_order_terms = 0;
@@ -215,6 +216,9 @@ public:
     AssetType get_asset_type() const { return asset_type; }
     // DATA-001: current payload version (see the member comment). Read under populate_mutex.
     uint32_t get_payload_version() const;
+    // Whether the array setters work on this asset while it is drawn: it is dynamic and not sealed. More of them may
+    // follow in the same frame, so the scene director waits for the next picture before it rebuilds its copy (#2028).
+    bool is_open_for_setters() const;
 
     void set_splat_count(uint32_t p_count);
     // Takes populate_mutex so concurrent prefetch workers cannot observe a torn

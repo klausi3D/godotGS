@@ -969,7 +969,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     RenderDataOrchestrator::Dependencies data_dependencies;
     data_dependencies.renderer = this;
     data_dependencies.debug_config = &get_debug_config();
-    data_dependencies.release_shared_dynamic_asset = [this]() { _release_shared_dynamic_asset(); };
     data_dependencies.invalidate_static_chunk_caches = [this](bool p_free_rids) { _invalidate_static_chunk_caches(p_free_rids); };
     data_dependencies.runtime_ports.invalidate_cached_render = &GaussianSplatRenderer::invalidate_cached_render;
     data_orchestrator = std::make_unique<RenderDataOrchestrator>(data_dependencies);
@@ -1186,7 +1185,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     _test_gs_game_1_clear_resources();
     _test_cancel_hlod_publication_observation();
 #endif
-    _release_shared_dynamic_asset();
     get_resource_state().deletion_queue.flush_all();
 
     if (subsystem_state.output_compositor.is_valid()) {
@@ -1332,20 +1330,6 @@ void GaussianSplatRenderer::_release_resident_contract_buffers() {
     resource_state.resident_atlas_reduced = false;
     resource_state.resident_atlas_source_count = 0;
     resource_state.resident_atlas_keep_ratio = 1.0f;
-}
-
-void GaussianSplatRenderer::_release_shared_dynamic_asset() {
-    StreamingState &streaming_state_ref = get_streaming_state();
-
-    if (!streaming_state_ref.shared_dynamic_asset_handle.is_valid()) {
-        return;
-    }
-
-    if (GaussianSplatManager *manager = GaussianSplatManager::get_singleton()) {
-        manager->release_dynamic_asset(streaming_state_ref.shared_dynamic_asset_handle);
-    }
-
-    streaming_state_ref.shared_dynamic_asset_handle = GaussianSplatManager::SharedDynamicAssetHandle();
 }
 
 // Phase 13: _bind_methods() moved to gaussian_splat_renderer_bindings.cpp
@@ -2640,7 +2624,7 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
         }
         LocalVector<Transform3D> instance_transforms;
         instance_transforms.push_back(Transform3D());
-        render_instanced(p_render_data, GaussianSplatManager::SharedDynamicAssetHandle(),
+        render_instanced(p_render_data,
                 p_world_to_camera_transform, p_projection, p_render_projection, instance_transforms);
         if (r_reason) {
             *r_reason = "resident_contract_published";
@@ -3251,11 +3235,6 @@ void GaussianSplatRenderer::publish_instance_pipeline_contract(const InstancePip
     instance_contract_shape = p_contract_shape;
     instance_contract_source_generation = p_source_generation;
 
-    StreamingState &streaming_state = get_streaming_state();
-    if (instance_pipeline_buffers.atlas_gaussian_count == 0 &&
-            streaming_state.shared_dynamic_asset_handle.is_valid()) {
-        instance_pipeline_buffers.atlas_gaussian_count = streaming_state.shared_dynamic_asset_handle.gaussian_count;
-    }
     if (instance_pipeline_buffers.atlas_gaussian_count == 0 &&
             instance_pipeline_buffers.max_visible_splats > 0) {
         instance_pipeline_buffers.atlas_gaussian_count = instance_pipeline_buffers.max_visible_splats;
