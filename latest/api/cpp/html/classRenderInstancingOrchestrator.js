@@ -11,5 +11,5 @@ var classRenderInstancingOrchestrator =
       [ "INSTANCE_PIPELINE_BUFFERS_INVALID", "classRenderInstancingOrchestrator.html#a9cc42da5d96899d9a22412b5ae3e4df5ae77d8e14118a983e191bdeb16063fdb1", null ]
     ] ],
     [ "RenderInstancingOrchestrator", "classRenderInstancingOrchestrator.html#a79f86023cc56dffeec84c7c29b4bcbab", null ],
-    [ "render_instanced", "classRenderInstancingOrchestrator.html#ac58e8425285c331ed479df97d63fb005", null ]
+    [ "render_instanced", "classRenderInstancingOrchestrator.html#adcc163ac54ed77f7ce39db0a57e9ddb0", null ]
 ];

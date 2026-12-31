@@ -264,7 +264,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aeb7466e33a62fd872b54a19dec9bdf2e" id="r_aeb7466e33a62fd872b54a19dec9bdf2e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb7466e33a62fd872b54a19dec9bdf2e">_finish_skipped_scene_instance_frame</a> (const <a class="el" href="#a6fd67817a61a753ef5db575293a067c9">StageMetrics</a> &amp;p_stage_metrics)</td></tr>
 <tr class="memitem:a3eef318603c71fd3d871cdebc8334694" id="r_a3eef318603c71fd3d871cdebc8334694"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a5f3053e06a2a079ef05c50ac9f5b3510">SortStageSummary</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3eef318603c71fd3d871cdebc8334694">sort_gaussians_for_view</a> (const Transform3D &amp;p_world_to_camera_transform, <a class="el" href="namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8">IndexDomain</a> p_input_domain=IndexDomain::UNKNOWN)</td></tr>
 <tr class="memitem:a8ccfa520dd681c68a9c76121b09708dd" id="r_a8ccfa520dd681c68a9c76121b09708dd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8ccfa520dd681c68a9c76121b09708dd">render_sorted_splats</a> (RenderDataRD *p_render_data, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, bool p_defer_render_buffers_commit=false)</td></tr>
-<tr class="memitem:aca2929295ceb258881bcf9edf093fbd7" id="r_aca2929295ceb258881bcf9edf093fbd7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aca2929295ceb258881bcf9edf093fbd7">render_instanced</a> (RenderDataRD *p_render_data, const <a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">GaussianSplatManager::SharedDynamicAssetHandle</a> &amp;p_handle, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, const LocalVector&lt; Transform3D &gt; &amp;p_instance_transforms)</td></tr>
+<tr class="memitem:af30c161a57dd69ce8e44e8bdb6dd4a98" id="r_af30c161a57dd69ce8e44e8bdb6dd4a98"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af30c161a57dd69ce8e44e8bdb6dd4a98">render_instanced</a> (RenderDataRD *p_render_data, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, const LocalVector&lt; Transform3D &gt; &amp;p_instance_transforms)</td></tr>
 <tr class="memitem:a48662fe5c457ec5be370dc8df159882f" id="r_a48662fe5c457ec5be370dc8df159882f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a75a4ce0ccc972c8edf6b7282d76b29f8">CullStageOutput</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a48662fe5c457ec5be370dc8df159882f">_cull_for_view</a> (const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Size2i &amp;p_viewport_size)</td></tr>
 <tr class="memitem:a2715cc2bac737911c63ac27049bb6f9b" id="r_a2715cc2bac737911c63ac27049bb6f9b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2715cc2bac737911c63ac27049bb6f9b">_synchronize_tile_submission</a> (RenderingDevice *p_device, const char *p_context)</td></tr>
 <tr class="memitem:a4fd8c431fea2f9e1877b824e6a189c7d" id="r_a4fd8c431fea2f9e1877b824e6a189c7d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4fd8c431fea2f9e1877b824e6a189c7d">_ensure_shadow_blit_resources</a> (RenderingDevice *p_device)</td></tr>
@@ -273,7 +273,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a2f7e837139f62f301c4adc6287289a85" id="r_a2f7e837139f62f301c4adc6287289a85"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f7e837139f62f301c4adc6287289a85">_is_hlod_shadow_route_owner</a> () const</td></tr>
 <tr class="memitem:aeb4770387dfc3c7acfddbbb18d5e63d8" id="r_aeb4770387dfc3c7acfddbbb18d5e63d8"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb4770387dfc3c7acfddbbb18d5e63d8">_hlod_shadow_route_refusal</a> () const</td></tr>
 <tr class="memitem:a2b0a18af75b7417722c16eb871ec8122" id="r_a2b0a18af75b7417722c16eb871ec8122"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b0a18af75b7417722c16eb871ec8122">_render_hlod_shadow_casters</a> (const Projection &amp;p_light_projection, const Transform3D &amp;p_light_transform, const Rect2i &amp;p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y, bool p_offscreen_only, <a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a> &amp;r_result)</td></tr>
-<tr class="memitem:a8857b70873e25a02d15787e3517fb7f7" id="r_a8857b70873e25a02d15787e3517fb7f7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8857b70873e25a02d15787e3517fb7f7">_release_shared_dynamic_asset</a> ()</td></tr>
 <tr class="memitem:a968296463834c8706f0699fa26252dca" id="r_a968296463834c8706f0699fa26252dca"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a968296463834c8706f0699fa26252dca">GaussianSplatRenderer</a> (RenderingDevice *p_device=nullptr)</td></tr>
 <tr class="memdesc:a968296463834c8706f0699fa26252dca"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constructs a new renderer instance.  <br /></td></tr>
 <tr class="memitem:a3a2bc99fd35cab38b71481c83a67c484" id="r_a3a2bc99fd35cab38b71481c83a67c484"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3a2bc99fd35cab38b71481c83a67c484">~GaussianSplatRenderer</a> ()</td></tr>
@@ -2856,23 +2855,6 @@ Usage</h2>
       <table class="memname">
         <tr>
           <td class="memname">void GaussianSplatRenderer::_release_resident_contract_buffers </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a8857b70873e25a02d15787e3517fb7f7" name="a8857b70873e25a02d15787e3517fb7f7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8857b70873e25a02d15787e3517fb7f7">&#9670;&#160;</a></span>_release_shared_dynamic_asset()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatRenderer::_release_shared_dynamic_asset </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
@@ -10879,8 +10861,8 @@ Usage</h2>
 
 </div>
 </div>
-<a id="aca2929295ceb258881bcf9edf093fbd7" name="aca2929295ceb258881bcf9edf093fbd7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aca2929295ceb258881bcf9edf093fbd7">&#9670;&#160;</a></span>render_instanced()</h2>
+<a id="af30c161a57dd69ce8e44e8bdb6dd4a98" name="af30c161a57dd69ce8e44e8bdb6dd4a98"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af30c161a57dd69ce8e44e8bdb6dd4a98">&#9670;&#160;</a></span>render_instanced()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -10889,11 +10871,6 @@ Usage</h2>
           <td class="memname">void GaussianSplatRenderer::render_instanced </td>
           <td>(</td>
           <td class="paramtype">RenderDataRD *</td>          <td class="paramname"><span class="paramname"><em>p_render_data</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const <a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">GaussianSplatManager::SharedDynamicAssetHandle</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_handle</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>

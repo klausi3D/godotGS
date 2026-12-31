@@ -1,11 +1,8 @@
 var classGaussianSplatManager =
 [
-    [ "SharedDynamicAssetHandle", "structGaussianSplatManager_1_1SharedDynamicAssetHandle.html", "structGaussianSplatManager_1_1SharedDynamicAssetHandle" ],
     [ "ScopedSubmissionLock", "classGaussianSplatManager_1_1ScopedSubmissionLock.html", "classGaussianSplatManager_1_1ScopedSubmissionLock" ],
     [ "GaussianSplatManager", "classGaussianSplatManager.html#ad719fe8dbea7b5cc51855edff5311bf7", null ],
     [ "~GaussianSplatManager", "classGaussianSplatManager.html#a0d82d1b40c6573fcea93dc97b7e24cbf", null ],
-    [ "_recalculate_totals_unlocked", "classGaussianSplatManager.html#ab1734ff2e8edb4663e010087994b170b", null ],
-    [ "acquire_dynamic_asset", "classGaussianSplatManager.html#a8173b6e8b07c7f8cfcbe50d78ec73d37", null ],
     [ "acquire_submission_device", "classGaussianSplatManager.html#aa6386273bf2d314fe0843c863dacd21d", null ],
     [ "acquire_submission_lock", "classGaussianSplatManager.html#a43cb0a2d8e61043c0033f763d1f089da", null ],
     [ "ensure_render_thread_local_devices_current", "classGaussianSplatManager.html#a365b9afcf7e4e455bf032b8063f69242", null ],
@@ -25,7 +22,6 @@ var classGaussianSplatManager =
     [ "is_sorting_force_cpu_sort_enabled", "classGaussianSplatManager.html#a3101789620656c73ff4cf91ff7c22ee4", null ],
     [ "is_sorting_log_metrics_enabled", "classGaussianSplatManager.html#aa6e7072fe8617d3915d9ede0a8c6271b", null ],
     [ "register_node", "classGaussianSplatManager.html#a38c09345ccf14d3819f8a29a16c2c281", null ],
-    [ "release_dynamic_asset", "classGaussianSplatManager.html#a73cbf40e1d87f21cd76369a7da741b33", null ],
     [ "set_shared_submission_device_enabled", "classGaussianSplatManager.html#aa1d30f9dd0bafcdf5b6d5e67e25d9c6f", null ],
     [ "unregister_node", "classGaussianSplatManager.html#ad62b14ef5c3a768cf396eb9da96ba0b7", null ],
     [ "update_stats", "classGaussianSplatManager.html#a880567be808758b866f5b44d41e5909c", null ],

@@ -671,7 +671,6 @@ var hierarchy =
     [ "GaussianRenderFacadeState::ShadowBlitState", "structGaussianRenderFacadeState_1_1ShadowBlitState.html", null ],
     [ "GaussianRenderFacadeState::ResourceState::ShadowLastPass", "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html", null ],
     [ "GaussianSplatRenderer::ShadowRenderResult", "structGaussianSplatRenderer_1_1ShadowRenderResult.html", null ],
-    [ "GaussianSplatManager::SharedDynamicAssetHandle", "structGaussianSplatManager_1_1SharedDynamicAssetHandle.html", null ],
     [ "gs_hlod_runtime::SharedPagePlan", "classgs__hlod__runtime_1_1SharedPagePlan.html", null ],
     [ "GaussianSplatSceneDirector::SharedWorld", "structGaussianSplatSceneDirector_1_1SharedWorld.html", null ],
     [ "SHCompressionMetrics", "structSHCompressionMetrics.html", null ],

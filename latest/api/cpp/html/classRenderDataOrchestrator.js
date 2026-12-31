@@ -3,7 +3,6 @@ var classRenderDataOrchestrator =
     [ "RuntimePorts", "structRenderDataOrchestrator_1_1RuntimePorts.html", "structRenderDataOrchestrator_1_1RuntimePorts" ],
     [ "Dependencies", "structRenderDataOrchestrator_1_1Dependencies.html", "structRenderDataOrchestrator_1_1Dependencies" ],
     [ "InvalidateStaticChunkCachesFn", "classRenderDataOrchestrator.html#a327bfafe723454f6cbce5976c5024c21", null ],
-    [ "ReleaseSharedDynamicAssetFn", "classRenderDataOrchestrator.html#a93576943818f99e5fdb7d38ad8a725ca", null ],
     [ "RenderDataOrchestrator", "classRenderDataOrchestrator.html#af759be32d8f51f13e8d2cdd7ffd4e6b8", null ],
     [ "access_scene_state_mutable", "classRenderDataOrchestrator.html#a0137be3677630fbb8ade13c83d62cd2c", null ],
     [ "access_streaming_state_mutable", "classRenderDataOrchestrator.html#ab8c0280f1e9d2d9c5160c861e58cab60", null ],

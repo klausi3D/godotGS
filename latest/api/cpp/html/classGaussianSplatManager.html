@@ -109,8 +109,6 @@ Collaboration diagram for GaussianSplatManager:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
-<tr class="memitem:SharedDynamicAssetHandle" id="r_SharedDynamicAssetHandle"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">SharedDynamicAssetHandle</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Handle for shared GPU resources associated with a dynamic asset.  <a href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ScopedSubmissionLock" id="r_ScopedSubmissionLock"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classGaussianSplatManager_1_1ScopedSubmissionLock.html">ScopedSubmissionLock</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">RAII guard for thread-safe GPU submission.  <a href="classGaussianSplatManager_1_1ScopedSubmissionLock.html#details">More...</a><br /></td></tr>
 </table><table class="memberdecls">
@@ -131,24 +129,19 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:aa81227d99e9fc9ffa9b6dd7cb8ac04ec"><td class="mdescLeft">&#160;</td><td class="mdescRight">Checks if the given device is the shared submission device.  <br /></td></tr>
 <tr class="memitem:a365b9afcf7e4e455bf032b8063f69242" id="r_a365b9afcf7e4e455bf032b8063f69242"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a365b9afcf7e4e455bf032b8063f69242">ensure_render_thread_local_devices_current</a> ()</td></tr>
 <tr class="memdesc:a365b9afcf7e4e455bf032b8063f69242"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ensures thread-local RenderingDevice instances are bound on the render thread.  <br /></td></tr>
-<tr id="pub-methods-1" class="groupHeader"><td colspan="2"><div class="groupHeader">Resource Management</div></td></tr>
-<tr class="memitem:a8173b6e8b07c7f8cfcbe50d78ec73d37" id="r_a8173b6e8b07c7f8cfcbe50d78ec73d37"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">SharedDynamicAssetHandle</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8173b6e8b07c7f8cfcbe50d78ec73d37">acquire_dynamic_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;p_asset, const Ref&lt;<a class="el" href="classGaussianData.html">::GaussianData</a> &gt; &amp;p_gaussian_data, RenderingDevice *p_rd=nullptr)</td></tr>
-<tr class="memdesc:a8173b6e8b07c7f8cfcbe50d78ec73d37"><td class="mdescLeft">&#160;</td><td class="mdescRight">Acquires a shared dynamic asset handle with GPU buffers.  <br /></td></tr>
-<tr class="memitem:a73cbf40e1d87f21cd76369a7da741b33" id="r_a73cbf40e1d87f21cd76369a7da741b33"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a73cbf40e1d87f21cd76369a7da741b33">release_dynamic_asset</a> (const <a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">SharedDynamicAssetHandle</a> &amp;p_handle)</td></tr>
-<tr class="memdesc:a73cbf40e1d87f21cd76369a7da741b33"><td class="mdescLeft">&#160;</td><td class="mdescRight">Releases a previously acquired dynamic asset handle.  <br /></td></tr>
-<tr id="pub-methods-2" class="groupHeader"><td colspan="2"><div class="groupHeader">Performance Monitoring</div></td></tr>
+<tr id="pub-methods-1" class="groupHeader"><td colspan="2"><div class="groupHeader">Performance Monitoring</div></td></tr>
 <tr class="memitem:a880567be808758b866f5b44d41e5909c" id="r_a880567be808758b866f5b44d41e5909c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a880567be808758b866f5b44d41e5909c">update_stats</a> (uint64_t p_gaussian_count, uint64_t p_memory_usage)</td></tr>
 <tr class="memdesc:a880567be808758b866f5b44d41e5909c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Updates global performance statistics.  <br /></td></tr>
 <tr class="memitem:a9967e070362c47cc73b8d1550fcbaf63" id="r_a9967e070362c47cc73b8d1550fcbaf63"><td class="memItemLeft" align="right" valign="top">Dictionary&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9967e070362c47cc73b8d1550fcbaf63">get_global_stats</a> () const</td></tr>
 <tr class="memdesc:a9967e070362c47cc73b8d1550fcbaf63"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns global statistics as a Dictionary.  <br /></td></tr>
-<tr id="pub-methods-3" class="groupHeader"><td colspan="2"><div class="groupHeader">Configuration</div></td></tr>
+<tr id="pub-methods-2" class="groupHeader"><td colspan="2"><div class="groupHeader">Configuration</div></td></tr>
 <tr class="memitem:aa1d30f9dd0bafcdf5b6d5e67e25d9c6f" id="r_aa1d30f9dd0bafcdf5b6d5e67e25d9c6f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa1d30f9dd0bafcdf5b6d5e67e25d9c6f">set_shared_submission_device_enabled</a> (bool p_enabled)</td></tr>
 <tr class="memdesc:aa1d30f9dd0bafcdf5b6d5e67e25d9c6f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Enables or disables the shared submission device.  <br /></td></tr>
 <tr class="memitem:afa644a794e6a8551cfb3f15648b742d1" id="r_afa644a794e6a8551cfb3f15648b742d1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afa644a794e6a8551cfb3f15648b742d1">is_shared_submission_device_enabled</a> () const</td></tr>
 <tr class="memdesc:afa644a794e6a8551cfb3f15648b742d1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if the shared submission device is enabled.  <br /></td></tr>
 <tr class="memitem:ab02b2075e3eed7291e537149c2b3bdc2" id="r_ab02b2075e3eed7291e537149c2b3bdc2"><td class="memItemLeft" align="right" valign="top">Dictionary&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab02b2075e3eed7291e537149c2b3bdc2">get_sorting_config</a> () const</td></tr>
 <tr class="memdesc:ab02b2075e3eed7291e537149c2b3bdc2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns sorting algorithm configuration thresholds.  <br /></td></tr>
-<tr id="pub-methods-4" class="groupHeader"><td colspan="2"><div class="groupHeader">Sorting Thresholds</div></td></tr>
+<tr id="pub-methods-3" class="groupHeader"><td colspan="2"><div class="groupHeader">Sorting Thresholds</div></td></tr>
 <tr><td colspan="2" class="ititle"><div class="groupText"><p>Splat count thresholds for sorting algorithm selection. </p>
 </div></td></tr>
 <tr class="memitem:a30166810876f09b15d5071e4e6b50ee5" id="r_a30166810876f09b15d5071e4e6b50ee5"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a30166810876f09b15d5071e4e6b50ee5">get_sorting_bitonic_max</a> () const</td></tr>
@@ -158,7 +151,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:ab48c186759135a56fe579595eef35368" id="r_ab48c186759135a56fe579595eef35368"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab48c186759135a56fe579595eef35368">get_sorting_target_ms</a> () const</td></tr>
 <tr class="memitem:aa6e7072fe8617d3915d9ede0a8c6271b" id="r_aa6e7072fe8617d3915d9ede0a8c6271b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa6e7072fe8617d3915d9ede0a8c6271b">is_sorting_log_metrics_enabled</a> () const</td></tr>
 <tr class="memitem:a3101789620656c73ff4cf91ff7c22ee4" id="r_a3101789620656c73ff4cf91ff7c22ee4"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3101789620656c73ff4cf91ff7c22ee4">is_sorting_force_cpu_sort_enabled</a> () const</td></tr>
-<tr id="pub-methods-5" class="groupHeader"><td colspan="2"><div class="groupHeader">Engine Integration</div></td></tr>
+<tr id="pub-methods-4" class="groupHeader"><td colspan="2"><div class="groupHeader">Engine Integration</div></td></tr>
 <tr class="memitem:ad142366bd416dfc6177c29d64f522fcc" id="r_ad142366bd416dfc6177c29d64f522fcc"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad142366bd416dfc6177c29d64f522fcc">initialize_module</a> ()</td></tr>
 <tr class="memdesc:ad142366bd416dfc6177c29d64f522fcc"><td class="mdescLeft">&#160;</td><td class="mdescRight">Initializes the <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> Splatting module.  <br /></td></tr>
 <tr class="memitem:add41591b0e7ab8a62491500c5700f790" id="r_add41591b0e7ab8a62491500c5700f790"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add41591b0e7ab8a62491500c5700f790">finalize_module</a> ()</td></tr>
@@ -181,10 +174,6 @@ Static Public Attributes</h2></td></tr>
 <tr class="memitem:a647298d2cc8348b9292416a4b2834da0" id="r_a647298d2cc8348b9292416a4b2834da0"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a647298d2cc8348b9292416a4b2834da0">LOCK_LEVEL_RESOURCE_MAPS</a> = 2</td></tr>
 <tr class="memitem:ae53c7560bbd45407242d9f12a6231465" id="r_ae53c7560bbd45407242d9f12a6231465"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae53c7560bbd45407242d9f12a6231465">LOCK_LEVEL_ACTIVE_NODES</a> = 3</td></tr>
 <tr class="memitem:af00da87ee7ba86e030ce6e561a1b01fe" id="r_af00da87ee7ba86e030ce6e561a1b01fe"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af00da87ee7ba86e030ce6e561a1b01fe">LOCK_LEVEL_DEVICE_DESTROY</a> = 4</td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-pro-methods" class="groupheader"><a id="pro-methods" name="pro-methods"></a>
-Protected Member Functions</h2></td></tr>
-<tr class="memitem:ab1734ff2e8edb4663e010087994b170b" id="r_ab1734ff2e8edb4663e010087994b170b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab1734ff2e8edb4663e010087994b170b">_recalculate_totals_unlocked</a> ()</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-static-methods" class="groupheader"><a id="pro-static-methods" name="pro-static-methods"></a>
 Static Protected Member Functions</h2></td></tr>
@@ -263,68 +252,6 @@ Friends</h2></td></tr>
   </tr>
 </table>
 </div><div class="memdoc">
-
-</div>
-</div>
-<a id="ab1734ff2e8edb4663e010087994b170b" name="ab1734ff2e8edb4663e010087994b170b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab1734ff2e8edb4663e010087994b170b">&#9670;&#160;</a></span>_recalculate_totals_unlocked()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatManager::_recalculate_totals_unlocked </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel protected">protected</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a8173b6e8b07c7f8cfcbe50d78ec73d37" name="a8173b6e8b07c7f8cfcbe50d78ec73d37"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8173b6e8b07c7f8cfcbe50d78ec73d37">&#9670;&#160;</a></span>acquire_dynamic_asset()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">GaussianSplatManager::SharedDynamicAssetHandle</a> GaussianSplatManager::acquire_dynamic_asset </td>
-          <td>(</td>
-          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_asset</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const Ref&lt;<a class="el" href="classGaussianData.html">::GaussianData</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_gaussian_data</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_rd</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Acquires a shared dynamic asset handle with GPU buffers. </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">p_asset</td><td>Asset to acquire. </td></tr>
-    <tr><td class="paramname">p_gaussian_data</td><td>Associated <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> data. </td></tr>
-    <tr><td class="paramname">p_rd</td><td>RenderingDevice to use. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>Handle containing GPU buffer RIDs. </dd></dl>
 
 </div>
 </div>
@@ -435,7 +362,7 @@ Friends</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Returns global statistics as a Dictionary. </p>
-<dl class="section return"><dt>Returns</dt><dd>Dictionary with keys: "total_gaussians", "total_memory_mb" and "buffer_count" (the shared buffers of dynamic assets only), etc. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>Dictionary with keys: "total_gaussians", "total_memory_mb" and "buffer_count" (always 0: the manager holds no splat buffers), etc. </dd></dl>
 
 </div>
 </div>
@@ -799,31 +726,6 @@ Friends</h2></td></tr>
   </dd>
 </dl>
 <dl class="section user"><dt>Note: Called automatically when nodes enter the scene tree.</dt><dd></dd></dl>
-
-</div>
-</div>
-<a id="a73cbf40e1d87f21cd76369a7da741b33" name="a73cbf40e1d87f21cd76369a7da741b33"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a73cbf40e1d87f21cd76369a7da741b33">&#9670;&#160;</a></span>release_dynamic_asset()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatManager::release_dynamic_asset </td>
-          <td>(</td>
-          <td class="paramtype">const <a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">SharedDynamicAssetHandle</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_handle</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Releases a previously acquired dynamic asset handle. </p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramname">p_handle</td><td>Handle returned by <a class="el" href="#a8173b6e8b07c7f8cfcbe50d78ec73d37" title="Acquires a shared dynamic asset handle with GPU buffers.">acquire_dynamic_asset()</a>. </td></tr>
-  </table>
-  </dd>
-</dl>
 
 </div>
 </div>
