@@ -135,19 +135,25 @@ func _stable_picture(world: GaussianSplatWorld3D, object_color: Color, world_col
 	return null
 
 
-func _save_scene(scene: Node3D, world: GaussianSplatWorld, path: String, world_path: String) -> bool:
-	# The resident HLOD payload needs its own world file. The asset and grades are scene subresources.
+func _save_scene(scene: Node3D, world: GaussianSplatWorld, asset: GaussianSplatAsset, path: String) -> bool:
+	# Keep both payloads external. Serializing an inline asset queries the empty default
+	# asset's data getters. Only the two live grading resources need to be embedded.
+	var world_path := path.get_basename() + ".gsplatworld"
+	var object_path := path.get_basename() + ".ply"
 	if not _check(world.save_to_file(world_path) == OK, "Could not save the synthetic HLOD world"):
 		return false
+	if not _check(asset.is_loaded() and asset.save_to_file(object_path) == OK, "Could not save the synthetic object"):
+		return false
 	world.resource_path = world_path
+	asset.resource_path = object_path
 	var packed := PackedScene.new()
 	if not _check(packed.pack(scene) == OK, "Could not pack the two graded walls"):
 		return false
 	return _check(ResourceSaver.save(packed, path) == OK, "Could not save the graded scene")
 
 
-func _check_reload(path: String, old_world: GaussianSplatWorld, old_object_grade: ColorGradingResource,
-		old_world_grade: ColorGradingResource) -> bool:
+func _check_reload(path: String, old_world: GaussianSplatWorld, old_asset: GaussianSplatAsset,
+		old_object_grade: ColorGradingResource, old_world_grade: ColorGradingResource) -> bool:
 	var packed := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE_DEEP) as PackedScene
 	if not _check(packed != null, "Could not reload the scene from disk"):
 		return false
@@ -157,8 +163,10 @@ func _check_reload(path: String, old_world: GaussianSplatWorld, old_object_grade
 	get_root().add_child(scene)
 	var object := scene.get_node_or_null("Object") as GaussianSplatNode3D
 	var world := scene.get_node_or_null("World") as GaussianSplatWorld3D
-	if not _check(object != null and object.splat_asset != null and world != null and world.world != null and
-			world.world != old_world, "Missing asset or missing freshly loaded world"):
+	if not _check(object != null and object.splat_asset != null and object.splat_asset != old_asset and
+			object.splat_asset.is_loaded(), "Missing freshly loaded object asset"):
+		return false
+	if not _check(world != null and world.world != null and world.world != old_world, "Missing freshly loaded world"):
 		return false
 	var object_grade := object.get(GRADING) as ColorGradingResource
 	var world_grade := world.get(GRADING) as ColorGradingResource
@@ -271,14 +279,7 @@ func _run() -> void:
 	_patch(image, OBJECT_AT, _expected(-1.0), "Object resource edit")
 	_patch(image, WORLD_AT, _expected(1.0), "World resource edit")
 
-	var path := "user://grading_%d_%d.tscn" % [OS.get_process_id(), Time.get_ticks_usec()]
-	var world_path := path.get_basename() + ".gsplatworld"
-	if not _check(not FileAccess.file_exists(path) and not FileAccess.file_exists(world_path),
-			"Temporary grading paths already in use"):
-		quit(1)
-		return
-	var saved := _save_scene(scene, world.world, path, world_path)
-	# Reset before unloading so the last picture cannot satisfy the reload oracle.
+	# Check the grading-only interval before saving. Changing a resource path can rebuild the world.
 	object.set(GRADING, null)
 	world.set(GRADING, null)
 	await GsRuntimeReport.frame_drawn()
@@ -289,12 +290,28 @@ func _run() -> void:
 	_check(world.get_renderer() == renderer and renderer.get_render_stats().get("hlod_source_generation", 0) == source and
 			renderer.get_render_stats().get("hlod_bundle_builds", 0) == builds, "Grading must not build the world again")
 
+	if _failed:
+		quit(1)
+		return
+
+	var base_path := "user://grading_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var path := base_path + ".tscn"
+	var files := [path, base_path + ".gsplatworld", base_path + ".ply", base_path + ".gsplatcache"]
+	for file in files:
+		if not _check(not FileAccess.file_exists(file), "Temporary grading path already in use"):
+			quit(1)
+			return
+	# No draw between reapplying the grades and unloading. The last picture is still neutral.
+	object.set(GRADING, object_grade)
+	world.set(GRADING, world_grade)
 	var old_world := world.world
+	var old_asset := object.splat_asset
+	var saved := _save_scene(scene, old_world, old_asset, path)
 	scene.free()
 	var reloaded := false
 	if saved and not _failed:
-		reloaded = await _check_reload(path, old_world, object_grade, world_grade)
-	for file in [path, world_path]:
+		reloaded = await _check_reload(path, old_world, old_asset, object_grade, world_grade)
+	for file in files:
 		if FileAccess.file_exists(file):
 			_check(DirAccess.remove_absolute(file) == OK, "Could not remove temporary grading fixture")
 	if _failed or not reloaded or not _check_manual_bake():
