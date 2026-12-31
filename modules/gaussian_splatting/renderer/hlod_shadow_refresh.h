@@ -4,6 +4,8 @@
 #include "hlod_shadow_caster_plan.h"
 #include "core/math/aabb.h"
 #include "core/math/math_funcs.h"
+#define XXH_INLINE_ALL // Its own copy, so it also builds with a zstd of the system.
+#include "thirdparty/zstd/common/xxhash.h"
 #include <algorithm>
 #include <cstring>
 #include <functional>
@@ -26,6 +28,12 @@ static constexpr uint64_t HASH_SEED = UINT64_C(14695981039346656037);
 template <typename T>
 inline uint64_t hash_value(uint64_t p_hash, const T &p_value) {
 	return hash_bytes(p_hash, &p_value, sizeof(T));
+}
+
+// The splats of a chunk, 11.5 MB for a full one: XXH64 reads 32 bytes per step, FNV-1a one. The chance of an accidental
+// collision is the same (~2^-64).
+inline uint64_t hash_payload(uint64_t p_hash, const void *p_data, size_t p_size) {
+	return XXH64(p_data, p_size, p_hash);
 }
 
 // Preserve both endpoints when the float span crosses a large origin (e.g. [-2e8, 1]). AABB(lo, hi-lo)

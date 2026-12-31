@@ -1834,12 +1834,13 @@ bool hlod_create_buffer(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd
     // vector held its size twice on the host (the vector, then RenderingDevice's transfer staging buffer): 1.85 GB for
     // the 925.6 MB streamed atlas of T0.
     const uint64_t staged_bytes = gs_hlod_bundle::creation_host_staged_bytes(p_bytes, p_data != nullptr);
-    Vector<uint8_t> initial;
-    if (staged_bytes != 0) {
-        if (!gs_resize_or_fail(initial, p_bytes, "HLOD candidate upload")) { return false; }
-        if (p_data) { memcpy(initial.ptrw(), p_data, p_bytes); } else { initial.fill(0); }
+    Vector<uint8_t> zeros;
+    if (staged_bytes != 0 && !p_data) {
+        if (!gs_resize_or_fail(zeros, p_bytes, "HLOD candidate upload")) { return false; }
+        zeros.fill(0);
     }
-    r_rid = p_rd->storage_buffer_create(uint32_t(p_bytes), initial,
+    // The device copies a payload into its own staging memory before this returns.
+    r_rid = p_rd->storage_buffer_create(uint32_t(p_bytes), p_data ? Span<uint8_t>(static_cast<const uint8_t *>(p_data), p_bytes) : zeros.span(),
             p_indirect ? RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT : 0);
     if (!r_rid.is_valid()) { return false; }
     p_renderer->track_resource_owner(r_rid, p_rd);
@@ -1945,7 +1946,9 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
     const gs_hlod_pack::PackedWorld *packed = !p_streaming && p_incoming && p_incoming->packed &&
             p_incoming->packed->is_for(p_world.data, pack_params) ? p_incoming->packed.get() : nullptr;
     const bool uploaded = packed && p_incoming->can_give_atlas(p_world.data, pack_params, total_records, p_rd->get_device_instance_id());
-    const uint32_t initial_records = p_streaming || uploaded || p_previous ? 0u : uint32_t(total_records);
+    // Without a world and a reserve the packed objects are the atlas as they are.
+    const bool only_instances = records == 0 && total_records == region.records;
+    const uint32_t initial_records = p_streaming || uploaded || p_previous || only_instances ? 0u : uint32_t(total_records);
     if (!gs_resize_or_fail(metadata, table_count, "HLOD candidate metadata") ||
             !gs_resize_or_fail(indices, table_count, "HLOD candidate indices") ||
             !gs_resize_or_fail(r_bundle.draw_entries, p_relative ? visible_chunks : 0, "HLOD candidate draw list") || // Canonical bundle: the GPU culler writes its list; no CPU copy (DrawnNodeGPU is 4x VisibleChunkRefGPU).
@@ -1953,6 +1956,10 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
                                    !gs_resize_or_fail(quantization, table_count, "HLOD candidate quantization")) :
                            !gs_resize_or_fail(raw, initial_records, "HLOD candidate packed raw"))) {
         return false;
+    }
+    if (only_instances) {
+        raw = p_instances.raw;
+        quantized = p_instances.quantized;
     }
     metadata.fill(ChunkMetaGPU{});
     if (p_quantized) { quantization.fill(ChunkQuantizationGPU{}); }
@@ -2011,9 +2018,9 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
         // Hash the immutable chunk once at bundle creation. Atlas placement and other chunks never enter its key.
         const uint64_t metadata_hash = gs_shadow_refresh::hash_value(gs_shadow_refresh::HASH_SEED, meta.splat_count);
         geometry.payload = p_quantized
-                ? gs_shadow_refresh::hash_bytes(metadata_hash, p_instances.quantized.ptr() + meta.atlas_base,
+                ? gs_shadow_refresh::hash_payload(metadata_hash, p_instances.quantized.ptr() + meta.atlas_base,
                         size_t(meta.splat_count) * sizeof(PackedGaussianQuantized))
-                : gs_shadow_refresh::hash_bytes(metadata_hash, p_instances.raw.ptr() + meta.atlas_base,
+                : gs_shadow_refresh::hash_payload(metadata_hash, p_instances.raw.ptr() + meta.atlas_base,
                         size_t(meta.splat_count) * sizeof(PackedGaussian));
         geometry.payload = gs_shadow_refresh::hash_value(geometry.payload, meta.flags);
         // Per-view caster lists (hlod_shadow_face_cull.h) bound the chunk by its payload's own three-sigma support.
