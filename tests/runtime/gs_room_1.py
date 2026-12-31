@@ -578,6 +578,10 @@ def shadow_measurements(folder: Path, size: list) -> list:
             raise Blind(f"wrong size of {kind}/{name}")
         return image
 
+    def center(mask):
+        y, x = np.nonzero(mask)
+        return [float(x.mean()), float(y.mean())] if x.size else None
+
     masks = folder / "masks"
     masks.mkdir(exist_ok=True)
     empty = {k: picture(k, "empty") for k in ("pictures", "references")}
@@ -587,20 +591,19 @@ def shadow_measurements(folder: Path, size: list) -> list:
     previous = None
     for frame in SHADOW_POSES:
         row = {"frame": frame}
-        raw, receivers, centers = [], [], []
+        raw, receivers = [], []
+        visible = np.ones((size[1], size[0]), dtype=bool)
         for kind, label in (("pictures", "splat"), ("references", "mesh")):
             on = picture(kind, f"pose_{frame}_on")
             off = picture(kind, f"pose_{frame}_off")
             figure = apart(off, empty[kind]) > 0.03
             if not figure.any():
                 raise Blind(f"no visible character on {label} at {frame}")
+            visible &= ~figure
             raw.append(shadow(on, off))
             mask = raw[-1] & ~figure
             receivers.append(mask)
-            y, x = np.nonzero(mask)
-            center = [float(x.mean()), float(y.mean())] if x.size else None
-            centers.append(center)
-            row[label] = {"pixels": int(x.size), "center": center, "figure_pixels": int(figure.sum())}
+            row[label] = {"pixels": int(mask.sum()), "center": center(mask), "figure_pixels": int(figure.sum())}
             write_png(masks / f"{label}_{frame}.png", np.repeat(mask[:, :, None], 3, axis=2).astype(np.uint8) * 255)
         for name, (actual, expected) in (("all_distance", raw), ("receiver_distance", receivers)):
             union = int((actual | expected).sum())
@@ -608,18 +611,24 @@ def shadow_measurements(folder: Path, size: list) -> list:
         ok = row["mesh"]["pixels"] >= 2000 and all(
             row[k] is not None and row[k] <= 0.5 for k in ("all_distance", "receiver_distance"))
         if previous is not None:
+            # A moving figure can cover one edge of a stationary shadow. Use exactly
+            # the same visible receiver pixels at both times and for both renderings.
+            last_masks, last_visible = previous
+            common = last_visible & visible
+            before = [center(mask & common) for mask in last_masks]
+            after = [center(mask & common) for mask in receivers]
             # The camera looks towards +x and -z. The projected shadow travels right,
             # right, then left. Its step must be closer to the mesh step than standing still.
             follows = False
-            if None not in previous + centers:
-                actual, expected = np.array(centers) - np.array(previous)
+            if None not in before + after:
+                actual, expected = np.array(after) - np.array(before)
                 direction = -1 if frame == 660 else 1
                 follows = bool(min(actual[0] * direction, expected[0] * direction) > 0
                                and np.linalg.norm(actual - expected) < np.linalg.norm(expected))
                 row["steps"] = {"splat": actual.tolist(), "mesh": expected.tolist()}
             row["follows"] = follows
             ok = ok and follows
-        previous = centers
+        previous = receivers, visible
         row["state"] = PASS if ok else FAIL
         rows.append(row)
     return rows

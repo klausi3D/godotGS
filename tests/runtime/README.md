@@ -251,8 +251,10 @@ energy 16. First all six parts cast throughout the movement, then he repeats the
 settles before capture. The splat room (`pictures`) and mesh floor and wall (`references`) each have an empty view to
 exclude the character's own pixels. The shadow is where casting darkens the mean RGB by more than 3%. Every pose
 needs at least 2,000 mesh shadow pixels on the receivers and 1 − IoU at most 0.5 both before and after the exclusion.
-The shadow centers must move right, right, then left. Each splat shadow displacement must be closer to the mesh
-displacement than a stationary shadow would be. See `masks/` for the receiver masks and `verdict.json` for the
+The shadow centers must move right, right, then left. Each step uses only receiver pixels visible in both poses on
+both surfaces, so the moving figure cannot shift the measured center of a stationary shadow by covering one edge.
+Each splat shadow displacement must be closer to the mesh displacement than a stationary shadow would be.
+See `masks/` for the receiver masks and `verdict.json` for the
 centers and per-pose results. Exit codes are 0 for pass, 1 for a mismatch, 2 for wrong use and 3 for missing evidence.
 This tests a moving mesh caster, not whether moving a splat object refreshes a light.
 

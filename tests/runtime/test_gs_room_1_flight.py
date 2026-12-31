@@ -114,20 +114,25 @@ class ShadowPoses(unittest.TestCase):
             (self.root / kind).mkdir()
             self.draw(kind)
 
-    def draw(self, kind, freeze=False, width=50, disabled=False, offset=0):
+    def draw(self, kind, freeze=False, width=50, disabled=False, offset=0, overlap=False):
         folder = self.root / kind
         image = room.np.full((120, 160, 3), 130 if kind == "pictures" else 110, room.np.uint8)
         room.write_png(folder / "empty.png", image)
         for frame, x in zip((480, 540, 600, 660), (10, 15, 20, 15)):
             off = image.copy()
-            off[65:108, x:x + 50] = 220
+            if overlap:
+                off[10:50, x - 10:x] = 220
+            else:
+                off[65:108, x:x + 50] = 220
             room.write_png(folder / f"pose_{frame}_off.png", off)
             on = off.copy()
             if not disabled:
-                # Self-shadow is also moving, even if the shadow on the floor is frozen.
-                on[65:108, x:x + 50] = 100
                 left = (10 if freeze else x) + offset
                 on[10:50, left:left + width] = 30
+                if overlap:
+                    on[10:50, x - 10:x] = 220  # The same opaque figure in both shots.
+                else:
+                    on[65:108, x:x + 50] = 100  # Moving self-shadow, even on a frozen floor.
             room.write_png(folder / f"pose_{frame}_on.png", on)
 
     def rows(self):
@@ -148,6 +153,28 @@ class ShadowPoses(unittest.TestCase):
         self.assertEqual([r["state"] for r in rows], [room.PASS] + [room.FAIL] * 3)
         self.draw("references", freeze=True)
         self.assertFalse(self.rows()[-1]["follows"])
+
+    def test_moving_occluder_cannot_move_a_fixed_shadow(self):
+        self.draw("references", overlap=True)
+        self.draw("pictures", freeze=True, overlap=True)
+        rows = self.rows()
+        # A figure covering the left edge shifts the visible center by half a step.
+        self.assertEqual([r["mesh"]["pixels"] for r in rows], [2000] * 4)
+        self.assertEqual([r["splat"]["center"][0] for r in rows], [34.5, 37, 39.5, 37])
+        self.assertEqual([r["state"] for r in rows], [room.PASS] + [room.FAIL] * 3)
+        self.assertEqual([r["steps"]["splat"] for r in rows[1:]], [[0, 0]] * 3)
+        self.draw("pictures", overlap=True)
+        rows = self.rows()
+        self.assertEqual([r["state"] for r in rows], [room.PASS] * 4)
+        self.assertEqual([r["steps"]["splat"][0] for r in rows[1:]], [2.5, 2.5, -2.5])
+
+    def test_occlusion_on_either_receiver_restricts_both_steps(self):
+        for kind in ("pictures", "references"):
+            self.draw(kind, overlap=True)
+            for row in self.rows()[1:]:
+                self.assertEqual(row["steps"]["splat"], row["steps"]["mesh"])
+                self.assertEqual(abs(row["steps"]["mesh"][0]), 2.5)
+            self.draw(kind)
 
     def test_small_mesh_disabled_cast_or_wrong_shadow(self):
         self.draw("references", width=49)
