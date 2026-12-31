@@ -115,8 +115,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:add341ee273c06efddecbdb1408f1c8c9" id="r_add341ee273c06efddecbdb1408f1c8c9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add341ee273c06efddecbdb1408f1c8c9">bump_canonical_asset_generation</a> ()</td></tr>
 <tr class="memitem:aad0fa197958dcf07421b1f9e5cd09c72" id="r_aad0fa197958dcf07421b1f9e5cd09c72"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aad0fa197958dcf07421b1f9e5cd09c72">rebuild_sort_identity</a> ()</td></tr>
 <tr class="memitem:a5da1dde8e697c115ddf45f684f943f85" id="r_a5da1dde8e697c115ddf45f684f943f85"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5da1dde8e697c115ddf45f684f943f85">retain_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;p_asset, uint64_t p_asset_id)</td></tr>
-<tr class="memitem:a6b2c36b47cd7d6b40e3fdce8b20525bf" id="r_a6b2c36b47cd7d6b40e3fdce8b20525bf"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6b2c36b47cd7d6b40e3fdce8b20525bf">refresh_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;p_asset, uint64_t p_asset_id)</td></tr>
+<tr class="memitem:a49a7e32095796cf1be8f993984de45a2" id="r_a49a7e32095796cf1be8f993984de45a2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a49a7e32095796cf1be8f993984de45a2">refresh_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatAsset.html">GaussianSplatAsset</a> &gt; &amp;p_asset, uint64_t p_asset_id, bool p_may_wait=true)</td></tr>
 <tr class="memitem:a2f89285bcab25d6ce45e61a8461a3bb6" id="r_a2f89285bcab25d6ce45e61a8461a3bb6"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f89285bcab25d6ce45e61a8461a3bb6">release_asset</a> (uint64_t p_asset_id)</td></tr>
+<tr class="memitem:a21e3a209f61773fc97be6abfed5913dc" id="r_a21e3a209f61773fc97be6abfed5913dc"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a21e3a209f61773fc97be6abfed5913dc">rebuild_stale_assets</a> ()</td></tr>
 <tr class="memitem:a277f4a5b1bd80a73702ab3132d09d2eb" id="r_a277f4a5b1bd80a73702ab3132d09d2eb"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianSplatSceneDirector_1_1AssetRecord.html">AssetRecord</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a277f4a5b1bd80a73702ab3132d09d2eb">find_asset</a> (uint64_t p_asset_id) const</td></tr>
 <tr class="memitem:afc3799ee332e4564afd8052dca83159d" id="r_afc3799ee332e4564afd8052dca83159d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afc3799ee332e4564afd8052dca83159d">has_asset</a> (uint64_t p_asset_id) const</td></tr>
 <tr class="memitem:a22758779de5298f9c5d9779c84447285" id="r_a22758779de5298f9c5d9779c84447285"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a22758779de5298f9c5d9779c84447285">asset_count</a> () const</td></tr>
@@ -772,6 +773,23 @@ template&lt;typename F&gt; </div>
 
 </div>
 </div>
+<a id="a21e3a209f61773fc97be6abfed5913dc" name="a21e3a209f61773fc97be6abfed5913dc"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a21e3a209f61773fc97be6abfed5913dc">&#9670;&#160;</a></span>rebuild_stale_assets()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::InstanceStore::rebuild_stale_assets </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a30144ad50f512eaa6ebc812203061342" name="a30144ad50f512eaa6ebc812203061342"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a30144ad50f512eaa6ebc812203061342">&#9670;&#160;</a></span>records()</h2>
 
@@ -797,8 +815,8 @@ template&lt;typename F&gt; </div>
 
 </div>
 </div>
-<a id="a6b2c36b47cd7d6b40e3fdce8b20525bf" name="a6b2c36b47cd7d6b40e3fdce8b20525bf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6b2c36b47cd7d6b40e3fdce8b20525bf">&#9670;&#160;</a></span>refresh_asset()</h2>
+<a id="a49a7e32095796cf1be8f993984de45a2" name="a49a7e32095796cf1be8f993984de45a2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a49a7e32095796cf1be8f993984de45a2">&#9670;&#160;</a></span>refresh_asset()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -811,7 +829,12 @@ template&lt;typename F&gt; </div>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_asset_id</em></span>&#160;)</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_asset_id</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_may_wait</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

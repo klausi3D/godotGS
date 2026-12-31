@@ -1,5 +1,8 @@
 var NAVTREEINDEX54 =
 {
+"structInstanceDataGPU.html":[1,0,181],
+"structInstanceDataGPU.html#a3807d78365ae8f594e5306abc297e358":[1,0,181,1],
+"structInstanceDataGPU.html#a3b7c406ded1dd349c71bab3c503f3909":[1,0,181,9],
 "structInstanceDataGPU.html#a51038d0774f763b021388ec71ae502ee":[1,0,181,3],
 "structInstanceDataGPU.html#a57d3c3dd96254c9ac10166dc684e0ef7":[1,0,181,0],
 "structInstanceDataGPU.html#a5ade9c354f7898e6c0775845034b0032":[1,0,181,6],
@@ -246,8 +249,5 @@ var NAVTREEINDEX54 =
 "structOverflowAutoTuneConfig.html#ab16dec73f678cfd09815041866aa7a0d":[1,0,207,10],
 "structOverflowAutoTuneConfig.html#abfdc5f7cdc3341beb9798ce19a5c51bf":[1,0,207,5],
 "structOverflowAutoTuneConfig.html#acd7bfe860668cf83a501b56432717b65":[1,0,207,8],
-"structOverflowAutoTuneConfig.html#acde223be767839927a464e1194c3cfc1":[1,0,207,9],
-"structOverflowAutoTuneConfig.html#adb537b1aaa6ac8085cdd184a7f34df0a":[1,0,207,4],
-"structOverflowAutoTuneConfig.html#addb9de41f5107b48a16cbb0e1939fdfd":[1,0,207,6],
-"structPLYLoader_1_1PLYHeader.html":[1,0,217,1]
+"structOverflowAutoTuneConfig.html#acde223be767839927a464e1194c3cfc1":[1,0,207,9]
 };

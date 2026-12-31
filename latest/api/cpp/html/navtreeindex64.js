@@ -1,5 +1,8 @@
 var NAVTREEINDEX64 =
 {
+"structgs__hlod__budget_1_1WorldDecision.html#a7475270a9622681ad96818b9e194bd0c":[0,0,24,7,2],
+"structgs__hlod__budget_1_1WorldDecision.html#a7475270a9622681ad96818b9e194bd0c":[1,0,17,7,2],
+"structgs__hlod__budget_1_1WorldDecision.html#a89c1400e04b43d779673ff13f9f5da73":[0,0,24,7,5],
 "structgs__hlod__budget_1_1WorldDecision.html#a89c1400e04b43d779673ff13f9f5da73":[1,0,17,7,5],
 "structgs__hlod__budget_1_1WorldDecision.html#ab0fba4e05d940b987f3d46d3b2120844":[0,0,24,7,1],
 "structgs__hlod__budget_1_1WorldDecision.html#ab0fba4e05d940b987f3d46d3b2120844":[1,0,17,7,1],
@@ -246,8 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html#ad053a19e013e0e209ad5c21d72b89ae9":[0,0,28,3,0,10],
 "structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html#ad053a19e013e0e209ad5c21d72b89ae9":[1,0,20,3,0,10],
 "structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html#ae6e2f519d831509abc7be497e63fad6f":[0,0,28,3,0,9],
-"structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html#ae6e2f519d831509abc7be497e63fad6f":[1,0,20,3,0,9],
-"structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html#ae785fc43eab4d46d484536417e4cb7c7":[0,0,28,3,0,6],
-"structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html#ae785fc43eab4d46d484536417e4cb7c7":[1,0,20,3,0,6],
-"structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html#aebc17d689ff3652348eb0b358e35308a":[0,0,28,3,0,12]
+"structgs__hlod__objects__only_1_1FirstOverlapReturn_1_1Owner.html#ae6e2f519d831509abc7be497e63fad6f":[1,0,20,3,0,9]
 };

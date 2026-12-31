@@ -1,5 +1,7 @@
 var NAVTREEINDEX23 =
 {
+"gs__logger_8h.html#a22d869cd12783488eb1ca0c1e60384e0":[2,0,0,0,7,3,10],
+"gs__logger_8h.html#a2af2265e51bb48ac10e9766ef39c552b":[2,0,0,0,7,3,0],
 "gs__logger_8h.html#a3172ced6cf18b4afde56cce6e641c0f3":[2,0,0,0,7,3,5],
 "gs__logger_8h.html#a330aec23c4b3c707562b9fc06870b662":[2,0,0,0,7,3,7],
 "gs__logger_8h.html#a3e5751e2b733e4440fcdb673e853d535":[2,0,0,0,7,3,28],
@@ -247,7 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceFloat16Utils.html#a5d3905fa0a00fa4f7890f062567343c8":[0,0,0,13],
 "namespaceFloat16Utils.html#a6c54fafa3070a07450bbc4ae9913bfb0":[0,0,0,12],
 "namespaceFloat16Utils.html#a741b9389f37b19a9a13dc93210e209f3":[0,0,0,6],
-"namespaceFloat16Utils.html#a8c6c453065791f7d3e1bb76d199d547a":[0,0,0,4],
-"namespaceFloat16Utils.html#a903afad91fbd4d91037278650ab40f93":[0,0,0,5],
-"namespaceFloat16Utils.html#ac7ef3328689ec4454c045d0189581802":[0,0,0,14]
+"namespaceFloat16Utils.html#a8c6c453065791f7d3e1bb76d199d547a":[0,0,0,4]
 };

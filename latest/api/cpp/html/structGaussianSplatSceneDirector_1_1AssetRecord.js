@@ -5,5 +5,6 @@ var structGaussianSplatSceneDirector_1_1AssetRecord =
     [ "edited_version", "structGaussianSplatSceneDirector_1_1AssetRecord.html#ac260a87dbde0d96d7570e611d54ea6c9", null ],
     [ "full_fidelity", "structGaussianSplatSceneDirector_1_1AssetRecord.html#ab5e2df7d55d4983ebc3d701f70437f48", null ],
     [ "payload_version", "structGaussianSplatSceneDirector_1_1AssetRecord.html#aa500fb3e8be34df78f7a43da8936528b", null ],
-    [ "refcount", "structGaussianSplatSceneDirector_1_1AssetRecord.html#aa4cac0b637af83bb198958b437f8d514", null ]
+    [ "refcount", "structGaussianSplatSceneDirector_1_1AssetRecord.html#aa4cac0b637af83bb198958b437f8d514", null ],
+    [ "stale", "structGaussianSplatSceneDirector_1_1AssetRecord.html#a3edfd58ceaa3566c4d3db2ecb5b6fb6b", null ]
 ];

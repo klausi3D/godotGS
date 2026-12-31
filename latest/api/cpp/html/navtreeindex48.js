@@ -1,5 +1,8 @@
 var NAVTREEINDEX48 =
 {
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a50b775268203ae86b59fe26cfd4c1bec":[0,0,12,78,17],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a50b775268203ae86b59fe26cfd4c1bec":[1,0,9,77,17],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a51a99ca7c3d4ba0e0a809adb1be4f9e3":[0,0,12,78,9],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a51a99ca7c3d4ba0e0a809adb1be4f9e3":[1,0,9,77,9],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a5200915c0cd9cac741d4406810d5b548":[0,0,12,78,42],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a5200915c0cd9cac741d4406810d5b548":[1,0,9,77,42],
@@ -246,8 +249,5 @@ var NAVTREEINDEX48 =
 "structGaussianSplatting_1_1TileLightingClusterABIConfig.html#a350540fcbc3d1fc88dc16a3975207f01":[0,0,12,44,0],
 "structGaussianSplatting_1_1TileLightingClusterABIConfig.html#a350540fcbc3d1fc88dc16a3975207f01":[1,0,9,43,0],
 "structGaussianSplatting_1_1TileLightingClusterABIConfig.html#a881badb4d1532a14d91d462b5b982826":[0,0,12,44,5],
-"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#a881badb4d1532a14d91d462b5b982826":[1,0,9,43,5],
-"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#abde32fbf588aed1e59ef1a682b2bdc5c":[0,0,12,44,2],
-"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#abde32fbf588aed1e59ef1a682b2bdc5c":[1,0,9,43,2],
-"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#ad33cf68591c2c77e7f616460ea4cb57b":[0,0,12,44,4]
+"structGaussianSplatting_1_1TileLightingClusterABIConfig.html#a881badb4d1532a14d91d462b5b982826":[1,0,9,43,5]
 };

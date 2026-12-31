@@ -1,5 +1,8 @@
 var NAVTREEINDEX56 =
 {
+"structRasterDebugOptions.html#ae9d906dadd7fd3e600ee9db737f21aee":[1,0,224,6],
+"structRasterDebugOptions.html#aee328c9644846b06695d0da14dc17d06":[1,0,224,7],
+"structRasterOverflowStats.html":[1,0,225],
 "structRasterOverflowStats.html#a007b834ee41068f19f36636aa34f4095":[1,0,225,10],
 "structRasterOverflowStats.html#a0303ea6c88d94ee6fdb3a2251f610b8e":[1,0,225,11],
 "structRasterOverflowStats.html#a2a3224b357c0e5f2b9b3bfc2a8d8eb99":[1,0,225,3],
@@ -246,8 +249,5 @@ var NAVTREEINDEX56 =
 "structRenderPipelineStages_1_1RasterCompositeStage.html#a5408a5762118e8a865b994b32ea41059":[1,0,242,4,0],
 "structRenderPipelineStages_1_1RasterCompositeStage.html#a5c67a8327c48539aa32558a2342e4225":[1,0,242,4,4],
 "structRenderPipelineStages_1_1RasterCompositeStage.html#a95cd4fd058bee5e95e696951beebacfb":[1,0,242,4,3],
-"structRenderPipelineStages_1_1RasterCompositeStage.html#af502ef52c0abc6abced32812fd4defd5":[1,0,242,4,5],
-"structRenderPipelineStages_1_1RasterStage.html":[1,0,242,2],
-"structRenderPipelineStages_1_1RasterStage.html#a2b6f7000125f3418ec05ec01362a244f":[1,0,242,2,2],
-"structRenderPipelineStages_1_1RasterStage.html#a493b53ee108ba1afe081f1803acdc890":[1,0,242,2,4]
+"structRenderPipelineStages_1_1RasterCompositeStage.html#af502ef52c0abc6abced32812fd4defd5":[1,0,242,4,5]
 };

@@ -1,5 +1,8 @@
 var NAVTREEINDEX75 =
 {
+"structspz_1_1UnpackOptions.html":[0,0,69,5],
+"structspz_1_1UnpackOptions.html":[1,0,50,5],
+"structspz_1_1UnpackOptions.html#afb053ccaa368745199e802f5bf536ed2":[0,0,69,5,0],
 "structspz_1_1UnpackOptions.html#afb053ccaa368745199e802f5bf536ed2":[1,0,50,5,0],
 "structspz_1_1UnpackedGaussian.html":[0,0,69,1],
 "structspz_1_1UnpackedGaussian.html":[1,0,50,1],

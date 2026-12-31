@@ -64,6 +64,7 @@ var classGaussianSplatAsset =
     [ "has_baked_streaming_chunks", "classGaussianSplatAsset.html#ae0bf48c567f127c6c93857313132f735", null ],
     [ "has_gaussian_data_cached", "classGaussianSplatAsset.html#a0e101acc2ac417a663e7735c54da2065", null ],
     [ "is_loaded", "classGaussianSplatAsset.html#a0511ad1a894fb5d36851d74e91cf7c7c", null ],
+    [ "is_open_for_setters", "classGaussianSplatAsset.html#aa1ef505271a6f6dc6da80c4f7cd48de0", null ],
     [ "load_from_file", "classGaussianSplatAsset.html#ad8f9e16b051499bd8f1b5e71252c6d59", null ],
     [ "populate_from_gaussian_data", "classGaussianSplatAsset.html#ab40e687a1c0e4713c00ee756725c46fb", null ],
     [ "populate_gaussian_data", "classGaussianSplatAsset.html#a7cf57e55795c88b127b040ca84eb9c37", null ],

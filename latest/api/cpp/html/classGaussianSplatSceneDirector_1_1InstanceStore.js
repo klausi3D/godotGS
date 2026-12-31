@@ -27,8 +27,9 @@ var classGaussianSplatSceneDirector_1_1InstanceStore =
     [ "note_all", "classGaussianSplatSceneDirector_1_1InstanceStore.html#ad94e6facc1f6378cd12acc5861c0ad51", null ],
     [ "publish_to", "classGaussianSplatSceneDirector_1_1InstanceStore.html#ab5869781e60d77af796a3ef43f39dcb4", null ],
     [ "rebuild_sort_identity", "classGaussianSplatSceneDirector_1_1InstanceStore.html#aad0fa197958dcf07421b1f9e5cd09c72", null ],
+    [ "rebuild_stale_assets", "classGaussianSplatSceneDirector_1_1InstanceStore.html#a21e3a209f61773fc97be6abfed5913dc", null ],
     [ "records", "classGaussianSplatSceneDirector_1_1InstanceStore.html#a30144ad50f512eaa6ebc812203061342", null ],
-    [ "refresh_asset", "classGaussianSplatSceneDirector_1_1InstanceStore.html#a6b2c36b47cd7d6b40e3fdce8b20525bf", null ],
+    [ "refresh_asset", "classGaussianSplatSceneDirector_1_1InstanceStore.html#a49a7e32095796cf1be8f993984de45a2", null ],
     [ "release_asset", "classGaussianSplatSceneDirector_1_1InstanceStore.html#a2f89285bcab25d6ce45e61a8461a3bb6", null ],
     [ "remove", "classGaussianSplatSceneDirector_1_1InstanceStore.html#a7240f3c9f3fd86fb1a96eb530fd909c7", null ],
     [ "retain_asset", "classGaussianSplatSceneDirector_1_1InstanceStore.html#a5da1dde8e697c115ddf45f684f943f85", null ]

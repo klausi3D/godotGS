@@ -1,5 +1,8 @@
 var NAVTREEINDEX74 =
 {
+"structgs__world__writer_1_1WriterV4_1_1Impl.html#a71578d8581ab86a39d88812442e54cb4":[0,0,63,15,0,3],
+"structgs__world__writer_1_1WriterV4_1_1Impl.html#a71578d8581ab86a39d88812442e54cb4":[1,0,47,15,0,3],
+"structgs__world__writer_1_1WriterV4_1_1Impl.html#a7492e8365f75c2a5683919f3b1d5bb55":[0,0,63,15,0,4],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a7492e8365f75c2a5683919f3b1d5bb55":[1,0,47,15,0,4],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a7ed7559a422d7345f49b7b5023ada2ac":[0,0,63,15,0,25],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a7ed7559a422d7345f49b7b5023ada2ac":[1,0,47,15,0,25],
@@ -246,8 +249,5 @@ var NAVTREEINDEX74 =
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#ac2f044adee07cd63221019ed8ce8a7a7":[0,0,69,7,2],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#ac2f044adee07cd63221019ed8ce8a7a7":[1,0,50,7,2],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#ad6680a8353593eec3cc03c2316e26c57":[0,0,69,7,3],
-"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#ad6680a8353593eec3cc03c2316e26c57":[1,0,50,7,3],
-"structspz_1_1UnpackOptions.html":[0,0,69,5],
-"structspz_1_1UnpackOptions.html":[1,0,50,5],
-"structspz_1_1UnpackOptions.html#afb053ccaa368745199e802f5bf536ed2":[0,0,69,5,0]
+"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#ad6680a8353593eec3cc03c2316e26c57":[1,0,50,7,3]
 };
