@@ -365,6 +365,10 @@ static inline GSSphereEffectorSettings get_sphere_effector_settings(ProjectSetti
 	return settings;
 }
 
+inline bool get_automatic_object_detail(ProjectSettings *p_ps) {
+    return get_bool(p_ps, "rendering/gaussian_splatting/lod/automatic_object_detail", false);
+}
+
 // S6 cross-fade of HLOD transitions (ADR 6.7); the fallback matches the registration in lod/lod_config.cpp.
 inline bool get_hlod_crossfade_enabled(ProjectSettings *p_ps) {
     return get_bool(p_ps, "rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true);

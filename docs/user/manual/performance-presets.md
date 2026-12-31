@@ -15,11 +15,26 @@ These are the values the node requests before project limits apply.
 | Quality | 4,000,000 | 0.75 | Fine detail is missing and there is GPU headroom. |
 | Custom | Current value | Current value | Tune one control at a time. |
 
-The count is a limit that all splat objects in a view share. An object is drawn whole
-or not at all. When the limit is reached, the smallest objects on screen are left out.
-Their nodes show a warning in the scene tree with the numbers and the node that sets the
-limit, and the Output panel names them once. The preset does not set
+The count is a limit that all splat objects in a view share. By default the renderer
+keeps full object detail. It tries the largest objects on screen first and skips
+each object that does not fit in full. Each skipped node shows a warning in the
+scene tree with the numbers and the node that sets the limit. The Output panel
+names each skipped node once. The preset does not set
 **Max Render Distance** or guarantee a particular frame rate or memory use.
+
+## Automatic object detail
+
+If static objects exceed the shared splat limit, try enabling
+`rendering/gaussian_splatting/lod/automatic_object_detail` in Project Settings.
+This option is off by default and requires LOD on the renderer.
+
+When packing the atlas, the renderer can merge nearby splats into a coarser
+representation of the entire object. Each registered instance sharing that atlas
+counts toward the limit, including copies outside the camera view. All cameras
+and shadows use the same level for each asset, so moving the camera closer
+will not restore fine detail. The renderer reserves enough splats for the
+world's coarsest complete view. It still skips an object if no complete level
+fits or if memory or tile overlap records run short.
 
 ## When to Use Custom
 

@@ -803,6 +803,14 @@
       "test_coverage": "partial"
     },
     {
+      "effective_state": "gs::settings::get_automatic_object_detail",
+      "key": "rendering/gaussian_splatting/lod/automatic_object_detail",
+      "notes": "Off by default. With renderer LOD enabled, static object atlas packing can merge nearby splats to fit the shared splat limit. All registered instances in the bundle count, including those outside the view. Cameras and shadows share the same complete level for each asset. The world keeps its minimum. Memory and overlap record limits still apply.",
+      "owner": "ResidentInstanceContractPublisher",
+      "reload_semantics": "on_demand",
+      "test_coverage": "inventory_only"
+    },
+    {
       "effective_state": "LODConfig/GPUCuller.base_threshold",
       "key": "rendering/gaussian_splatting/lod/base_threshold",
       "test_coverage": "inventory_only"
