@@ -49,13 +49,82 @@ def model():
               "submission_before": 899, "timing_cooldown": cooldown, "keep_world_node": True,
               "start_usec": 100_000, "end_usec": rows[-1]["boundary_usec"], "size": [1280, 800],
               "fps_cap": 30, "deck_preset": True, "preset_before": True, "preset_after": True}
-    record["phases"]["outdoor"].update(copies=100, max_admitted=100, max_refused=0)
+    # One main pass per draw. Submission serials have an independent origin.
+    pairs = [dict(local_frame=row["local_frame"], submission=row["submission"], main_view=501 + i,
+                  camera_frame=500 + i, view_frame=500 + i, active=True,
+                  visible=60 if i == 0 else 100, admitted=60 if i == 0 else 100, refused=0)
+             for i, row in enumerate(rows[4800:5160])]
+    record["phases"]["outdoor"].update(copies=100, max_admitted=100, max_refused=0,
+                                        spawn_local_frame=480, main_before_spawn=500, admission_samples=pairs)
     record["drop_tail"] = {key: rows[-1][key] for key in deck.flight.DROP_COUNTERS}
     record["drop_tail"]["drop_signal_samples"] += 2
     return record
 
 
 class DeckProbe(unittest.TestCase):
+    def test_outdoor_gap_despite_unchanged_peaks(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        missing = outdoor["admission_samples"].pop(180)
+        for capture in (None, {"complete": True}):
+            report = deck.analyze(record, capture=capture)
+            self.assertEqual(report["status"], "INCOMPLETE")
+            self.assertEqual((report["outdoor_pairs"], report["outdoor_expected_pairs"]), (359, 360))
+        outdoor["admission_samples"].insert(180, missing)
+        report = deck.analyze(record)
+        self.assertEqual(report["status"], "ANALYZED")
+        self.assertEqual(report["outdoor_pairs"], 360)
+
+    def test_pairs_belong_to_active_views_from_spawn_through_the_last_draw(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        samples = outdoor["admission_samples"]
+        for index, change in ((0, {"submission": samples[0]["submission"] - 1}),
+                              (-1, {"local_frame": 838}), (83, {"active": False}),
+                              (92, {"view_frame": samples[91]["view_frame"]}),
+                              (82, {"view_frame": samples[81]["view_frame"], "camera_frame": samples[81]["camera_frame"]}),
+                              (91, {"main_view": samples[90]["main_view"]}),
+                              (22, {"admitted": None}), (73, {"refused": False}),
+                              (76, {"refused": -1}), (95, {"refused": 1})):
+            with self.subTest(index=index, change=change):
+                original = samples[index]
+                samples[index] = dict(original, **change)
+                self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+                samples[index] = original
+        for key in ("spawn_local_frame", "main_before_spawn", "admission_samples"):
+            original = outdoor.pop(key)
+            self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+            outdoor[key] = original
+        samples.append(samples[-1])
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        samples.pop()
+        outdoor["spawn_local_frame"] += 1
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        outdoor["spawn_local_frame"] -= 1
+        for sample in samples:
+            sample["submission"] += 1
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+
+    def test_matching_camera_and_view_ids_must_belong_to_the_completed_main_view(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        samples = outdoor["admission_samples"]
+        self.assertEqual(deck.analyze(record)["status"], "ANALYZED")
+        for offset in (-1, 1, 1_000_000):
+            with self.subTest(offset=offset):
+                for sample in samples:
+                    prior = sample["main_view"] - 1
+                    sample.update(camera_frame=prior + offset, view_frame=prior + offset)
+                self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        for before in (500, 0, 2**32 - len(samples)):
+            with self.subTest(before=before):
+                outdoor["main_before_spawn"] = before
+                for prior, sample in enumerate(samples, before):
+                    sample.update(main_view=prior + 1, camera_frame=prior, view_frame=prior)
+                if before == 500:
+                    samples[0].update(camera_frame=0, view_frame=0)
+                self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+
     def test_strict_budget_and_clock_identity(self):
         report = deck.analyze(model())
         self.assertEqual(report["status"], "ANALYZED")
@@ -81,11 +150,36 @@ class DeckProbe(unittest.TestCase):
                           report["outdoor_max_refused"]), (100, 100, 0))
         # One frame can admit all 100 while a different frame refuses two.
         outdoor["max_refused"] = 2
+        outdoor["admission_samples"][0]["visible"] = 62
+        outdoor["admission_samples"][0]["refused"] = 2
         for capture in (None, {"complete": True}):
             report = deck.analyze(record, capture=capture)
             self.assertEqual(report["status"], "INCOMPLETE")
             self.assertEqual((report["outdoor_max_admitted"], report["outdoor_max_refused"]), (100, 2))
             self.assertIn("outdoor object refusal observed", report["errors"])
+
+    def test_one_partial_frame_distinguishes_candidate_count_from_refusal(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        report = deck.analyze(record)
+        self.assertEqual(report["status"], "ANALYZED")
+        self.assertEqual(report["outdoor_partial_frames"], [
+            {"frame": 4800, "visible": 60, "admitted": 60, "refused": 0}])
+        self.assertEqual(report["outdoor_refusal_frames"], 0)
+        self.assertEqual(report["outdoor_fewer_candidate_frames"], 1)
+        outdoor["admission_samples"][0].update(visible=100, admitted=99, refused=1)
+        # A stale zero peak cannot hide a real refusal in an otherwise valid row.
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        outdoor["max_refused"] = 1
+        report = deck.analyze(record)
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertEqual(report["outdoor_pairs"], 360)
+        self.assertEqual(report["outdoor_refusal_frames"], 1)
+        self.assertEqual(report["outdoor_fewer_candidate_frames"], 0)
+        self.assertEqual(report["outdoor_partial_frames"][0]["refused"], 1)
+        outdoor["admission_samples"][0].update(visible=99, admitted=100, refused=0)
+        outdoor["max_refused"] = 0
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
 
     def test_a_lighter_scene_is_not_the_preset(self):
         record = model()
@@ -126,10 +220,12 @@ class DeckProbe(unittest.TestCase):
         record = model()
         del record["preset_before"], record["preset_after"]
         record.update(deck_preset=False, size=[1280, 720], fps_cap=60)
+        del record["phases"]["outdoor"]["admission_samples"]
         for admitted, refused, status in ((120, 0, "ANALYZED"), (111, 4, "INCOMPLETE")):
             record["phases"]["outdoor"].update(copies=120, max_admitted=admitted, max_refused=refused)
             report = deck.analyze(record)
             self.assertEqual(report["status"], status)
+            self.assertIsNone(report["outdoor_pairs"])
             self.assertEqual(report["preset_readback"], "UNVERIFIED")
 
     def test_requested_preset_is_not_a_readback(self):
@@ -190,6 +286,7 @@ class DeckProbe(unittest.TestCase):
             record = model()
             record.update(fps_cap=0, adapter="sensitive", commit="sensitive", diagnostic="sensitive")
             record["drop_tail"]["diagnostic"] = "sensitive"
+            record["phases"]["outdoor"]["admission_samples"][0]["diagnostic"] = "sensitive"
             (raw / "flight.json").write_text(json.dumps(record))
             (raw / "godot.log").write_text("sensitive")
             return {"complete": True}
@@ -201,6 +298,10 @@ class DeckProbe(unittest.TestCase):
             path = Path(folder) / "flight.json"
             self.assertNotIn("sensitive", path.read_text())
             self.assertEqual(deck.main(["--record", str(path)]), 0)
+            replay = json.loads(path.read_bytes())
+            del replay["phases"]["outdoor"]["admission_samples"][180]["refused"]
+            path.write_text(json.dumps(replay))
+            self.assertEqual(deck.main(["--record", str(path)]), 1)
             self.assertEqual(deck.main(["--record", str(path.parent / "sensitive")]), 1)
             self.assertNotIn("sensitive", out.getvalue())
             self.assertNotIn(str(path), out.getvalue())
