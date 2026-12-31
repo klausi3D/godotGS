@@ -25,7 +25,18 @@ private:
     Ref<StandardMaterial3D> preview_point_material;
     Ref<StandardMaterial3D> preview_heatmap_materials[3];
 
-    // Icons
+    // Transient, editor-only state. Never attach selection to a shared resource.
+    struct Selection {
+        ObjectID node;
+        ObjectID asset;
+        uint32_t version = 0;
+        Vector3 marker;
+        AABB box;
+        int count = 0;
+    } selection;
+
+    void _resize_box(GaussianSplatNode3D *p_node, const AABB &p_box);
+    void _draw_box(EditorNode3DGizmo *p_gizmo);
 
     void create_materials();
 
@@ -46,6 +57,16 @@ public:
     Transform3D get_subgizmo_transform(const EditorNode3DGizmo *p_gizmo, int p_id) const override;
     void set_subgizmo_transform(const EditorNode3DGizmo *p_gizmo, int p_id, Transform3D p_transform) override;
     void commit_subgizmos(const EditorNode3DGizmo *p_gizmo, const Vector<int> &p_ids, const Vector<Transform3D> &p_restore, bool p_cancel) override;
+
+    // The toolbar owns activation. A failed pick clears the previous box.
+    static bool supports_box(GaussianSplatNode3D *p_node);
+    bool pick_box(GaussianSplatNode3D *p_node, Node *p_root, const Vector3 &p_from, const Vector3 &p_to, uint32_t p_layers);
+    void clear_box();
+    int box_count(GaussianSplatNode3D *p_node) const; // -1 without a current box on this instance.
+    String get_handle_name(const EditorNode3DGizmo *p_gizmo, int p_id, bool p_secondary) const override;
+    Variant get_handle_value(const EditorNode3DGizmo *p_gizmo, int p_id, bool p_secondary) const override;
+    void set_handle(const EditorNode3DGizmo *p_gizmo, int p_id, bool p_secondary, Camera3D *p_camera, const Point2 &p_point) override;
+    void commit_handle(const EditorNode3DGizmo *p_gizmo, int p_id, bool p_secondary, const Variant &p_restore, bool p_cancel) override;
 
     // Custom helpers
     void draw_bounds(EditorNode3DGizmo *p_gizmo, GaussianSplatNode3D *p_node);

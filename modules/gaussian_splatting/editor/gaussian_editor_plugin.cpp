@@ -8,7 +8,10 @@
 #include "editor/editor_interface.h"
 #include "editor/gui/editor_file_dialog.h"
 #include "core/config/project_settings.h"
+#include "scene/3d/camera_3d.h"
+#include "scene/gui/button.h"
 #include "scene/gui/label.h"
+#include "scene/gui/subviewport_container.h"
 #include "scene/main/scene_tree.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_source_path.h"
@@ -259,6 +262,14 @@ void GaussianEditorPlugin::_notification(int p_what) {
             if (gizmo_plugin.is_null()) {
                 gizmo_plugin.instantiate();
                 add_node_3d_gizmo_plugin(gizmo_plugin);
+                gizmo_plugin->create_handle_material("splat_box");
+                box_button = memnew(Button);
+                box_button->set_toggle_mode(true);
+                box_button->set_text(TTR("Splat Box"));
+                box_button->set_tooltip_text(TTR("Select one visible static asset with uniform scale and up to 1,000,000 splats. Ctrl-click a splat, then drag the handles to count centres through the object."));
+                box_button->connect("toggled", callable_mp(this, &GaussianEditorPlugin::_toggle_box));
+                box_button->hide();
+                add_control_to_container(CONTAINER_SPATIAL_EDITOR_MENU, box_button);
             }
 
             if (world_transform_plugin.is_null()) {
@@ -302,6 +313,10 @@ void GaussianEditorPlugin::_notification(int p_what) {
             }
 
             if (gizmo_plugin.is_valid()) {
+                gizmo_plugin->clear_box();
+                remove_control_from_container(CONTAINER_SPATIAL_EDITOR_MENU, box_button);
+                memdelete(box_button);
+                box_button = nullptr;
                 remove_node_3d_gizmo_plugin(gizmo_plugin);
                 gizmo_plugin.unref();
             }
@@ -353,6 +368,9 @@ void GaussianEditorPlugin::_notification(int p_what) {
             set_process(false);
         } break;
         case NOTIFICATION_PROCESS: {
+            if (box_button && box_button->is_visible()) {
+                _update_box_button();
+            }
             if (++inspector_stats_frame_accumulator >= 15) {
                 inspector_stats_frame_accumulator = 0;
                 _update_inspector_stats();
@@ -362,6 +380,10 @@ void GaussianEditorPlugin::_notification(int p_what) {
 }
 
 void GaussianEditorPlugin::edit(Object *p_object) {
+    if (box_button) {
+        box_button->set_pressed(false);
+        box_button->set_visible(Object::cast_to<GaussianSplatNode3D>(p_object) != nullptr);
+    }
     _clear_selection();
 
     if (GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(p_object)) {
@@ -390,7 +412,62 @@ bool GaussianEditorPlugin::handles(Object *p_object) const {
 }
 
 void GaussianEditorPlugin::make_visible(bool p_visible) {
-    (void)p_visible;
+    if (box_button) {
+        if (!p_visible) {
+            box_button->set_pressed(false);
+        }
+        box_button->set_visible(p_visible && _get_current_node());
+    }
+}
+
+void GaussianEditorPlugin::_toggle_box(bool p_enabled) {
+    box_click = false;
+    if (!p_enabled) {
+        gizmo_plugin->clear_box();
+    }
+}
+
+void GaussianEditorPlugin::_update_box_button() {
+    GaussianSplatNode3D *node = _get_current_node();
+    const bool enabled = node && Node3DEditor::get_singleton()->get_single_selected_node() == node &&
+            GaussianSplatGizmoPlugin::supports_box(node);
+    box_button->set_disabled(!enabled);
+    if (!enabled) {
+        box_button->set_pressed(false);
+    }
+    const int count = gizmo_plugin->box_count(node);
+    if (count < 0) {
+        gizmo_plugin->clear_box(); // Also discard stale handles after reimport.
+    }
+    box_button->set_text(!box_button->is_pressed() ? TTR("Splat Box") :
+            (count < 0 ? TTR("Ctrl-click a splat") : vformat(TTR("Splat Box (%d)"), count)));
+}
+
+EditorPlugin::AfterGUIInput GaussianEditorPlugin::forward_3d_gui_input(Camera3D *p_camera, const Ref<InputEvent> &p_event) {
+    const Ref<InputEventMouseButton> button = p_event;
+    if (!box_button || !box_button->is_pressed() || button.is_null() || button->get_button_index() != MouseButton::LEFT) {
+        return AFTER_GUI_INPUT_PASS;
+    }
+    if (!button->is_pressed()) {
+        const bool consumed = box_click;
+        box_click = false;
+        return consumed ? AFTER_GUI_INPUT_STOP : AFTER_GUI_INPUT_PASS;
+    }
+    GaussianSplatNode3D *node = _get_current_node();
+    if (!button->is_ctrl_pressed() || !node || Node3DEditor::get_singleton()->get_single_selected_node() != node) {
+        return AFTER_GUI_INPUT_PASS; // Leave normal handle drags to the 3D editor.
+    }
+    box_click = true;
+    if (!node->is_inside_world() || node->get_world_3d() != p_camera->get_world_3d()) {
+        gizmo_plugin->clear_box();
+        return AFTER_GUI_INPUT_STOP;
+    }
+    const SubViewportContainer *container = Object::cast_to<SubViewportContainer>(p_camera->get_viewport()->get_parent());
+    const Point2 point = button->get_position() / (container ? container->get_stretch_shrink() : 1);
+    gizmo_plugin->pick_box(node, EditorInterface::get_singleton()->get_edited_scene_root(),
+            p_camera->project_position(point, p_camera->get_near()), p_camera->project_position(point, p_camera->get_far()),
+            p_camera->get_cull_mask());
+    return AFTER_GUI_INPUT_STOP; // Also consume a miss. Never select through an obstruction.
 }
 
 void GaussianEditorPlugin::_on_import_file_selected(const String &p_path) {
