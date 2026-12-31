@@ -447,6 +447,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:aade4d0521877585a48cc0517565efea1" id="r_aade4d0521877585a48cc0517565efea1"><td class="memItemLeft" align="right" valign="top">Mutex&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aade4d0521877585a48cc0517565efea1">hlod_instance_refusal_mutex</a></td></tr>
 <tr class="memitem:aeccdbd83558217acda443622ba9cb0c0" id="r_aeccdbd83558217acda443622ba9cb0c0"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; uint64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeccdbd83558217acda443622ba9cb0c0">hlod_instance_refused_keys</a></td></tr>
 <tr class="memitem:a17e0964f2a6ff942758d2f7cad72e682" id="r_a17e0964f2a6ff942758d2f7cad72e682"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; uint64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a17e0964f2a6ff942758d2f7cad72e682">hlod_instance_admission_refused_keys</a></td></tr>
+<tr class="memitem:ac9c83e53b9fda4fcea5f425eb5263003" id="r_ac9c83e53b9fda4fcea5f425eb5263003"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__bundle_1_1UndrawnObjects.html">gs_hlod_bundle::UndrawnObjects</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9c83e53b9fda4fcea5f425eb5263003">hlod_undrawn_objects</a></td></tr>
+<tr class="memitem:a333aa9f904cc5652a72d439a8690654b" id="r_a333aa9f904cc5652a72d439a8690654b"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; uint64_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a333aa9f904cc5652a72d439a8690654b">hlod_undrawn_serial</a> { 0 }</td></tr>
+<tr class="memitem:a57590cb271f110b5a71215bc22e9eae5" id="r_a57590cb271f110b5a71215bc22e9eae5"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a57590cb271f110b5a71215bc22e9eae5">hlod_objects_dark_streak</a> = 0</td></tr>
 <tr class="memitem:aa9ce7fdd31bf8af9538995a367cb07c3" id="r_aa9ce7fdd31bf8af9538995a367cb07c3"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa9ce7fdd31bf8af9538995a367cb07c3">hlod_grading_generation</a> = 0</td></tr>
 <tr class="memitem:a0661a69179158af52e0e5f2b52cf873f" id="r_a0661a69179158af52e0e5f2b52cf873f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0661a69179158af52e0e5f2b52cf873f">hlod_prepared_owner_key</a> = 0</td></tr>
 <tr class="memitem:afdb82a3fae7c50afb0087d6e1e009942" id="r_afdb82a3fae7c50afb0087d6e1e009942"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afdb82a3fae7c50afb0087d6e1e009942">hlod_position_bits</a> = 0</td></tr>
@@ -2374,6 +2377,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_objects_dark_frames = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a57590cb271f110b5a71215bc22e9eae5" name="a57590cb271f110b5a71215bc22e9eae5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a57590cb271f110b5a71215bc22e9eae5">&#9670;&#160;</a></span>hlod_objects_dark_streak</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianRenderFacadeState::ResourceState::hlod_objects_dark_streak = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -4408,6 +4425,34 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> GaussianRenderFacadeState::ResourceState::hlod_two_view_sizes_frame</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac9c83e53b9fda4fcea5f425eb5263003" name="ac9c83e53b9fda4fcea5f425eb5263003"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac9c83e53b9fda4fcea5f425eb5263003">&#9670;&#160;</a></span>hlod_undrawn_objects</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__hlod__bundle_1_1UndrawnObjects.html">gs_hlod_bundle::UndrawnObjects</a> GaussianRenderFacadeState::ResourceState::hlod_undrawn_objects</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a333aa9f904cc5652a72d439a8690654b" name="a333aa9f904cc5652a72d439a8690654b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a333aa9f904cc5652a72d439a8690654b">&#9670;&#160;</a></span>hlod_undrawn_serial</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::atomic&lt;uint64_t&gt; GaussianRenderFacadeState::ResourceState::hlod_undrawn_serial { 0 }</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -850,6 +850,8 @@ var hierarchy =
     [ "gs_hlod_budget::TransparentOrder", "structgs__hlod__budget_1_1TransparentOrder.html", null ],
     [ "gs_hlod_budget::TransparentOrderRequest", "structgs__hlod__budget_1_1TransparentOrderRequest.html", null ],
     [ "GaussianSplatting::HierarchicalSplatStructure::TreeStats", "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html", null ],
+    [ "gs_hlod_bundle::UndrawnObject", "structgs__hlod__bundle_1_1UndrawnObject.html", null ],
+    [ "gs_hlod_bundle::UndrawnObjects", "structgs__hlod__bundle_1_1UndrawnObjects.html", null ],
     [ "GaussianSplatting::ComputeInfrastructure::UniformBindingContract", "structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html", null ],
     [ "spz::UnpackedGaussian", "structspz_1_1UnpackedGaussian.html", null ],
     [ "spz::UnpackOptions", "structspz_1_1UnpackOptions.html", null ],

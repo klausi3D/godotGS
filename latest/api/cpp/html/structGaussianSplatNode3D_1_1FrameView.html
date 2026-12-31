@@ -102,6 +102,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a97c1b9030e6a5b4dda0ca5c2b3bb6530" id="r_a97c1b9030e6a5b4dda0ca5c2b3bb6530"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a97c1b9030e6a5b4dda0ca5c2b3bb6530">look_through</a> (const Viewport *p_viewport, const Camera3D *p_camera)</td></tr>
 <tr class="memitem:a12122e741db4e2781d8b130367279994" id="r_a12122e741db4e2781d8b130367279994"><td class="memItemLeft" align="right" valign="top">const RendererSceneCull::Frustum &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a12122e741db4e2781d8b130367279994">get_frustum</a> ()</td></tr>
 <tr class="memitem:a995130c88170c9b999b25c0ff602edd5" id="r_a995130c88170c9b999b25c0ff602edd5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a995130c88170c9b999b25c0ff602edd5">forget</a> ()</td></tr>
+<tr class="memitem:a21587887b43a1b130aea39935d97da19" id="r_a21587887b43a1b130aea39935d97da19"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a21587887b43a1b130aea39935d97da19">warn_not_drawn</a> () const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
@@ -111,6 +112,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:aab6c3a61f24fd9e41838b1942123f23b" id="r_aab6c3a61f24fd9e41838b1942123f23b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aab6c3a61f24fd9e41838b1942123f23b">has_frustum</a> = false</td></tr>
 <tr class="memitem:ab98ffaa2ac3c560ccc6e3da9e1deff3c" id="r_ab98ffaa2ac3c560ccc6e3da9e1deff3c"><td class="memItemLeft" align="right" valign="top">RendererSceneCull::Frustum&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab98ffaa2ac3c560ccc6e3da9e1deff3c">frustum</a></td></tr>
 <tr class="memitem:aa0b8f4b1db3c02a7fe66a81e53481355" id="r_aa0b8f4b1db3c02a7fe66a81e53481355"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa0b8f4b1db3c02a7fe66a81e53481355">camera_pushed_to</a> = nullptr</td></tr>
+<tr class="memitem:ae6c9ff9f7406bf0454acc55f7680c7c4" id="r_ae6c9ff9f7406bf0454acc55f7680c7c4"><td class="memItemLeft" align="right" valign="top">HashMap&lt; String, PackedStringArray &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae6c9ff9f7406bf0454acc55f7680c7c4">not_drawn</a></td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a995130c88170c9b999b25c0ff602edd5" name="a995130c88170c9b999b25c0ff602edd5"></a>
@@ -192,6 +194,31 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a21587887b43a1b130aea39935d97da19" name="a21587887b43a1b130aea39935d97da19"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a21587887b43a1b130aea39935d97da19">&#9670;&#160;</a></span>warn_not_drawn()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatNode3D::FrameView::warn_not_drawn </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a3f84ffdb328d8c97a6a7e148b093ba57" name="a3f84ffdb328d8c97a6a7e148b093ba57"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a3f84ffdb328d8c97a6a7e148b093ba57">&#9670;&#160;</a></span>camera</h2>
@@ -257,6 +284,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatNode3D::FrameView::has_frustum = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae6c9ff9f7406bf0454acc55f7680c7c4" name="ae6c9ff9f7406bf0454acc55f7680c7c4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae6c9ff9f7406bf0454acc55f7680c7c4">&#9670;&#160;</a></span>not_drawn</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">HashMap&lt;String, PackedStringArray&gt; GaussianSplatNode3D::FrameView::not_drawn</td>
         </tr>
       </table>
 </div><div class="memdoc">

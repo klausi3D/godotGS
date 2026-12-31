@@ -288,7 +288,9 @@ var annotated_dup =
       [ "WorldOverlapGrowthPlan", "structgs__hlod__bundle_1_1WorldOverlapGrowthPlan.html", "structgs__hlod__bundle_1_1WorldOverlapGrowthPlan" ],
       [ "ObjectDemand", "structgs__hlod__bundle_1_1ObjectDemand.html", "structgs__hlod__bundle_1_1ObjectDemand" ],
       [ "ObjectShare", "structgs__hlod__bundle_1_1ObjectShare.html", "structgs__hlod__bundle_1_1ObjectShare" ],
-      [ "Admission", "structgs__hlod__bundle_1_1Admission.html", "structgs__hlod__bundle_1_1Admission" ]
+      [ "Admission", "structgs__hlod__bundle_1_1Admission.html", "structgs__hlod__bundle_1_1Admission" ],
+      [ "UndrawnObject", "structgs__hlod__bundle_1_1UndrawnObject.html", "structgs__hlod__bundle_1_1UndrawnObject" ],
+      [ "UndrawnObjects", "structgs__hlod__bundle_1_1UndrawnObjects.html", "structgs__hlod__bundle_1_1UndrawnObjects" ]
     ] ],
     [ "gs_hlod_lod_off", "namespacegs__hlod__lod__off.html", [
       [ "CutFacts", "structgs__hlod__lod__off_1_1CutFacts.html", "structgs__hlod__lod__off_1_1CutFacts" ]

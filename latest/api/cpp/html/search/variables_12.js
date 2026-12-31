@@ -148,7 +148,7 @@ var searchData=
   ['refused_5fprice_145',['refused_price',['../structgs__hlod__budget_1_1TransparentOrder.html#a7e721c7d40efc97900311b555e56226c',1,'gs_hlod_budget::TransparentOrder']]],
   ['refused_5freservations_146',['refused_reservations',['../structDeviceVramLedger_1_1Snapshot.html#a7966571e879d01999a74013f2c13c202',1,'DeviceVramLedger::Snapshot']]],
   ['refused_5fretained_5fbusy_147',['refused_retained_busy',['../structPayloadPageStore_1_1Stats.html#aeec5e555cd0c9a6b0157ea446f64a5e1',1,'PayloadPageStore::Stats']]],
-  ['refused_5fsplats_148',['refused_splats',['../structgs__shadow__light__view_1_1CapStats.html#a6803ebfa0865bf638beafa4e02dc1e99',1,'gs_shadow_light_view::CapStats']]],
+  ['refused_5fsplats_148',['refused_splats',['../structgs__shadow__light__view_1_1CapStats.html#a6803ebfa0865bf638beafa4e02dc1e99',1,'gs_shadow_light_view::CapStats::refused_splats'],['../structgs__hlod__bundle_1_1UndrawnObjects.html#af45f3e4a168d57596d2b0650e9a7977d',1,'gs_hlod_bundle::UndrawnObjects::refused_splats']]],
   ['refusing_5fgate_149',['refusing_gate',['../structHlodNodeStreamer_1_1Telemetry.html#ac66db5b957c6215098a8519a1c829d9b',1,'HlodNodeStreamer::Telemetry']]],
   ['region_150',['region',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a550d1b5a8103d3602b5a137c210b2afc',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate::region'],['../structGSRegionOverrideState_1_1RegionProperties.html#aa73cef4e25cd18ff8a3a0bc12d43e29f',1,'GSRegionOverrideState::RegionProperties::region']]],
   ['region_5fand_5findex_151',['region_and_index',['../structGaussianSplatRaySplat.html#a88755e7ffbbad0a48800001ec16cc5af',1,'GaussianSplatRaySplat']]],

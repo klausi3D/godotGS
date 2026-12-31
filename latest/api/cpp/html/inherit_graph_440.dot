@@ -5,5 +5,5 @@ digraph "Graphical Class Hierarchy"
   edge [fontname=Helvetica,fontsize=10,labelfontname=Helvetica,labelfontsize=10];
   node [fontname=Helvetica,fontsize=10,shape=box,height=0.2,width=0.4];
   rankdir="LR";
-  Node0 [id="Node000000",label="gs_hlod_world_preparation\l::Preparation::Job",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$structgs__hlod__world__preparation_1_1Preparation_1_1Job.html",tooltip=" "];
+  Node0 [id="Node000000",label="gs_hlod_world_preparation\l::Disposal::Load",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$structgs__hlod__world__preparation_1_1Disposal_1_1Load.html",tooltip=" "];
 }

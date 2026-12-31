@@ -846,6 +846,8 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a87aa1de08261b90b13287991630c71a2" id="r_a87aa1de08261b90b13287991630c71a2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a87aa1de08261b90b13287991630c71a2">idle_hlod_bundle</a> (bool p_with_instances=false, uint64_t p_origin_revision=0)</td></tr>
 <tr class="memitem:a33a8f130a5cdc8a794889025ecda66f5" id="r_a33a8f130a5cdc8a794889025ecda66f5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a33a8f130a5cdc8a794889025ecda66f5">note_hlod_view_refusal</a> (const String &amp;p_reason, bool p_warn=true)</td></tr>
 <tr class="memitem:a374cf5b81870031ca63346c1eb95f90d" id="r_a374cf5b81870031ca63346c1eb95f90d"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a374cf5b81870031ca63346c1eb95f90d">get_hlod_instance_refusal</a> (uint64_t p_instance_key)</td></tr>
+<tr class="memitem:aa120dc01e6851c446e2b981ccc2b75f0" id="r_aa120dc01e6851c446e2b981ccc2b75f0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__bundle_1_1UndrawnObject.html">gs_hlod_bundle::UndrawnObject</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa120dc01e6851c446e2b981ccc2b75f0">get_hlod_undrawn_object</a> (uint64_t p_instance_key) const</td></tr>
+<tr class="memitem:ad8ad7e68fb616b8f10c604d7817ef9ec" id="r_ad8ad7e68fb616b8f10c604d7817ef9ec"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad8ad7e68fb616b8f10c604d7817ef9ec">get_hlod_undrawn_serial</a> () const</td></tr>
 <tr class="memitem:aa271342bfe1ba20fce0e4b5d2440c776" id="r_aa271342bfe1ba20fce0e4b5d2440c776"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa271342bfe1ba20fce0e4b5d2440c776">get_hlod_view_splat_cap</a> () const</td></tr>
 <tr class="memitem:a506a70b1adfd7aefec64dbbd9dd3b5eb" id="r_a506a70b1adfd7aefec64dbbd9dd3b5eb"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a506a70b1adfd7aefec64dbbd9dd3b5eb">hlod_route_splat_reserve</a> () const</td></tr>
 <tr class="memitem:a9ae8eb992c18581758bc00f77d4deb38" id="r_a9ae8eb992c18581758bc00f77d4deb38"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9ae8eb992c18581758bc00f77d4deb38">hlod_validate_splat_budget</a> (uint64_t p_splats, bool p_lod_enabled, String &amp;r_reason, uint64_t *r_selected_splats=nullptr)</td></tr>
@@ -5991,6 +5993,40 @@ Usage</h2>
       <table class="memname">
         <tr>
           <td class="memname">Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; GaussianSplatRenderer::get_hlod_served_snapshot </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa120dc01e6851c446e2b981ccc2b75f0" name="aa120dc01e6851c446e2b981ccc2b75f0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa120dc01e6851c446e2b981ccc2b75f0">&#9670;&#160;</a></span>get_hlod_undrawn_object()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__hlod__bundle_1_1UndrawnObject.html">gs_hlod_bundle::UndrawnObject</a> GaussianSplatRenderer::get_hlod_undrawn_object </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_instance_key</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad8ad7e68fb616b8f10c604d7817ef9ec" name="ad8ad7e68fb616b8f10c604d7817ef9ec"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad8ad7e68fb616b8f10c604d7817ef9ec">&#9670;&#160;</a></span>get_hlod_undrawn_serial()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatRenderer::get_hlod_undrawn_serial </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>

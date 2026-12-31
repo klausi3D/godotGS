@@ -145,6 +145,7 @@ digraph "sorting_contract.h"
   Node12 -> Node58 [id="edge89_Node000012_Node000058",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node10 -> Node58 [id="edge90_Node000010_Node000058",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node5 -> Node58 [id="edge91_Node000005_Node000058",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node5 -> Node9 [id="edge92_Node000005_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node29 [id="edge93_Node000001_Node000029",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 -> Node29 [id="edge92_Node000005_Node000029",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 -> Node9 [id="edge93_Node000005_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node29 [id="edge94_Node000001_Node000029",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }

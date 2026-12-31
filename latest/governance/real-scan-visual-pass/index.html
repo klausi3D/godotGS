@@ -5296,14 +5296,12 @@ as not controlled.</p>
      (<code>modules/gaussian_splatting/editor/gaussian_import_dialog.cpp:973-976</code>):
      <code>max_splats = 750000</code>, <code>density_multiplier = 0.7</code>.
    - A <code>GaussianSplatNode3D</code> at its Balanced quality preset caps <code>max_splat_count</code> at
-     500,000 (<code>modules/gaussian_splatting/nodes/gaussian_splat_node_helpers.cpp:1680-1682</code>).</p>
-<p><strong>On the automatic route, the node cap does not bind.</strong> An asset imported with
-   <code>max_splats = 0</code> and <code>density_multiplier</code> of 1.0 or more is treated as requesting
-   full fidelity (<code>renderer/gaussian_splat_renderer.cpp:127-134</code>), and
-   <code>build_runtime_fidelity_policy()</code> then budgets the asset's whole count instead of the
-   node's <code>max_splat_count</code> (<code>:1617-1622</code>). So every <code>*-auto</code> run of the primary asset
-   is budgeted at all 8,000,000 splats, not 500,000. The signer should read memory and
-   overflow behaviour on those runs with that in mind.</p>
+     4,000,000 (<code>GaussianSplatNodeQualityHelper::fill_preset_config()</code>).</p>
+<p><strong>The node cap binds on both routes.</strong> An object with more splats than the node's
+   <code>max_splat_count</code> is not drawn at all
+   (<a href="https://github.com/klausi3D/godotGS/issues/2035">#2035</a>). A <code>*-auto</code> run of the primary
+   asset on a node needs the Custom preset with a limit above its 8,000,000 splats. The signer
+   should read memory and overflow behaviour on those runs with that in mind.</p>
 <p>For each run, record the preset id, <code>max_splats</code>, <code>density_multiplier</code>, the imported
    splat count, the node quality preset, the <strong>effective runtime budget</strong>, and the
    <strong>visible splat count the renderer reported</strong>.
@@ -5701,7 +5699,7 @@ and every <code>null</code> has to be explained in <code>EVIDENCE_README.md</cod
 <span class="w">      </span><span class="nt">"execution_target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"editor | exported_game"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"rendering_method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"forward_plus"</span><span class="p">,</span><span class="w"> </span><span class="nt">"view_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"asset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"A1"</span><span class="p">,</span><span class="w"> </span><span class="nt">"import_route"</span><span class="p">:</span><span class="w"> </span><span class="s2">"automatic"</span><span class="p">,</span><span class="w"> </span><span class="nt">"world_payloads"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
-<span class="w">      </span><span class="nt">"node_quality_preset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"balanced"</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_splat_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">500000</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"node_quality_preset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"custom"</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_splat_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">8000000</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"runtime_budget_splats"</span><span class="p">:</span><span class="w"> </span><span class="mi">8000000</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"scaling_3d_mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"off | bilinear | fsr2"</span><span class="p">,</span><span class="w"> </span><span class="nt">"scaling_3d_scale"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"use_taa"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"route_policy"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
@@ -5932,7 +5930,7 @@ estimates. Nobody has timed a pass.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-27
+    Source updated: 2026-12-31
   </span>
 
     
