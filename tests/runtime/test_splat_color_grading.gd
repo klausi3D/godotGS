@@ -285,7 +285,7 @@ func _run() -> void:
 	image = get_root().get_texture().get_image()
 	_patch(image, OBJECT_AT, _pixel(baseline, OBJECT_AT), "Object reset")
 	_patch(image, WORLD_AT, _pixel(baseline, WORLD_AT), "World reset")
-	_check(image.get_data() == baseline.get_data(), "Resetting both grades must restore the first picture")
+	_check(image != null and image.get_data() == baseline.get_data(), "Resetting both grades must restore the first picture")
 	_check(world.get_renderer() == renderer and renderer.get_render_stats().get("hlod_source_generation", 0) == source and
 			renderer.get_render_stats().get("hlod_bundle_builds", 0) == builds, "Grading must not build the world again")
 
