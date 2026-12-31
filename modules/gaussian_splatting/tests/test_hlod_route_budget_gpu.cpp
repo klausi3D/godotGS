@@ -699,6 +699,14 @@ enum class PagedExchange {
 	LOWER_NOW, LOWER_FIRST, LOWER_REFUSED, DONOR_FAILED, LOWER_ROOM, LOWER_AFTER_READY,
 	LOWER_AFTER_RECLAIM, LOWER_AFTER_LOADING_RECLAIM, OTHER_CAPACITY, RETRY_REFUSED, LAST_TRY_REFUSED
 };
+// A released bundle retires within the frame delay + 1. The attempts in between are refused, so the next one comes when the
+// brake's backoff allows it.
+static int frames_until_due_after_retiring(RenderingDevice *p_rd) {
+	int due = 0;
+	for (uint32_t streak = 1; due < int(p_rd->get_frame_delay()) + 1; ++streak) { due += int(gs_hlod_route_policy::BRAKE_BACKOFF.wait(streak)); }
+	return due;
+}
+
 // The smallest limit, in steps, under which the renderer that drew `p_first` draws `p_second` once nothing else is loaded. It is
 // measured, because it depends on the grid, the scratch and the allocation sizes of the device. Only a limit that the route refuses counts
 // as too small. A load that is not finished in time says nothing about its limit and ends the search. 0: none was found, r_failure says why.
@@ -805,8 +813,7 @@ static void check_paged_exchange(PagedExchange p_exchange) {
 		CHECK_MESSAGE(shown.ready(), "the refused world never arrived: ", state.hlod_reason, " ", shown.describe());
 		CHECK(scene.world_node->get_world() == second);
 		if (!p_gap) { CHECK(dark == 0); }
-		int due = 0;
-		for (uint32_t streak = 1; due < int(rd->get_frame_delay()) + 1; ++streak) { due += int(gs_hlod_route_policy::BRAKE_BACKOFF.wait(streak)); }
+		const int due = frames_until_due_after_retiring(rd);
 		CHECK_MESSAGE(dark - loading <= due, (dark - loading), " frames without a world before the load, at most ", due, " at frame delay ", rd->get_frame_delay());
 		CHECK_MESSAGE(loading <= 60, loading, " frames without a world during the load");
 	};
@@ -4554,6 +4561,150 @@ static Ref<GaussianSplatAsset> object_asset_of(uint32_t p_count) {
 	asset->set_sh_dc_coefficients(dc);
 	asset->set_opacity_logits(opacity);
 	return asset;
+}
+
+// Two nodes of one large asset in a fresh renderer, drawn until settled: only the first view can pay for their spare space.
+struct SharedPair {
+	Scene scene{ true, true };
+	GaussianSplatNode3D *second = memnew(GaussianSplatNode3D);
+	Ref<GaussianSplatRenderer> renderer;
+	uint32_t reserved = 0;
+	String failure;
+
+	SharedPair(TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view, uint32_t p_splats = 65536) {
+		const Ref<GaussianSplatAsset> asset = object_asset_of(p_splats);
+		// 2 m wide each, side by side, and far enough away that a larger view fits the overlap storage already held.
+		int side = 0;
+		for (GaussianSplatNode3D *node : { scene.object, second }) {
+			node->set_splat_asset(asset);
+			node->set_scale(Vector3(8, 8, 8));
+			node->set_position(Vector3(side++ ? 0.1f : -2.2f, -2.3f, -11.0f));
+		}
+		scene.parent->add_child(second);
+		renderer = scene.renderer();
+		if (renderer.is_null()) { failure = "the objects did not obtain their renderer"; return; }
+		const auto &state = renderer->get_resource_state();
+		const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+			return render_frame(scene.tree, renderer, p_target, p_view).object > 0 && state.hlod_frame_active && state.hlod_route_ledger.retiring_bytes() == 0;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+		reserved = state.hlod_instance_region.reserved_records;
+		if (!settled.ready()) { failure = "the pair never drew: " + state.hlod_reason; return; }
+		if (!reserved) { failure = "premise: the pair took no spare atlas space"; }
+	}
+	~SharedPair() {
+		if (renderer.is_valid()) {
+			renderer->test_set_hlod_foreign_device_bytes(0);
+			renderer->test_set_hlod_route_limit_override(0);
+		}
+		scene.parent->remove_child(second);
+		memdelete(second);
+	}
+};
+
+// The spare atlas space of a shared pair is optional; the grid of a view is not, and the device guard does not hold it. A
+// view that grows beside the spare space while foreign bytes trip the guard gets its room from that space.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view growing under the device guard takes the spare atlas space of a shared pair") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	settings.budget.set(256);
+	View view(target);
+	SharedPair pair(target, view);
+	if (!pair.failure.is_empty()) { FAIL(pair.failure); return; }
+	Scene &scene = pair.scene;
+	const Ref<GaussianSplatRenderer> &renderer = pair.renderer;
+	const uint32_t reserved = pair.reserved;
+	const auto &state = renderer->get_resource_state();
+	const auto &ledger = state.hlod_route_ledger;
+	// Room for the small buffers of another view, but not for its grid.
+	const uint64_t limit = ledger.total() + gs_hlod_budget::MIB;
+	renderer->test_set_hlod_route_limit_override(int64_t(limit));
+	renderer->test_set_hlod_foreign_device_bytes(int64_t(DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(),
+			GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT)));
+	const uint64_t guarded = state.hlod_device_guard_frames;
+	CHECK(render_frame(scene.tree, renderer, target, view).object > 0);
+	REQUIRE_MESSAGE(state.hlod_device_guard_frames > guarded, "premise: the guard did not trip");
+	REQUIRE_MESSAGE(state.hlod_instance_region.reserved_records == reserved, "premise: the guard alone took the spare space");
+	renderer->test_reset_hlod_route_peak();
+	TestGaussianSplatting::GsTestPresentTarget larger(Size2i(VIEW_SIZE.x * 4, VIEW_SIZE.y * 4));
+	REQUIRE_MESSAGE(larger.is_valid(), "present target: ", larger.get_failure());
+	View larger_view(larger);
+	const uint64_t resizes = state.hlod_device_guard_grid_resizes;
+	int dark = 0, drawn = 0;
+	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+		render_frame(scene.tree, renderer, larger, larger_view);
+		const bool lit = lit_pixels_in_rows(larger, OBJECT_ROWS_BEGIN * 4, OBJECT_ROWS_END * 4) > 0 && state.hlod_frame_active;
+		drawn = lit ? drawn + 1 : 0;
+		dark += lit ? 0 : 1;
+		return drawn >= 8;
+	});
+	const int due = frames_until_due_after_retiring(rd);
+	MESSAGE("spare space under the guard: ", dark, " frames without the pair, frame delay ", rd->get_frame_delay());
+	CHECK_MESSAGE(shown.ready(), "the pair never drew in the larger view: ", state.hlod_reason, " ", shown.describe());
+	CHECK_MESSAGE(dark <= 1 + due, "the pair was dark in ", dark, " frames: at most the refused one and ", due, " until the rebuild is due");
+	CHECK_MESSAGE(dark > 0, "premise: the larger view fitted beside the spare space");
+	CHECK_MESSAGE(state.hlod_device_guard_grid_resizes > resizes, "premise: no grid was resized under the guard");
+	CHECK(state.hlod_instance_region.reserved_records == 0);
+	CHECK(state.hlod_device_guard_frames > guarded + 1u);
+	CHECK_MESSAGE(ledger.peak_bytes() <= limit, "route peak ", ledger.peak_bytes(), " over ", limit);
+}
+
+// The same for the scratch of a view. A larger projection buffer than the pair needs makes room first (#1716), so the pair is
+// brought to an exact one: at a tight limit it amortizes its colours. The full projection layout then needs a buffer that is
+// larger than the packed one it replaces, and only the spare space can pay for it.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view that needs new scratch takes the spare atlas space of a shared pair") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	struct Features {
+		PipelineFeatureSet before = g_pipeline_feature_set;
+		~Features() { g_pipeline_feature_set = before; }
+	} features;
+	g_pipeline_feature_set.enable_sh_amortization = false;
+	g_pipeline_feature_set.enable_packed_stage_data = true;
+	settings.budget.set(256);
+	View view(target);
+	SharedPair pair(target, view, 26000); // Two copies in the atlas: 52,000 records, within the packed layout's 65,535.
+	if (!pair.failure.is_empty()) { FAIL(pair.failure); return; }
+	const auto &state = pair.renderer->get_resource_state();
+	const auto &ledger = state.hlod_route_ledger;
+	const auto draws = [&]() { return render_frame(pair.scene.tree, pair.renderer, target, view).object > 0 && state.hlod_frame_active; };
+	uint64_t limit = 0;
+	const auto tighten = [&]() {
+		limit = ledger.total() + 64u * 1024u;
+		pair.renderer->test_set_hlod_route_limit_override(int64_t(limit));
+	};
+	tighten();
+	g_pipeline_feature_set.enable_sh_amortization = true;
+	g_pipeline_feature_set.sh_amortization_divisor = 8;
+	int drawn = 0;
+	const auto amortized = TestGaussianSplatting::gs_pump_until([&]() {
+		drawn = draws() ? drawn + 1 : 0;
+		return drawn >= 8 && ledger.retiring_bytes() == 0;
+	});
+	REQUIRE_MESSAGE(amortized.ready(), "premise: the pair never drew with amortized colours: ", state.hlod_reason, " ", amortized.describe());
+	const auto &metrics = pair.renderer->get_performance_state().metrics;
+	CHECK_MESSAGE((metrics.raster_feature_sh_amortization && metrics.raster_feature_packed_stage_data), "premise: not the packed layout with amortized colours");
+	tighten();
+	CHECK(draws());
+	REQUIRE_MESSAGE(state.hlod_instance_region.reserved_records == pair.reserved, "premise: the spare space is gone before the full layout needs it");
+	pair.renderer->test_reset_hlod_route_peak();
+	g_pipeline_feature_set.enable_packed_stage_data = false;
+	int dark = 0;
+	drawn = 0;
+	uint64_t retiring = 0;
+	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+		const bool lit = draws();
+		if (!lit && dark == 0) { retiring = ledger.retiring_bytes(); }
+		drawn = lit ? drawn + 1 : 0;
+		dark += lit ? 0 : 1;
+		return drawn >= 8;
+	});
+	const int due = frames_until_due_after_retiring(rd);
+	MESSAGE("spare space and new scratch: ", dark, " frames without the pair, frame delay ", rd->get_frame_delay());
+	CHECK_MESSAGE(shown.ready(), "the pair never drew with the new scratch: ", state.hlod_reason, " ", shown.describe());
+	CHECK_MESSAGE(dark > 0, "premise: the full layout fitted beside the spare space");
+	CHECK_MESSAGE(retiring == 0, "premise: ", retiring, " other bytes already made room");
+	CHECK_MESSAGE(dark <= 1 + due, "the pair was dark in ", dark, " frames: at most the refused one and ", due, " until the rebuild is due");
+	CHECK(state.hlod_instance_region.reserved_records == 0);
+	CHECK_FALSE(metrics.raster_feature_packed_stage_data);
+	CHECK_MESSAGE(ledger.peak_bytes() <= limit, "route peak ", ledger.peak_bytes(), " over ", limit);
 }
 
 // Lane G item 1 (audit A2-3): a FRAME_OVER_BUDGET hold applies to the light views of the held frame as it applies to the main

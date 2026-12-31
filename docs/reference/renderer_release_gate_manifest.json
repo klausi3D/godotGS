@@ -148,7 +148,7 @@
     "new_or_missing_test_policy": "fail-contract-check",
     "closure_policy": "deferred RequiresGPU coverage blocks #350/#360 closure unless each remaining test has an explicit waiver below",
     "deferred_test_names_any": [],
-    "deferral_model": "Deferred = (RequiresGPU tests tagged with any deferred_tags_any) UNION (RequiresGPU tests named in deferred_test_names_any). #329: [SceneTree] is no longer a deferred TAG -- that corpus runs in the NodeSceneTree/WorldSceneTree/RouteBudgetSceneTree/SceneDirectorSceneTree batches; only the individually-broken cases listed above are still deferred."
+    "deferral_model": "Deferred = (RequiresGPU tests tagged with any deferred_tags_any) UNION (RequiresGPU tests named in deferred_test_names_any). #329: [SceneTree] is no longer a deferred TAG -- that corpus runs in the NodeSceneTree/WorldSceneTree/RouteBudgetSceneTree/KeptGridSceneTree/SceneDirectorSceneTree batches; only the individually-broken cases listed above are still deferred."
   },
   "deferred_requires_gpu_waivers": [],
   "gpu_harness_policy": {
@@ -239,7 +239,15 @@
       },
       {
         "name": "RouteBudgetSceneTree",
-        "minimum_test_cases": 75,
+        "minimum_test_cases": 72,
+        "allow_skips": false,
+        "allow_timeout": false,
+        "allow_rid_leaks": false,
+        "reference_artifacts": []
+      },
+      {
+        "name": "KeptGridSceneTree",
+        "minimum_test_cases": 5,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,

@@ -350,7 +350,7 @@ struct TileProjectionBuffers {
 
 	void release(RenderingDevice *p_default_device);
 	void reset_state();
-	void ensure_projection_buffer(uint32_t p_visible_count);
+	void ensure_projection_buffer(uint32_t p_visible_count, bool p_exact = false);
 
 	TileRenderer &owner;
 	RID projection_buffer;

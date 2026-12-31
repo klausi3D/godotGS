@@ -2917,6 +2917,8 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Replacement"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Regrow"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Same Size"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Approach"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Resize"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Shared Asset Packed Projection"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Object Screen Coverage Unthinned"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Object Screen Return"), 1)
@@ -2928,7 +2930,8 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
                 "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation",
                 "Wind Pushes Splats Into View", "Steady Effector Push On Splats", "Splat Objects At Rest",
                 "Splat Shadows In An Omni Lamp", "Splat Shadows Follow Light Energy", "Splat Normals In Sunlight", "Splat Light Matches Meshes", "Flat Splat Projection", "Transparent Objects And Splats",
-                "Standalone Object Replacement", "Early Standalone Object Replacement", "Standalone Atlas Replacement", "Standalone Atlas Regrow", "Standalone Atlas Same Size", "Shared Asset Packed Projection",
+                "Standalone Object Replacement", "Early Standalone Object Replacement", "Standalone Atlas Replacement", "Standalone Atlas Regrow", "Standalone Atlas Same Size",
+                "Standalone Atlas Approach", "Standalone Atlas Resize", "Shared Asset Packed Projection",
                 "Object Screen Coverage Unthinned", "Object Screen Return", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:

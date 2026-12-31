@@ -8,5 +8,5 @@ func _scenario() -> String:
 	return "Standalone Atlas Same Size"
 
 
-func _same_size() -> bool:
-	return true
+func _arguments() -> PackedStringArray:
+	return ["same"]

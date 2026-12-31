@@ -120,6 +120,8 @@ struct ResourceState {
     bool hlod_objects_only = false;
     uint64_t hlod_objects_only_generation = 0;
     uint64_t hlod_objects_only_serial = 0;
+    // The view was refused grid, overlap or scratch beside the optional atlas reserve of a shared pair: rebuild without the reserve.
+    bool hlod_placement_reserve_yields = false;
     // PR-11a-3b-2: the objects-only bundle was built for a frame whose world route is open but cannot serve it (the edited
     // world's F-2 frame, or the emergency brake): it draws the node instances without the world. Its contract stays current
     // while the world route is open; the next frame's world attempt releases it first. Cleared with the bundle.
@@ -354,6 +356,12 @@ struct ResourceState {
     uint64_t hlod_view_no_render_target_frames = 0;
     // Set by the renderer for the duration of one publication when the frame has no usable render target. Render thread.
     bool hlod_frame_without_render_target = false;
+    // Available only while publishing the first standalone main view.
+    struct PlacementView {
+        Transform3D camera;
+        Projection projection;
+        bool valid = false;
+    } hlod_placement_view;
     String hlod_edit_event;
     String hlod_edit_probe_result;
     bool hlod_edit_probe_done = false;

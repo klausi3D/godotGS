@@ -585,7 +585,7 @@ private:
     void _clear_debug_counters();
     void _update_splat_audit_buffer(const RenderParams &p_params);
     uint32_t _get_projection_stride() const;
-    uint64_t _compute_projection_buffer_bytes(uint32_t p_visible_count, uint32_t &r_capacity);
+    uint64_t _compute_projection_buffer_bytes(uint32_t p_visible_count, uint32_t &r_capacity, bool p_exact = false);
     // The HLOD scratch admission plan shared by prepare_hlod_scratch() and get_hlod_scratch_outstanding_bytes().
     struct HlodScratchPlan {
         bool packed = false, sh = false, packed_changed = false, sh_changed = false, tighter_changed = false;
