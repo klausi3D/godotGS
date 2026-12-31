@@ -1103,6 +1103,12 @@ class PagedWorldVerdictTests(unittest.TestCase):
                 run[index][key] = value
                 self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, dict(self.STREAMED, second_lit_run=run), ""))
 
+    def test_missing_main_view_despite_continuous_observation_numbers(self) -> None:
+        run = [dict(row) for row in self.STREAMED["second_lit_run"]]
+        for row in run[2:]:
+            row["main_view"] += 1
+        self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, dict(self.STREAMED, second_lit_run=run), ""))
+
     def test_missing_or_contradictory_evidence_fails(self) -> None:
         for key, value in (
             ("second_lit_run", None), ("second_lit_run", self.STREAMED["second_lit_run"][1:]),

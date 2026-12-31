@@ -284,6 +284,8 @@ func _run() -> void:
 		metrics["second_drawn_nodes_max"] = maxi(int(metrics["second_drawn_nodes_max"]), int(row["drawn"]))
 		# A bright fallback before the first new read is not evidence for the
 		# streamed view. A dark frame or a telemetry gap breaks the streak.
+		if int(row["main_view"]) != last_view + 1:
+			lit_run.clear()
 		if _lit_view(row, last_view) and int(metrics["reads_after_move"]) > 0:
 			lit_run.append({"frame": metrics["second_frames"], "main_view": row["main_view"],
 					"drawn": row["drawn"], "reads": row["reads"], "lit": row["lit"]})

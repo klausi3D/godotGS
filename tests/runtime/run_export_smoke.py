@@ -913,6 +913,8 @@ def paged_world_verdict(expect: str, returncode: int, metrics: Optional[dict], o
             return f"missing or dark post-move frame {frame}"
         if row["main_view"] <= view or row["drawn"] <= 0:
             return f"stale or empty main view at post-move frame {frame}"
+        if frame > start and row["main_view"] != view + 1:
+            return f"gap before main view {row['main_view']}"
         view = row["main_view"]
         if row["reads"] <= metrics["first_reads"] or row["reads"] < reads:
             return f"missing or regressing page reads at post-move frame {frame}"
