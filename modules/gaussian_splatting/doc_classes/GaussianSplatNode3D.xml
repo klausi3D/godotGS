@@ -99,7 +99,7 @@
 			<return type="void" />
 			<param index="0" name="preset" type="int" enum="GaussianSplatNode3D.QualityPreset" />
 			<description>
-				Applies a quality preset that configures LOD bias, max render distance, and splat count limits in one operation.
+				Selects [member quality/preset]. Set this to [constant QUALITY_CUSTOM] before setting [member quality/lod_bias] or [member quality/max_splat_count] from a script.
 			</description>
 		</method>
 		<method name="get_quality_preset">
@@ -650,7 +650,8 @@
 			Colour added to the splats in linear light, even in shadow. It does not illuminate other objects. Components are clamped to 0 to 65504 on GPU upload. The splat image is clipped to 0 to 1 before compositing, so values above [code]1[/code] cannot produce an HDR highlight above white. Regions inherit this colour unless they have their own emission.
 		</member>
 		<member name="quality/preset" type="int" setter="set_quality_preset" getter="get_quality_preset" enum="GaussianSplatNode3D.QualityPreset" default="1">
-			The quality preset controlling LOD, distance, and splat count tradeoffs.
+			Performance, Balanced and Quality set [member quality/lod_bias] and [member quality/max_splat_count]. While a named preset is active, it takes precedence over script writes to these two values. Custom starts with the current values. Project quality limits still apply.
+			Undoing a preset change in the Inspector restores the previous Custom values. Selecting Custom again starts from the active preset instead.
 		</member>
 		<member name="quality/lod_bias" type="float" setter="set_lod_bias" getter="get_lod_bias" default="1.0">
 			LOD bias multiplier (0.1 to 4.0). With LOD enabled, the renderer multiplies the minimum screen size by this value and divides a positive [member quality/max_render_distance] by it. For example, a bias of [code]2[/code] reduces a 100 m per-splat limit to 50 m. Choose the Custom preset to edit this value.

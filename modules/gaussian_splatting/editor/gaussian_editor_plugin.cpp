@@ -249,6 +249,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
             if (node_inspector_plugin.is_null()) {
                 node_inspector_plugin = Ref<GaussianSplatNodeInspectorPlugin>(memnew(GaussianSplatNodeInspectorPlugin(this)));
                 add_inspector_plugin(node_inspector_plugin);
+                add_undo_redo_inspector_hook_callback(callable_mp_static(&GaussianSplatNodeInspectorPlugin::append_preset_history));
             }
 
             if (world_file_plugin.is_null()) {
@@ -312,6 +313,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
             }
 
             if (node_inspector_plugin.is_valid()) {
+                remove_undo_redo_inspector_hook_callback(callable_mp_static(&GaussianSplatNodeInspectorPlugin::append_preset_history));
                 remove_inspector_plugin(node_inspector_plugin);
                 node_inspector_plugin.unref();
             }
