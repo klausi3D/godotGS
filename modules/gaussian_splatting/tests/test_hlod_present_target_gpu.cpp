@@ -1380,7 +1380,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		if (!renderer->get_resource_state().has_hlod_prepared_bundle()) { FAIL(name, ": no prepared bundle"); return; }
 		const uint64_t refused_before = refused_by(renderer, key);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
-		renderer->render_instanced(&view.render, GaussianSplatManager::SharedDynamicAssetHandle(), view_transform, projection,
+		renderer->render_instanced(&view.render, view_transform, projection,
 				projection, domain->transforms);
 		end_frame(renderer);
 		const auto &state = renderer->get_resource_state();

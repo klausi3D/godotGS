@@ -1524,6 +1524,40 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] world kinds:
 		const Dictionary stats = stage.manager->get_global_stats();
 		CHECK_MESSAGE((int(stats["buffer_count"]) == 0 && int64_t(stats["total_gaussians"]) == 0), what, ": the manager counts ", int(stats["buffer_count"]), " buffers without a dynamic asset");
 	}
+	{
+		// Neither does a renderer that is handed a dynamic asset. Two of them share it, get the same data again and then more
+		// splats: no copy may appear on the device, and none may stay behind when the data is taken away (#1550).
+		Stage stage(world_of(data_of(splats, 0), Kind::RESIDENT, String()), Transform3D());
+		const Ref<GaussianData> first = data_of(splats, 0);
+		for (int i = 0; i < 10000; ++i) { splats.push_back(random_splat(rng, 0.0f)); }
+		const Ref<GaussianData> second = data_of(splats, 0);
+		Ref<GaussianSplatAsset> asset;
+		asset.instantiate();
+		asset->set_asset_type(GaussianSplatAsset::ASSET_TYPE_DYNAMIC);
+		CHECK(asset->populate_from_gaussian_data(first) == OK);
+		Ref<GaussianSplatRenderer> renderers[2];
+		for (Ref<GaussianSplatRenderer> &renderer : renderers) {
+			renderer = Ref<GaussianSplatRenderer>(memnew(GaussianSplatRenderer(rd)));
+			renderer->set_gaussian_asset(asset);
+		}
+		const auto finish_frees = [&]() { for (int i = 0; i < 4; ++i) { rd->swap_buffers(false); } }; // The device frees a buffer a few frames later.
+		finish_frees();
+		const int64_t before = buffers();
+		int64_t most = before;
+		for (const Ref<GaussianData> &data : { first, first, second }) {
+			for (const Ref<GaussianSplatRenderer> &renderer : renderers) {
+				CHECK(renderer->apply_submission_payload(data) == OK);
+				CHECK(renderer->get_gaussian_data() == data);
+				most = MAX(most, buffers());
+			}
+		}
+		for (const Ref<GaussianSplatRenderer> &renderer : renderers) { CHECK(renderer->apply_submission_payload(Ref<GaussianData>()) == OK); }
+		finish_frees();
+		const int64_t left = buffers() - before;
+		MESSAGE("a dynamic asset: at most ", most - before, " B more in buffers, ", left, " B left after the data was taken away, a copy has ", copy, " B");
+		CHECK_MESSAGE(most - before < copy / 2, "a dynamic asset was uploaded for a renderer: ", most - before, " B more");
+		CHECK_MESSAGE(left < copy / 2, "a copy of a dynamic asset stayed on the device: ", left, " B");
+	}
 }
 
 } // namespace TestHlodWorldKinds
