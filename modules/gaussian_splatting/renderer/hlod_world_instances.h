@@ -530,6 +530,41 @@ inline void admit_objects(const ObjectDemand *p_demands, uint32_t p_count, const
 			[&](uint32_t a, uint32_t b) { return p_demands[a].row < p_demands[b].row; });
 }
 
+// Why the last main view did not draw a splat object, for the warning of its node.
+struct UndrawnObject {
+	enum Cause { DRAWN, VIEW_SPLATS, VIEW_RECORDS, MEMORY };
+	Cause cause = DRAWN;
+	uint64_t needed = 0; // VIEW_SPLATS: the splats of all objects in the view.
+	uint64_t limit = 0; // VIEW_SPLATS: in splats. MEMORY: in bytes.
+};
+
+struct UndrawnObjects {
+	LocalVector<uint64_t> over_view; // Instance keys the view's admission refused, ascending.
+	LocalVector<uint64_t> over_memory; // Instance keys refused before any view, ascending.
+	bool all_over_memory = false; // No bundle of the objects fits, so none is drawn.
+	uint64_t refused_splats = 0;
+	uint64_t view_splats = 0;
+	uint64_t splat_limit = 0;
+	uint64_t memory_limit = 0;
+
+	// view_splats alone is no change: it moves with the camera.
+	bool same_as(const UndrawnObjects &p_other) const {
+		const auto equal = [](const LocalVector<uint64_t> &p_a, const LocalVector<uint64_t> &p_b) {
+			return p_a.size() == p_b.size() && std::equal(p_a.ptr(), p_a.ptr() + p_a.size(), p_b.ptr());
+		};
+		return equal(over_view, p_other.over_view) && equal(over_memory, p_other.over_memory) && all_over_memory == p_other.all_over_memory &&
+				refused_splats == p_other.refused_splats && splat_limit == p_other.splat_limit && memory_limit == p_other.memory_limit;
+	}
+	UndrawnObject find(uint64_t p_key) const {
+		const auto has = [p_key](const LocalVector<uint64_t> &p_keys) {
+			return std::binary_search(p_keys.ptr(), p_keys.ptr() + p_keys.size(), p_key);
+		};
+		if (all_over_memory || has(over_memory)) { return { UndrawnObject::MEMORY, 0, memory_limit }; }
+		if (!has(over_view)) { return {}; }
+		return { view_splats > splat_limit ? UndrawnObject::VIEW_SPLATS : UndrawnObject::VIEW_RECORDS, view_splats, splat_limit };
+	}
+};
+
 // The world cut's caps after the objects reserved theirs (ADR 4.5): splats min(W, C - R), where W = min(leaf_count, S) is
 // the world's need and C the view cap (a streamed atlas caps it further); records: the overlap storage minus the objects'
 // estimate (the storage is grown to hold both, see TileRenderer::ensure_hlod_overlap_capacity). The admission never

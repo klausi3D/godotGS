@@ -154,7 +154,10 @@ private:
     QualityPreset quality_preset = QUALITY_BALANCED;
     float lod_bias = 1.0f;
     float max_render_distance = 1000.0f;
-    int max_splat_count = 1000000;
+    int max_splat_count = 4000000;
+    String not_drawn_reason; // Why the renderer does not draw this node; empty while it does or was not asked.
+    uint64_t not_drawn_serial = 0;
+    bool not_drawn_warned = false;
 
     // Asset-level import settings (read from asset metadata)
     bool asset_lod_enabled = true;         // From import metadata "enable_lod"
@@ -336,6 +339,7 @@ private:
     // call works it out for itself.
     struct FrameView;
     void _update_visibility(FrameView *p_view = nullptr);
+    void _update_not_drawn_reason(FrameView *p_view);
     void _update_quality_settings();
     void _apply_painterly_settings();
     void _log_update_splats_call(int update_call_count, int asset_splat_count, int procedural_splat_count) const;

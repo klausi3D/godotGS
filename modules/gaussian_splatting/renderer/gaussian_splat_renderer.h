@@ -1080,6 +1080,9 @@ public:
     // PR1b: the refusal reason of the instance with this key (the node's ObjectID) in the last main view the HLOD route
     // prepared, or empty when it was not refused. Safe from any thread (guarded by hlod_instance_refusal_mutex).
     String get_hlod_instance_refusal(uint64_t p_instance_key);
+    // Why the last main view did not draw this instance. Worth asking again when the serial is another one. Any thread.
+    gs_hlod_bundle::UndrawnObject get_hlod_undrawn_object(uint64_t p_instance_key) const;
+    uint64_t get_hlod_undrawn_serial() const;
     // PR1b: the view's splat cap C_view the node instances reserve from: the world contract's pre-clamp cap while
     // max_splats still holds the contract's clamped value, otherwise max_splats itself (an explicit set_max_splats wins).
     uint32_t get_hlod_view_splat_cap() const;

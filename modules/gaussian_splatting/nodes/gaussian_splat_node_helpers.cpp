@@ -1767,7 +1767,7 @@ void GaussianSplatNodeQualityHelper::fill_preset_config(int p_preset, Dictionary
 
         case GaussianSplatNode3D::QUALITY_BALANCED:
             config["lod_bias"] = 1.0f;
-            config["max_splat_count"] = 500000;
+            config["max_splat_count"] = 4000000;
             config["min_budget_fraction"] = 0.1f;
             config["importance_threshold"] = 0.12f;
             config["size_cull_threshold"] = 1.0f;
@@ -1797,7 +1797,7 @@ void GaussianSplatNodeQualityHelper::fill_preset_config(int p_preset, Dictionary
 
         case GaussianSplatNode3D::QUALITY_QUALITY:
             config["lod_bias"] = 0.75f;
-            config["max_splat_count"] = 1000000;
+            config["max_splat_count"] = 4000000;
             config["min_budget_fraction"] = 0.05f;
             config["importance_threshold"] = 0.08f;
             config["size_cull_threshold"] = 0.6f;
@@ -1969,7 +1969,7 @@ bool GaussianSplatNodeRendererHelper::can_apply_renderer_settings() const {
     // GaussianData, which only an in-memory world installs. A paged V4 world
     // (and a file-backed one) carries none, so an object node next to it used
     // to claim the lease and write its quality preset's max_splat_count
-    // (Balanced: 500000) over the world's cap every frame. Releasing here also
+    // over the world's cap every frame. Releasing here also
     // covers the object-first order: the lease the node took while it was
     // alone is dropped on the first apply after the world submits, and it is
     // claimable again once the world's submission is gone.
@@ -1993,6 +1993,34 @@ bool GaussianSplatNodeRendererHelper::can_apply_renderer_settings() const {
     }
 
     return _claim_renderer_settings_owner(renderer_id, node_id);
+}
+
+String GaussianSplatNodeRendererHelper::get_not_drawn_reason() const {
+    using gs_hlod_bundle::UndrawnObject;
+    const UndrawnObject undrawn = owner.renderer.is_valid() ? owner.renderer->get_hlod_undrawn_object(uint64_t(owner.get_instance_id())) : UndrawnObject();
+    switch (undrawn.cause) {
+        case UndrawnObject::DRAWN:
+            return String();
+        case UndrawnObject::MEMORY:
+            return vformat(RTR("Not drawn: the splat objects of this scene do not fit into the %d MiB of video memory they may use. Use fewer or "
+                               "smaller assets. If the project sets rendering/gaussian_splatting/hlod/route_vram_budget_mb or "
+                               "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb, raise it."),
+                    int64_t(undrawn.limit >> 20));
+        case UndrawnObject::VIEW_RECORDS:
+            return RTR("Not drawn: the splat objects in this view overlap on too many pixels for the memory that sorts them. Use fewer or smaller "
+                       "splats, or raise rendering/gaussian_splatting/gpu_sorting/max_overlap_records if the project lowers it.");
+        case UndrawnObject::VIEW_SPLATS:
+            break;
+    }
+    // The limit belongs to the renderer. One node sets it for all, or the world beside them.
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    const Node *setter = director && director->has_world_submission_for_renderer(owner.renderer.ptr())
+            ? nullptr
+            : ObjectDB::get_instance<Node>(_peek_renderer_settings_owner(owner.renderer->get_instance_id()));
+    const String advice = setter ? vformat(RTR("The limit is that of \"%s\": choose its Custom preset and call set_max_splat_count()."), setter->get_name())
+                                 : String(RTR("The limit is quality/max_splat_count of the GaussianSplatWorld3D, less what the world itself needs."));
+    return vformat(RTR("Not drawn: the splat objects in this view need %d splats, and the limit is %d. Use fewer splats or raise the limit. %s"),
+            int64_t(undrawn.needed), int64_t(undrawn.limit), advice);
 }
 
 void GaussianSplatNodeRendererHelper::release_renderer_settings_ownership() {

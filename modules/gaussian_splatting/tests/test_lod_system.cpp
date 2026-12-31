@@ -278,8 +278,8 @@ bool test_node_quality_presets() {
 
     PresetExpectation preset_expectations[] = {
         { GaussianSplatNode3D::QUALITY_PERFORMANCE, 2.0f, 200000, 0.15f, 256, false, false },
-        { GaussianSplatNode3D::QUALITY_BALANCED, 1.0f, 500000, 0.25f, 512, true, true },
-        { GaussianSplatNode3D::QUALITY_QUALITY, 0.75f, 1000000, 0.35f, 768, true, true }
+        { GaussianSplatNode3D::QUALITY_BALANCED, 1.0f, 4000000, 0.25f, 512, true, true },
+        { GaussianSplatNode3D::QUALITY_QUALITY, 0.75f, 4000000, 0.35f, 768, true, true }
     };
 
     for (const PresetExpectation &expectation : preset_expectations) {

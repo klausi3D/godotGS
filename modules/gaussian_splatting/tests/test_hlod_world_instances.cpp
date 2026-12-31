@@ -1461,6 +1461,29 @@ TEST_CASE("[GaussianSplatting][HLOD] the budget rule admits objects in importanc
 	Admission by_nodes;
 	admit_objects(mixed.ptr(), mixed.size(), one_slot, by_nodes);
 	CHECK(by_nodes.admitted.size() == 1u);
+	// What the nodes are told about it.
+	UndrawnObjects undrawn;
+	undrawn.over_view.push_back(2u);
+	undrawn.over_view.push_back(4u);
+	undrawn.over_memory.push_back(7u);
+	undrawn.view_splats = 710u;
+	undrawn.splat_limit = 500u;
+	undrawn.memory_limit = 1024u;
+	CHECK(undrawn.find(1u).cause == UndrawnObject::DRAWN);
+	CHECK(undrawn.find(4u).cause == UndrawnObject::VIEW_SPLATS);
+	CHECK(undrawn.find(4u).needed == 710u);
+	CHECK(undrawn.find(4u).limit == 500u);
+	CHECK(undrawn.find(7u).cause == UndrawnObject::MEMORY);
+	CHECK(undrawn.find(7u).limit == 1024u);
+	UndrawnObjects moved = undrawn;
+	moved.view_splats = 700u; // The camera moved and the same objects are refused: nothing new to say.
+	CHECK(moved.same_as(undrawn));
+	moved.over_view[1] = 5u;
+	CHECK_FALSE(moved.same_as(undrawn));
+	undrawn.view_splats = 400u; // The splats fit, so the overlap records did not.
+	CHECK(undrawn.find(4u).cause == UndrawnObject::VIEW_RECORDS);
+	undrawn.all_over_memory = true;
+	CHECK(undrawn.find(1u).cause == UndrawnObject::MEMORY);
 	// A non-finite record estimate never admits.
 	LocalVector<ObjectDemand> broken;
 	broken.push_back(demand(9, 1, 1, NAN, 1.0));
