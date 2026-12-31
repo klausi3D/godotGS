@@ -561,6 +561,50 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 		CHECK((reduced ? state.hlod_instance_region.records <= 600 : state.hlod_instance_region.records == 1200));
 		CHECK(source->get_splat_count() == 1200);
 	}
+
+	// 8000 raw records at 176 bytes cannot fit in 1 MiB. The view itself
+	// can take all of them. The atlas must select the level on its own.
+	struct AtlasLimit {
+		ProjectSettings *settings = ProjectSettings::get_singleton();
+		StringName key = "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb";
+		bool had = settings->has_setting(key);
+		Variant previous = had ? settings->get_setting(key) : Variant();
+		~AtlasLimit() {
+			if (had) { settings->set_setting(key, previous); } else { settings->clear(key); }
+		}
+	} limit;
+	scene.object->set_max_splat_count(10000);
+	ps->set_setting(limit.key, 1);
+	scene.object->set_splat_asset(object_asset(8000));
+	const auto constrained = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		return state.hlod_frame_active && state.hlod_instance_region.detail_divisor == 2 &&
+				state.hlod_instance_region.source_row_splats == 8000 && state.hlod_instance_admitted_objects == 1;
+	});
+	if (!constrained.ready()) { FAIL("atlas limit failed ", state.hlod_reason, " ", constrained.describe()); return; }
+	CHECK(renderer->get_max_splats() == 10000);
+	CHECK(state.hlod_instance_region.records <= 4000);
+	const uint64_t refusals = state.max_splats_refusals;
+	renderer->set_lod_enabled(false);
+	CHECK(renderer->get_lod_enabled());
+	CHECK(state.max_splats_refusals == refusals + 1);
+	if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+	renderer->render_scene_instance(&view.render);
+	end_frame(renderer);
+	CHECK(state.hlod_frame_active);
+	CHECK(state.hlod_instance_region.detail_divisor == 2);
+	CHECK(target.count_lit_pixels() > 0);
+	ps->set_setting(limit.key, 0);
+	const auto restored = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		return state.hlod_frame_active && state.hlod_instance_region.detail_divisor == 1 &&
+				state.hlod_instance_region.records == 8000 && state.hlod_instance_admitted_objects == 1;
+	});
+	CHECK_MESSAGE(restored.ready(), state.hlod_reason, " ", restored.describe());
 }
 
 // #2035: a node says why it is not drawn, whose limit that is, and stops saying it once it is drawn.

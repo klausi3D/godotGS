@@ -78,7 +78,6 @@ struct InstanceRegion {
 	uint64_t row_splats = 0;
 	uint32_t world_rows = 1;
 	uint32_t detail_divisor = 1;
-	uint64_t detail_atlas_limit = UINT64_MAX;
 	uint32_t reduced_rows = 0;
 	uint32_t detail_unmerged_chunks = 0;
 	uint64_t source_row_splats = 0;

@@ -159,7 +159,7 @@ struct ResourceState {
     uint64_t silent_truncation_frames = 0;
     uint64_t truncation_signal_total = 0;
     // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids and
-    // their retry series (hlod_route_policy.h), whose fingerprint is the director asset generation alone. Review M2: a refusal
+    // their retry series (hlod_route_policy.h), keyed by asset generation and active detail settings. Review M2: a refusal
     // is not held for the whole generation; it waits out the device's deferred frees, then backs off.
     // Admissions refused (cumulative), the last one's key and the admission's CPU time (last, max). Render thread, except the
     // refused instance keys (hlod_instance_admission_refused_keys), which get_hlod_instance_refusal() reads under
@@ -605,6 +605,8 @@ struct ResourceState {
     // decision 10: hlod_route_splat_reserve_beside_builds, the sort rebuilt next to the old one). Render thread.
     uint32_t hlod_route_splat_reserve = 0;
     uint64_t hlod_route_splat_reserve_key = 0;
+    uint32_t hlod_reserve_detail_divisor = 1;
+    gs_hlod_route_policy::Fingerprint max_splats_latch_detail;
     uint64_t hlod_route_splat_reserve_admissions = 0;
     uint64_t hlod_route_splat_reserve_regrowths = 0;
     uint64_t hlod_route_splat_reserve_beside_builds = 0;
