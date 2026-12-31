@@ -1085,19 +1085,32 @@ class PagedWorldPckEncryptionTests(unittest.TestCase):
 class PagedWorldVerdictTests(unittest.TestCase):
     """The paged-world verdict needs positive evidence for each expectation (#1632)."""
 
+    # Verdict inputs from the generated paged-world probe, Windows nightly-20261231
+    # (2f264d71cad) with this branch's probe. Replay the measured run and break
+    # one field at a time. The actual export test remains the producer check.
     STREAMED = {
         "status": "passed", "hlod_reason": "active", "read_failures": 0,
         "probe": "export_paged_world", "expect": "stream", "world_loaded": True,
-        "world_paged": True, "world_resident_payload": False, "first_main_view": 50,
-        "first_settled": True, "first_reads": 3, "first_lit_samples": 16,
-        "second_frames": 9, "second_reads": 6, "reads_after_move": 3, "second_lit_frames": 5,
-        "second_lit_run": [{"frame": i, "main_view": 50 + i, "drawn": 2, "reads": min(i, 6), "lit": 16} for i in range(5, 10)],
+        "world_paged": True, "world_resident_payload": False, "first_main_view": 34,
+        "first_settled": True, "first_reads": 3, "first_lit_samples": 65961,
+        "second_frames": 6, "second_reads": 6, "reads_after_move": 3, "second_lit_frames": 5,
+        "second_lit_run": [
+            {"frame": 2, "main_view": 36, "drawn": 2, "reads": 4, "lit": 46214},
+            {"frame": 3, "main_view": 37, "drawn": 2, "reads": 5, "lit": 59721},
+            {"frame": 4, "main_view": 38, "drawn": 2, "reads": 6, "lit": 59721},
+            {"frame": 5, "main_view": 39, "drawn": 2, "reads": 6, "lit": 65765},
+            {"frame": 6, "main_view": 40, "drawn": 2, "reads": 6, "lit": 65765},
+        ],
     }
 
     def test_only_a_continuous_lit_run_after_new_reads_counts(self) -> None:
-        for index, key, value in ((0, "reads", 3), (2, "frame", 6), (2, "lit", 15),
-                                  (0, "main_view", 50), (3, "main_view", 57), (1, "drawn", 0),
-                                  (3, "reads", 5), (4, "lit", 0), (4, "reads", 7)):
+        rows = self.STREAMED["second_lit_run"]
+        for index, key, value in (
+            (0, "reads", self.STREAMED["first_reads"]), (2, "frame", rows[1]["frame"]),
+            (2, "lit", smoke.PAGED_MIN_LIT_SAMPLES - 1), (0, "main_view", self.STREAMED["first_main_view"]),
+            (3, "main_view", rows[2]["main_view"]), (1, "drawn", 0), (3, "reads", rows[2]["reads"] - 1),
+            (4, "lit", 0), (4, "reads", self.STREAMED["second_reads"] + 1),
+        ):
             with self.subTest(index=index, key=key, value=value):
                 run = [dict(row) for row in self.STREAMED["second_lit_run"]]
                 run[index][key] = value
@@ -1114,8 +1127,8 @@ class PagedWorldVerdictTests(unittest.TestCase):
             ("second_lit_run", None), ("second_lit_run", self.STREAMED["second_lit_run"][1:]),
             ("probe", "other"), ("expect", "refusal"), ("world_loaded", False),
             ("world_paged", False), ("world_resident_payload", True),
-            ("second_frames", 10), ("second_lit_frames", 4), ("first_settled", False),
-            ("first_lit_samples", 0), ("first_reads", -1), ("reads_after_move", 2),
+            ("second_frames", self.STREAMED["second_frames"] + 1), ("second_lit_frames", 4), ("first_settled", False),
+            ("first_lit_samples", 0), ("first_reads", -1), ("reads_after_move", self.STREAMED["reads_after_move"] + 1),
             ("reads_after_move", "3"), ("read_failures", False),
         ):
             with self.subTest(key=key, value=value):
@@ -1127,8 +1140,9 @@ class PagedWorldVerdictTests(unittest.TestCase):
             game = Path(tmp) / "game.exe"
             game.touch()
             game.with_suffix(".pck").touch()
-            for lit, copies, expected in ((16, 1, smoke.EXIT_PASS), (0, 1, smoke.EXIT_FAIL), (16, 2, smoke.EXIT_FAIL)):
-                metrics = dict(self.STREAMED, second_lit_samples_max=100)
+            last = self.STREAMED["second_lit_run"][-1]["lit"]
+            for lit, copies, expected in ((last, 1, smoke.EXIT_PASS), (0, 1, smoke.EXIT_FAIL), (last, 2, smoke.EXIT_FAIL)):
+                metrics = dict(self.STREAMED)
                 metrics["second_lit_run"] = [dict(row) for row in self.STREAMED["second_lit_run"]]
                 metrics["second_lit_run"][-1]["lit"] = lit
                 output = f"{smoke.METRICS_MARKER} {json.dumps(metrics)}\n" * copies
