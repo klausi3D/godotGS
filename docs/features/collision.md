@@ -17,6 +17,32 @@ There are two ways to use it:
 
     Where you need exact control, model a simple mesh by hand and use it as the collision shape of a `StaticBody3D`.
 
+## Press a switch behind a splat wall
+
+`GaussianSplatSceneDirector.intersect_ray()` tests the splats on the CPU without a collision shape. It combines opacity along the ray. A switch six metres away can be the first reported hit while a nearer part of the world is still loading. **Check `partial` before acting**, even on a hit. A partial miss is also inconclusive.
+
+Call this function once per press with both endpoints in world coordinates. Put the wall and the switch on layers included in the query's pick mask.
+
+```gdscript
+extends Node3D
+
+func try_press(origin: Vector3, endpoint: Vector3, button: GaussianSplatNode3D, lamp: OmniLight3D) -> bool:
+	var director := Engine.get_singleton("GaussianSplatSceneDirector")
+	var ray := GaussianSplatRayQueryParameters3D.create(origin, endpoint)
+	var answer := GaussianSplatRayQueryResult3D.new()
+	var hit: bool = director.intersect_ray(get_world_3d(), ray, answer)
+	if answer.partial or not hit or answer.collider != button:
+		return false
+	lamp.visible = not lamp.visible
+	return true
+```
+
+For a world with an HLOD tree, call `director.prepare_ray_query_region(get_world_3d(), region)` during level loading. Use a world-space `AABB` covering the interaction. While it returns `ERR_BUSY`, wait for the next frame and try again. On timeout or another error, keep the switch disabled. After `OK`, cast a fresh ray. A wall two metres away now blocks the switch. Remove the wall and the same ray can turn on the lamp.
+
+A hit reports `rest_pose_only` because wind and sphere effectors move splats on the GPU. Ordinary physics shapes do not block this query. If a solid mesh can intervene, also cast a physics ray and compare the distances.
+
+From a source checkout, run `tests/runtime/diagnose_splat_interaction.gd` with the command in its header. It checks the switch, the lamp state and an independently prepared world.
+
 ## Bake a floor or a wall
 
 A trimesh follows the surface, with its holes and rooms. Use it for bodies that stand still.
