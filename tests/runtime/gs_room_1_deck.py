@@ -7,6 +7,9 @@
   python tests/runtime/gs_room_1_deck.py --binary <editor> --out <control-folder> --stall-frame 4800
   python tests/runtime/gs_room_1_deck.py --record <control-folder>/flight.json --stall-frame 4800
 
+Run the opt-in GPU integration test with a tests=yes editor and a fresh output directory:
+  python tests/runtime/gs_room_1_deck_integration.py --binary <editor> --out <new-folder>
+
 The generated flight advances 5,520 steps at 60 scene Hz. Its 92 scene seconds
 take about 184 wall seconds at the 30 fps cap. The engine limiter contributes
 to post-draw intervals. --free removes that cap without skipping any draws.

@@ -1,4 +1,4 @@
-"""Small deterministic timing models and CLI tests. No Godot process or hardware needed."""
+"""Timing arithmetic and negative controls. The real CLI round trip is in gs_room_1_deck_integration.py."""
 
 import contextlib
 import importlib.util
@@ -67,30 +67,12 @@ def model(stall_frame=-1):
 
 
 class DeckProbe(unittest.TestCase):
-    def test_control_reaches_capture_and_replay_but_never_a_normal_run(self):
-        def fake_flight(options, work, raw, scan, *, deck_probe):
-            self.assertTrue(deck_probe and options.deck)
-            self.assertEqual(options.stall_frame, 0)
-            (raw / "flight.json").write_text(json.dumps(model(stall_frame=0)))
-            return {"complete": True}
-
-        with tempfile.TemporaryDirectory() as folder, patch.object(room, "_fly", side_effect=fake_flight) as run:
-            path = Path(folder) / "flight.json"
-            for source, status in ((["--binary", sys.executable, "--out", folder], "CONTROL RECORDED"),
-                                   (["--record", str(path)], "CONTROL ANALYZED")):
-                with contextlib.redirect_stdout(io.StringIO()) as out:
-                    self.assertEqual(deck.main([*source, "--stall-frame", "0"]), 0)
-                report = json.loads(out.getvalue())
-                self.assertEqual(report["status"], status)
-                self.assertEqual(report["process_post_draw_ms"]["over_budget"], 3)
-                self.assertEqual(report["gs_gpu_ms"]["over_budget"], 81)
-                control = report["stall_control"]
-                self.assertEqual((control["frame"], control["delay_ms"], control["process_post_draw_ms"]), (0, 80, 80))
-                self.assertEqual(control["gs_gpu_ms"], 1000 / 30)
-            run.assert_called_once()
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(deck.main(["--record", str(path)]), 1)
-                self.assertEqual(deck.main(["--record", str(path), "--stall-frame", "4800"]), 1)
+    def test_control_cannot_be_replayed_as_a_normal_run_or_on_a_different_draw(self):
+        record = model(stall_frame=0)
+        with self.assertRaises(ValueError):
+            deck.analyze(record)
+        with self.assertRaises(ValueError):
+            deck.analyze(record, stall_frame=4800)
 
     def test_a_long_interval_alone_does_not_prove_the_requested_delay(self):
         record = model(stall_frame=4800)
@@ -111,11 +93,9 @@ class DeckProbe(unittest.TestCase):
             deck.analyze(record, stall_frame=4800)
 
     def test_control_does_not_invent_the_last_gpu_sample(self):
-        report = deck.analyze(model(stall_frame=5519), stall_frame=5519)
-        self.assertEqual(report["status"], "CONTROL ANALYZED")
-        self.assertEqual(report["gs_gpu_ms"]["missing"], 1)
-        self.assertIsNone(report["stall_control"]["gs_gpu_ms"])
-        self.assertEqual(report["stall_control"]["process_post_draw_ms"], 80)
+        control = deck._stall_control(model(stall_frame=5519), 5519, [])
+        self.assertIsNone(control["gs_gpu_ms"])
+        self.assertEqual(control["process_post_draw_ms"], 80)
 
     def test_control_outside_flight_cannot_launch_or_disable_itself(self):
         with tempfile.TemporaryDirectory() as output, patch.object(deck, "_capture") as capture, \
@@ -345,7 +325,7 @@ class DeckProbe(unittest.TestCase):
             with self.assertRaises(StopBeforeGodot):
                 room.main(["flight", "--binary", sys.executable, "--out", output])
 
-    def test_capture_is_generated_and_reanalysis_is_offline(self):
+    def test_incomplete_capture_is_filtered_and_stays_incomplete_offline(self):
         def fake_flight(options, work, raw, scan, *, deck_probe):
             self.assertTrue(deck_probe and options.deck and options.free)
             self.assertFalse(scan or options.section or options.inspect)
@@ -353,20 +333,19 @@ class DeckProbe(unittest.TestCase):
             record.update(fps_cap=0, adapter="sensitive", commit="sensitive", diagnostic="sensitive")
             record["drop_tail"]["diagnostic"] = "sensitive"
             record["phases"]["outdoor"]["admission_samples"][0]["diagnostic"] = "sensitive"
+            del record["phases"]["outdoor"]["admission_samples"][180]["refused"]
             (raw / "flight.json").write_text(json.dumps(record))
             (raw / "godot.log").write_text("sensitive")
             return {"complete": True}
 
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, GS_ROOM_SCAN="sensitive"), \
                 patch.object(room, "_fly", side_effect=fake_flight) as run, contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(deck.main(["--binary", sys.executable, "--out", folder, "--free"]), 0)
+            self.assertEqual(deck.main(["--binary", sys.executable, "--out", folder, "--free"]), 1)
             self.assertEqual({p.name for p in Path(folder).iterdir()}, {"flight.json", "summary.json"})
             path = Path(folder) / "flight.json"
             self.assertNotIn("sensitive", path.read_text())
-            self.assertEqual(deck.main(["--record", str(path)]), 0)
-            replay = json.loads(path.read_bytes())
-            del replay["phases"]["outdoor"]["admission_samples"][180]["refused"]
-            path.write_text(json.dumps(replay))
+            self.assertEqual(json.loads((path.parent / "summary.json").read_bytes())["status"], "INCOMPLETE")
+            self.assertNotIn("refused", json.loads(path.read_bytes())["phases"]["outdoor"]["admission_samples"][180])
             self.assertEqual(deck.main(["--record", str(path)]), 1)
             self.assertEqual(deck.main(["--record", str(path.parent / "sensitive")]), 1)
             self.assertNotIn("sensitive", out.getvalue())
