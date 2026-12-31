@@ -4648,8 +4648,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 }
 
 // The same for the scratch of a view. A larger projection buffer than the pair needs makes room first (#1716), so the pair is
-// brought to an exact one: at a tight limit the full projection layout replaces the packed one. Amortized colours then need a
-// buffer that only the spare space can pay for.
+// brought to an exact one: at a tight limit it amortizes its colours. The full projection layout then needs a buffer that is
+// larger than the packed one it replaces, and only the spare space can pay for it.
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view that needs new scratch takes the spare atlas space of a shared pair") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	struct Features {
@@ -4671,19 +4671,21 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		pair.renderer->test_set_hlod_route_limit_override(int64_t(limit));
 	};
 	tighten();
-	g_pipeline_feature_set.enable_packed_stage_data = false;
+	g_pipeline_feature_set.enable_sh_amortization = true;
+	g_pipeline_feature_set.sh_amortization_divisor = 8;
 	int drawn = 0;
-	const auto unpacked = TestGaussianSplatting::gs_pump_until([&]() {
+	const auto amortized = TestGaussianSplatting::gs_pump_until([&]() {
 		drawn = draws() ? drawn + 1 : 0;
 		return drawn >= 8 && ledger.retiring_bytes() == 0;
 	});
-	REQUIRE_MESSAGE(unpacked.ready(), "premise: the pair never drew with the full layout: ", state.hlod_reason, " ", unpacked.describe());
+	REQUIRE_MESSAGE(amortized.ready(), "premise: the pair never drew with amortized colours: ", state.hlod_reason, " ", amortized.describe());
+	const auto &metrics = pair.renderer->get_performance_state().metrics;
+	CHECK_MESSAGE((metrics.raster_feature_sh_amortization && metrics.raster_feature_packed_stage_data), "premise: not the packed layout with amortized colours");
 	tighten();
 	CHECK(draws());
-	REQUIRE_MESSAGE(state.hlod_instance_region.reserved_records == pair.reserved, "premise: the spare space is gone before the colours need it");
+	REQUIRE_MESSAGE(state.hlod_instance_region.reserved_records == pair.reserved, "premise: the spare space is gone before the full layout needs it");
 	pair.renderer->test_reset_hlod_route_peak();
-	g_pipeline_feature_set.enable_sh_amortization = true;
-	g_pipeline_feature_set.sh_amortization_divisor = 8;
+	g_pipeline_feature_set.enable_packed_stage_data = false;
 	int dark = 0;
 	drawn = 0;
 	uint64_t retiring = 0;
@@ -4705,7 +4707,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(retiring == 0, "premise: ", retiring, " other bytes already made room");
 	CHECK_MESSAGE(dark <= 1 + due, "the pair was dark in ", dark, " frames: at most the refused one and ", due, " until the rebuild is due");
 	CHECK(state.hlod_instance_region.reserved_records == 0);
-	CHECK_MESSAGE(pair.renderer->get_performance_state().metrics.raster_feature_sh_amortization, "premise: the colours are not amortized");
+	CHECK_FALSE(metrics.raster_feature_packed_stage_data);
 	CHECK_MESSAGE(ledger.peak_bytes() <= limit, "route peak ", ledger.peak_bytes(), " over ", limit);
 }
 
