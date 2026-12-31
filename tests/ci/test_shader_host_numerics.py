@@ -799,7 +799,8 @@ class CapturedLightShareNumerics(unittest.TestCase):
         pi = re.search(r"^#define M_PI (\S+)$", (INCLUDES_DIR / "gs_lighting_bridge.glsl").read_text(encoding="utf-8"), re.M)
         if function is None or pi is None:
             raise AssertionError("production light share missing")
-        program = glsl.GlslProgram(function.group(0).replace("M_PI", pi.group(1)))
+        cls.share_source = function.group(0).replace("M_PI", pi.group(1))
+        program = glsl.GlslProgram(cls.share_source)
         share, vec3 = program.fn("gs_captured_light_share"), program.namespace["vec3"]
         # Godot hands the shaders colour * energy * PI without physical light units (light_storage.cpp).
         cls.share = staticmethod(lambda energy, colour=(1.0, 1.0, 1.0): float(share(vec3(*(c * energy * math.pi for c in colour)))))
@@ -825,6 +826,8 @@ class CapturedLightShareNumerics(unittest.TestCase):
     def test_every_occlusion_of_the_captured_colour_carries_the_share_of_its_own_light(self):
         # Directional, and omni and spot with and without clusters.
         sites = re.findall(r"sh_occlusion = max\(sh_occlusion,(.*?);", self.source, re.S)
+        self.assertEqual(sites[1:], [" removed)"] * 4)
+        sites = sites[:1] + re.findall(r"float removed = ([^;]+);", self.source)
         lights = [re.findall(r"gs_captured_light_share\(([^)]*)\)", site) for site in sites]
         self.assertEqual(lights, [["light.color * light.energy"], ["omni_lights.data[omni_index].color"],
                 ["spot_lights.data[spot_index].color"], ["omni_lights.data[i].color"], ["spot_lights.data[i].color"]])
@@ -836,24 +839,125 @@ class CapturedLightShareNumerics(unittest.TestCase):
         binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
         # The per-pixel shadow of large splats has its own two ends, and samples the plain shadow. A lamp must not decide
         # whether it is used, or a lamp that fades to 0 switches the sun's shadow edge.
-        self.assertIn("float sun_share = gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);", binning)
+        self.assertIn("source_share = gs_captured_light_share(directional_lights.data[0].color * directional_lights.data[0].energy);", binning)
+        self.assertIn("other_occlusion = sh_occlusion;", binning)
+        self.assertRegex(binning, r"bool sun_grid = scene_data_block.data.directional_light_count == 1u &&\s*"
+                         r"\(directional_lights.data\[0\].mask & light_mask\) != 0u && directional_lights.data\[0\].shadow_opacity > 0.001 &&\s*"
+                         r"directional_lights.data\[0\].energy != 0.0 && directional_lights.data\[0\].color != vec3\(0.0\);")
         # The order of the cost: the shape first, then the second light loop for the two end colours, and the 24 shadow
-        # samples last, only for a flat splat whose colour the sun's shadow changes.
-        self.assertRegex(binning, r"\n +if \(sample_grid && gs_receiver_shape\(g\.scale, view_pos, grid_conic, receiver_shape\)\) \{\n +// Exactly one directional source\.")
-        order = [binning.index(part) for part in ("gs_receiver_shape(g.scale,", "energy_compensation, full_diffuse, full_specular",
-                "grid_lit = base", "grid_ready = grid_dark != grid_lit", "gs_receiver_grid(receiver_shape,")]
-        self.assertEqual(order, sorted(order))
+        # samples last, only for a flat splat whose colour the shadow changes.
+        self.assertIn("if (sample_grid && gs_receiver_shape(g.scale, view_pos, grid_conic, receiver_shape)) {", binning)
+        evaluations = [match.start() for match in re.finditer("energy_compensation, full_diffuse, full_specular", binning)]
+        self.assertEqual(len(evaluations), 2)
+        for evaluation in evaluations:
+            order = [binning.index("gs_receiver_shape(g.scale,"), evaluation, binning.index("grid_lit = base"),
+                     binning.index("grid_ready = grid_dark != grid_lit"), binning.index("gs_receiver_grid(receiver_shape,")]
+            self.assertEqual(order, sorted(order))
         self.assertEqual(binning.count("gs_receiver_shape("), 2, "one definition and one call")
-        self.assertRegex(binning, r"grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints\(grid_dark, grid_lit\) &&\s+gs_receiver_grid\(")
+        self.assertRegex(binning, r"grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints\(grid_dark, grid_lit\) &&\s+"
+                         r"\(!select_omni \|\| lit_weight == 0\.0 \|\| lit_weight == dark_weight\) &&\s+gs_receiver_grid\(")
         self.assertEqual(binning.count("gs_receiver_grid("), 2, "one definition and one call")
-        self.assertIn("selected.level == 0u, 1.0 - shadow_occlusion, grid_samples)", binning)
+        self.assertRegex(binning, r"ellipse_sigma2,\s+select_omni, receiver\.index,\s+selected.level == 0u, 1\.0 - shadow_occlusion, grid_samples\)")
+
+    def test_omni_uses_the_admitted_light_and_samples_the_receiver(self):
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        gate = re.search(r"bool sample_grid = ([^;]+);", binning).group(1)
+        self.assertIn("(sun_grid || params.light_counts.x > 0u)", gate)
+        self.assertEqual(gate.count("light_counts"), 1)
+        self.assertIn("select_omni = sample_grid && !sun_grid;", binning)
+        for route, index in (("clustered", "omni_index"), ("unclustered", "i")):
+            name = f"gs_accumulate_{route}_omni_spot_sh_occlusion("
+            self.assertIn(f"receiver = {name}", binning)
+            body = self.source.split(name, 1)[1].split("\n}", 1)[0]
+            self.assertLess(body.index(f"if ((omni_lights.data[{index}].mask & light_mask) == 0u) continue;"),
+                            body.index(f"gs_consider_omni(receiver, {index}, omni_shadow, omni_atten, removed, sh_occlusion);"))
+        self.assertIn("if (select_omni && !(receiver.score > 0.0)) { sample_grid = false; }", binning)
+        self.assertIn("LightData lamp = omni_lights.data[receiver.index];", binning)
+        self.assertIn("other_occlusion = max(directional_occ, receiver.other_occlusion);", binning)
+        self.assertIn("shadow_occlusion = 1.0 - receiver.visibility;", binning)
+        self.assertIn("v = gs_omni_shadow_factor(lamp, sample_pos, facing,", binning)
+
+    def test_omni_selection_survives_an_ineffective_or_fading_second_light_in_either_order(self):
+        program = glsl.GlslProgram(self.source[self.source.index("struct GsOmniReceiver {"):
+                                               self.source.index("GsOmniReceiver gs_accumulate_clustered")])
+        program.namespace["HALF_FLT_MIN"] = 2 ** -14
+        empty, consider = program.fn("gs_empty_receiver"), program.fn("gs_consider_omni")
+        vec3 = program.namespace["vec3"]
+        # A fully shadowed centre must still be able to reveal a lit edge.
+        for energy, opacity, attenuation, removed in ((0.0, 1.0, 1.0, 0.0), (12.0, 0.0, 1.0, 0.0),
+                                                       (32.0, 1.0, 0.0, 0.0), (0.25, 1.0, 1.0, 0.125)):
+            program.namespace["omni_lights"] = SimpleNamespace(data=[
+                SimpleNamespace(color=vec3(energy), shadow_opacity=opacity),
+                SimpleNamespace(color=vec3(0.0, 16.0, 0.0), shadow_opacity=1.0)])
+            for order in ((0, 1), (1, 0)):
+                receiver, previous = empty(), 0.0
+                for index in order:
+                    visibility, atten, loss = (0.5, attenuation, removed) if index == 0 else (0.0, 0.25, 0.25)
+                    # The host evaluator updates inout structs in place.
+                    consider(receiver, glsl.U32(index), visibility, atten, loss, previous)
+                    previous = max(previous, loss)
+                self.assertEqual((receiver.index, receiver.score, receiver.visibility, receiver.attenuation,
+                                  receiver.other_occlusion), (1, 4.0, 0.0, 0.25, removed))
+
+    def test_zero_attenuation_cannot_turn_a_shadowed_centre_into_a_lit_edge(self):
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        # The atlas helper returns visibility 1 outside the radius. Reject that grid
+        # before it can apply the nonzero centre light to such an edge.
+        guard = re.search(r"v = gs_omni_shadow_factor\(lamp, sample_pos,[^;]*, attenuation\);\s*"
+                          r"(?://[^\n]*\n\s*)*(if \(!gs_omni_reaches\(attenuation\)\) \{ return false; \})", binning)
+        self.assertIsNotNone(guard)
+        helper = self.source[self.source.index("bool gs_omni_reaches("):self.source.index("float gs_omni_score(")]
+        program = glsl.GlslProgram(helper + "\nbool accept(float attenuation) { " + guard.group(1) + " return true; }\n")
+        accept = program.fn("accept")
+        for minimum in (2 ** -14, 2 ** -126):
+            program.namespace["HALF_FLT_MIN"] = minimum
+            self.assertTrue(accept(0.25))
+            self.assertTrue(accept(2 * minimum))
+            self.assertFalse(accept(minimum))
+            self.assertFalse(accept(0.0))
+
+    def test_omni_dark_endpoint_attenuates_the_light_share_once(self):
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        expr = re.search(r"source_share = ([^;]*lamp\.color[^;]*);", binning)
+        self.assertIsNotNone(expr)
+        body = expr.group(1).replace("lamp.color", "color").replace("receiver.attenuation", "omni_sample.y")
+        program = glsl.GlslProgram(self.share_source + "\nfloat weight(vec2 omni_sample, vec3 color) { return " + body + "; }\n")
+        weight, vec2, vec3 = program.fn("weight"), program.namespace["vec2"], program.namespace["vec3"]
+        # A centre already in full shadow still needs the lit end of the grid, and vice versa.
+        for visibility, attenuation, energy in itertools.product((0.0, 0.5, 1.0), (0.0, 0.015, 0.4, 1.0, 3.0),
+                                                                (-1.0, 0.0, 0.15, 0.5, 16.0)):
+            got = weight(vec2(visibility, attenuation), vec3(energy * math.pi))
+            self.assertAlmostEqual(float(got), min(1.0, attenuation) * self.share(energy), places=6)
+
+    def test_omni_grid_only_interpolates_when_the_strongest_shadow_is_linear(self):
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        weights = re.search(r"float lit_weight = [^;]+;\s*float dark_weight = [^;]+;", binning)
+        # Assume distinct, encodable endpoints and a valid grid. Run the actual condition between those checks.
+        gate = re.search(r"grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints\(grid_dark, grid_lit\) &&\s+"
+                         r"([^;]*?)gs_receiver_grid\(", binning)
+        self.assertIsNotNone(weights)
+        self.assertIsNotNone(gate)
+        self.assertIn("if (grid_ready && counted) {", binning)
+        program = glsl.GlslProgram("bool eligible(bool select_omni, float shadow_strength, float other_occlusion, float source_share) { "
+                                   + weights.group(0) + " return " + gate.group(1) + "true; }\n")
+        eligible = program.fn("eligible")
+        # At visibility 0.6 a second shadow of 0.5 wins over 0.4. Mixing the endpoints removes 0.7 instead.
+        for strength, share, other in itertools.product((1.0, 0.5), (1.0, 0.5, 0.0), (0.5, 0.25, 1e-6, 0.0, 1.0)):
+            with self.subTest(strength=strength, share=share, other=other):
+                self.assertTrue(eligible(False, strength, other, share), "a lamp must never switch off the sun grid")
+                use_grid = eligible(True, strength, other, share)
+                for visibility in (0.6, 0.25, 0.5, 0.75):
+                    centre = strength * max(other, (1.0 - visibility) * share)
+                    mixed = strength * ((1.0 - visibility) * max(other, share) + visibility * other)
+                    self.assertEqual(use_grid, math.isclose(mixed, centre),
+                                     f"visibility {visibility}: endpoint mix removes {mixed}, centre removes {centre}")
 
     def test_per_pixel_shadow_joins_sun_and_lamps_like_the_whole_splat(self):
-        """The two ends of the per-pixel sun shadow, run from the production statements, against the rule for a whole splat."""
+        """The two ends of either per-pixel shadow, against the rule for a whole splat."""
         binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
         ends = re.search(r"float lit_weight = [^;]+;\s*float dark_weight = [^;]+;\s*grid_dark = [^;]+;\s*grid_lit = [^;]+;", binning)
         self.assertIsNotNone(ends, "production end colours missing")
-        signature = "(float shadow_strength, float sh_occlusion, float sun_share, float indirect, vec3 base, vec3 captured, vec3 direct_open, vec3 ambient)"
+        signature = "(float shadow_strength, float other_occlusion, float source_share, float indirect, vec3 base, vec3 captured, vec3 direct_open, vec3 ambient)"
         body = "{ vec3 grid_dark; vec3 grid_lit; " + ends.group(0)
         program = glsl.GlslProgram("vec3 dark_end%s %s return grid_dark; }\nvec3 lit_end%s %s return grid_lit; }\n"
                 % (signature, body, signature, body))

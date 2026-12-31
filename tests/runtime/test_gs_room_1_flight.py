@@ -104,5 +104,105 @@ class FlightChecks(unittest.TestCase):
             room.flight_pictures(record, self.root, result)
 
 
+class ShadowPoses(unittest.TestCase):
+    """Draw our own images. The Godot producer is exercised separately, with a GPU."""
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        for kind in ("pictures", "references"):
+            (self.root / kind).mkdir()
+            self.draw(kind)
+
+    def draw(self, kind, freeze=False, width=50, disabled=False, offset=0, overlap=False):
+        folder = self.root / kind
+        image = room.np.full((120, 160, 3), 130 if kind == "pictures" else 110, room.np.uint8)
+        room.write_png(folder / "empty.png", image)
+        for frame, x in zip((480, 540, 600, 660), (10, 15, 20, 15)):
+            off = image.copy()
+            if overlap:
+                off[10:50, x - 10:x] = 220
+            else:
+                off[65:108, x:x + 50] = 220
+            room.write_png(folder / f"pose_{frame}_off.png", off)
+            on = off.copy()
+            if not disabled:
+                left = (10 if freeze else x) + offset
+                on[10:50, left:left + width] = 30
+                if overlap:
+                    on[10:50, x - 10:x] = 220  # The same opaque figure in both shots.
+                else:
+                    on[65:108, x:x + 50] = 100  # Moving self-shadow, even on a frozen floor.
+            room.write_png(folder / f"pose_{frame}_on.png", on)
+
+    def rows(self):
+        return room.shadow_measurements(self.root, [160, 120])
+
+    def test_follow_and_return(self):
+        rows = self.rows()
+        self.assertEqual([r["frame"] for r in rows], [480, 540, 600, 660])
+        self.assertEqual([r["state"] for r in rows], [room.PASS] * 4)
+        self.assertEqual(rows[0]["mesh"]["pixels"], 2000)
+        self.assertEqual(rows[-1]["steps"]["splat"], [-5, 0])
+        self.assertEqual(len(list((self.root / "masks").glob("*.png"))), 8)
+
+    def test_frozen_despite_high_overlap_and_moving_self_shadow(self):
+        self.draw("pictures", freeze=True)
+        rows = self.rows()
+        self.assertTrue(all(r["receiver_distance"] is not None and r["receiver_distance"] < 0.5 for r in rows))
+        self.assertEqual([r["state"] for r in rows], [room.PASS] + [room.FAIL] * 3)
+        self.draw("references", freeze=True)
+        self.assertFalse(self.rows()[-1]["follows"])
+
+    def test_moving_occluder_cannot_move_a_fixed_shadow(self):
+        self.draw("references", overlap=True)
+        self.draw("pictures", freeze=True, overlap=True)
+        rows = self.rows()
+        # A figure covering the left edge shifts the visible center by half a step.
+        self.assertEqual([r["mesh"]["pixels"] for r in rows], [2000] * 4)
+        self.assertEqual([r["splat"]["center"][0] for r in rows], [34.5, 37, 39.5, 37])
+        self.assertEqual([r["state"] for r in rows], [room.PASS] + [room.FAIL] * 3)
+        self.assertEqual([r["steps"]["splat"] for r in rows[1:]], [[0, 0]] * 3)
+        self.draw("pictures", overlap=True)
+        rows = self.rows()
+        self.assertEqual([r["state"] for r in rows], [room.PASS] * 4)
+        self.assertEqual([r["steps"]["splat"][0] for r in rows[1:]], [2.5, 2.5, -2.5])
+
+    def test_occlusion_on_either_receiver_restricts_both_steps(self):
+        for kind in ("pictures", "references"):
+            self.draw(kind, overlap=True)
+            for row in self.rows()[1:]:
+                self.assertEqual(row["steps"]["splat"], row["steps"]["mesh"])
+                self.assertEqual(abs(row["steps"]["mesh"][0]), 2.5)
+            self.draw(kind)
+
+    def test_small_mesh_disabled_cast_or_wrong_shadow(self):
+        self.draw("references", width=49)
+        self.assertEqual(self.rows()[0]["state"], room.FAIL)
+        self.draw("references")
+        for defect in ({"disabled": True}, {"offset": 22}, {"width": 0}):
+            with self.subTest(defect):
+                self.draw("pictures", **defect)
+                self.assertEqual([r["state"] for r in self.rows()], [room.FAIL] * 4)
+
+    def test_missing_image_cannot_reuse_a_mask(self):
+        self.rows()
+        (self.root / "references" / "pose_660_off.png").unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.rows()
+
+    def test_command_refuses_scan_and_incomplete_capture(self):
+        args = ["shadow-poses", "--binary", sys.executable, "--out", str(self.root / "out")]
+        with patch.object(room, "show", return_value=({}, "", "interrupted")) as show, \
+                contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            with patch.dict(os.environ, GS_ROOM_SCAN="synthetic-placeholder"):
+                self.assertEqual(room.main(args), 2)
+                show.assert_not_called()
+            with patch.dict(os.environ, GS_ROOM_SCAN=""):
+                self.assertEqual(room.main(args), 3)
+                self.assertEqual(room.main(args), 2)
+                show.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
