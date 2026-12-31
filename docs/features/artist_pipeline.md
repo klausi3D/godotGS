@@ -24,6 +24,14 @@ Use this workflow to import `.ply`/`.spz` assets and keep node data synchronized
 !!! warning "Color grading bake on asset-backed nodes"
     Baking is supported only for nodes populated with `set_splat_data()`. On a node that renders a `splat_asset` (the normal import path), `bake_color_grading()`, `bake_color_grading_snapshot()` and `restore_color_grading()` return `ERR_UNAVAILABLE` and change nothing, and the inspector does not show the Bake section ([#1105](https://github.com/klausi3D/godotGS/issues/1105)). The live grade already applies to that node, so keep the `ColorGradingResource` enabled. See the [Color Grading Quick Start](color-grading-quick-start.md#baking-limitation).
 
+### Count splat centres in a box
+
+Select one visible `GaussianSplatNode3D` with a **Static** asset, positive uniform scale and at most one million splats. Enable the object preview and use a full-resolution viewport with 3D gizmos visible. Turn on **Splat Box** in the 3D toolbar and Ctrl-click a splat on that object. The cross marks its centre. Drag one of the six face handles to resize the box along the object's local axes. Turn the view if a handle points straight at the camera. Right-click during a drag to cancel it.
+
+The toolbar counts **all** source centres in the box, including hidden centres and those behind the surface. The initial box measures 0.2 units per side in local coordinates. The count runs on the CPU during drags. Switching objects, reimporting the asset or turning the tool off clears the box. The tool changes neither the scene nor the asset.
+
+The click uses the splat ray query in the rest pose. A miss, a partial answer, another hit object or a nearer visible `MeshInstance3D` triangle clears the box. Meshes need no collision shape. Transparent triangles can block a pick. The check uses undeformed mesh geometry and does not cover MultiMesh, CSG or shader displacement. Wind, effectors, renderer budgets and per-pixel visibility can make the displayed surface differ from the query.
+
 ### Older scenes with Painterly settings
 
 The node inspector hides Painterly settings because the screen-space effect was removed. Existing scenes still load and save their `painterly/*` values, including `PainterlyMaterial`. See [Known limitations](../development/known-public-alpha-limitations.md).

@@ -398,6 +398,9 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HLOD][D1] a streamed HLOD po
     CHECK(hlod_owned_cap_bytes(false, 64, whole_default, ledger) == 64 * mib);
     CHECK(hlod_owned_cap_bytes(false, 65535, whole_default, ledger) == ledger);
     CHECK(hlod_owned_cap_bytes(false, 0, whole_default, 100 * mib) == 100 * mib);
+    // Splat objects without a world have no tree that could stream: by default the ledger, a configured value still binds.
+    CHECK(hlod_owned_cap_bytes(false, 0, ledger, ledger) == ledger);
+    CHECK(hlod_owned_cap_bytes(false, 64, ledger, ledger) == 64 * mib);
     // Streamed: the ledger limit, whatever the whole-tree setting says.
     CHECK(hlod_owned_cap_bytes(true, 0, whole_default, ledger) == ledger);
     CHECK(hlod_owned_cap_bytes(true, 64, whole_default, ledger) == ledger);

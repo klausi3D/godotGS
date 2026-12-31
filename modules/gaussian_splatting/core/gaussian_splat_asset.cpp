@@ -247,6 +247,7 @@ void GaussianSplatAsset::_invalidate_gaussian_data_cache() {
     // could still observe a torn cache ref without this synchronization.
     MutexLock cache_lock(populate_mutex);
     gaussian_data_cache.unref();
+    payload_version++; // The scene director's copy is out of date, too (#2028).
 }
 
 void GaussianSplatAsset::_invalidate_streaming_bake() {
@@ -2308,6 +2309,11 @@ Error GaussianSplatAsset::populate_from_gaussian_data(const Ref<::GaussianData> 
     emit_changed();
 
     return OK;
+}
+
+bool GaussianSplatAsset::is_open_for_setters() const {
+    MutexLock cache_lock(populate_mutex);
+    return asset_type == ASSET_TYPE_DYNAMIC && !payload_sealed;
 }
 
 uint32_t GaussianSplatAsset::get_payload_version() const {

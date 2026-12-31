@@ -7,7 +7,11 @@
 #include "editor/editor_node.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "core/math/triangle_mesh.h"
 #include "scene/3d/camera_3d.h"
+#include "scene/3d/mesh_instance_3d.h"
+#include "../core/gaussian_splat_ray_query.h"
+#include "../core/gaussian_splat_scene_director.h"
 #include "scene/resources/3d/box_shape_3d.h"
 #include "scene/resources/3d/sphere_shape_3d.h"
 #include "scene/resources/texture.h"
@@ -200,6 +204,10 @@ void GaussianSplatGizmoPlugin::redraw(EditorNode3DGizmo *p_gizmo) {
     GaussianSplatNode3D *splat_node = Object::cast_to<GaussianSplatNode3D>(node);
     if (!splat_node) {
         return;
+    }
+
+    if (p_gizmo->is_selected() && box_count(splat_node) >= 0) {
+        _draw_box(p_gizmo);
     }
 
     // Always draw bounds if enabled or selected
@@ -547,6 +555,211 @@ void GaussianSplatGizmoPlugin::draw_splat_preview(EditorNode3DGizmo *p_gizmo, Ga
                 p_gizmo->add_lines(heatmap_lines[i], mat, false);
             }
         }
+    }
+}
+
+// A null triangle cache is normal for points and wires. Keep the conservative fallback
+// for a surface that does contain faces but could not provide its triangle data.
+static bool mesh_has_box_faces(const Ref<Mesh> &p_mesh) {
+    for (int i = 0; i < p_mesh->get_surface_count(); ++i) {
+        const Mesh::PrimitiveType type = p_mesh->surface_get_primitive_type(i);
+        if (type == Mesh::PRIMITIVE_TRIANGLES || type == Mesh::PRIMITIVE_TRIANGLE_STRIP) {
+            const int count = (p_mesh->surface_get_format(i) & Mesh::ARRAY_FORMAT_INDEX) ?
+                    p_mesh->surface_get_array_index_len(i) : p_mesh->surface_get_array_len(i);
+            if (count >= 3) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// SceneDirector tests splats only. Editor meshes often have no physics body. Test the actual
+// triangles on the finite segment up to the hit, including meshes whose bounds enclose the eye.
+static bool mesh_blocks_box(Node *p_root, const Ref<World3D> &p_world, uint32_t p_layers, const Vector3 &p_from, const Vector3 &p_to) {
+    MeshInstance3D *instance = Object::cast_to<MeshInstance3D>(p_root);
+    if (instance && instance->is_visible_in_tree() && instance->get_world_3d() == p_world &&
+            (instance->get_layer_mask() & p_layers) && instance->get_mesh().is_valid()) {
+        const Transform3D transform = instance->get_global_transform();
+        const AABB bounds = instance->get_aabb();
+        if ((!transform.is_finite() || transform.xform(bounds).intersects_segment(p_from, p_to)) &&
+                mesh_has_box_faces(instance->get_mesh())) {
+            if (!transform.is_finite() || transform.basis.determinant() == 0) {
+                return true;
+            }
+            const Transform3D inverse = transform.affine_inverse();
+            const Vector3 from = inverse.xform(p_from);
+            const Vector3 to = inverse.xform(p_to);
+            if (bounds.intersects_segment(from, to)) {
+                const Ref<TriangleMesh> triangles = instance->get_mesh()->generate_triangle_mesh();
+                Vector3 point, normal;
+                if (triangles.is_null() || triangles->intersect_segment(from, to, point, normal)) {
+                    return true;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < p_root->get_child_count(true); ++i) {
+        if (mesh_blocks_box(p_root->get_child(i, true), p_world, p_layers, p_from, p_to)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool GaussianSplatGizmoPlugin::supports_box(GaussianSplatNode3D *p_node) {
+    if (!p_node || !p_node->is_inside_world() || !p_node->is_visible_in_tree() || !p_node->is_preview_enabled()) {
+        return false;
+    }
+    const Ref<GaussianSplatAsset> asset = p_node->get_splat_asset();
+    // Bound the synchronous centre scan during a drag. Gizmo and ray must agree on scale.
+    const Transform3D transform = p_node->get_global_transform();
+    const uint32_t count = asset.is_valid() ? asset->get_splat_count() : 0;
+    return count > 0 && count <= 1000000 && asset->get_asset_type() == GaussianSplatAsset::ASSET_TYPE_STATIC &&
+            transform.is_finite() && transform.basis.determinant() > 0 && transform.basis.is_conformal();
+}
+
+void GaussianSplatGizmoPlugin::clear_box() {
+    if (selection.node.is_null()) {
+        return;
+    }
+    GaussianSplatNode3D *node = ObjectDB::get_instance<GaussianSplatNode3D>(selection.node);
+    selection = Selection();
+    if (node && node->is_inside_tree()) {
+        node->update_gizmos();
+    }
+}
+
+int GaussianSplatGizmoPlugin::box_count(GaussianSplatNode3D *p_node) const {
+    if (!p_node || p_node->get_instance_id() != selection.node || !supports_box(p_node)) {
+        return -1;
+    }
+    const Ref<GaussianSplatAsset> asset = p_node->get_splat_asset();
+    return asset->get_instance_id() == selection.asset && asset->get_payload_version() == selection.version ? selection.count : -1;
+}
+
+// Preview visibility is editor-only. Exclude individual instances before the ray
+// accumulates opacity, including a disabled scene root with visible descendants.
+static void collect_disabled_previews(Node *p_root, const Ref<World3D> &p_world, TypedArray<Node> &r_exclude) {
+    GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(p_root);
+    if (node && !node->is_preview_enabled() && node->is_inside_world() && node->get_world_3d() == p_world) {
+        r_exclude.push_back(node);
+    }
+    for (int i = 0; i < p_root->get_child_count(true); ++i) {
+        collect_disabled_previews(p_root->get_child(i, true), p_world, r_exclude);
+    }
+}
+
+bool GaussianSplatGizmoPlugin::pick_box(GaussianSplatNode3D *p_node, Node *p_root, const Vector3 &p_from, const Vector3 &p_to, uint32_t p_layers) {
+    clear_box();
+    GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!director || !p_root || !supports_box(p_node) || (p_root != p_node && !p_root->is_ancestor_of(p_node))) {
+        return false;
+    }
+    const Ref<GaussianSplatAsset> asset = p_node->get_splat_asset();
+    const uint32_t version = asset->get_payload_version();
+    Ref<GaussianSplatRayQueryResult3D> hit;
+    hit.instantiate();
+    const Ref<World3D> world = p_node->get_world_3d();
+    TypedArray<Node> exclude;
+    collect_disabled_previews(p_root, world, exclude);
+    if (!director->intersect_ray(world, GaussianSplatRayQueryParameters3D::create(p_from, p_to, UINT32_MAX, exclude), hit) ||
+            hit->is_partial() || hit->get_collider() != p_node || hit->get_splat_index() < 0 ||
+            mesh_blocks_box(p_root, world, p_layers, p_from, hit->get_position())) {
+        return false;
+    }
+    const PackedFloat32Array positions = asset->get_positions();
+    const int64_t offset = int64_t(hit->get_splat_index()) * 3;
+    if (offset + 2 >= positions.size() || asset->get_payload_version() != version) {
+        return false;
+    }
+    const Vector3 marker(positions[offset], positions[offset + 1], positions[offset + 2]);
+    selection.node = p_node->get_instance_id();
+    selection.asset = asset->get_instance_id();
+    selection.version = version;
+    selection.marker = marker;
+    _resize_box(p_node, AABB(marker, Vector3()).grow(0.1));
+    return box_count(p_node) > 0;
+}
+
+void GaussianSplatGizmoPlugin::_resize_box(GaussianSplatNode3D *p_node, const AABB &p_box) {
+    const Ref<GaussianSplatAsset> asset = p_node->get_splat_asset();
+    const PackedFloat32Array positions = asset->get_positions();
+    if (!p_box.is_finite() || positions.size() != int64_t(asset->get_splat_count()) * 3 || box_count(p_node) < 0) {
+        clear_box();
+        return;
+    }
+    selection.box = p_box;
+    selection.count = 0;
+    const float *xyz = positions.ptr();
+    for (int i = 0; i < positions.size(); i += 3) {
+        if (p_box.has_point(Vector3(xyz[i], xyz[i + 1], xyz[i + 2]))) {
+            ++selection.count;
+        }
+    }
+    p_node->update_gizmos();
+}
+
+void GaussianSplatGizmoPlugin::_draw_box(EditorNode3DGizmo *p_gizmo) {
+    Vector<Vector3> lines, handles;
+    for (int i = 0; i < 12; ++i) {
+        Vector3 a, b;
+        selection.box.get_edge(i, a, b);
+        lines.push_back(a);
+        lines.push_back(b);
+    }
+    for (int axis = 0; axis < 3; ++axis) {
+        Vector3 arm;
+        arm[axis] = 0.025;
+        lines.push_back(selection.marker - arm);
+        lines.push_back(selection.marker + arm);
+        Vector3 face = selection.box.get_center();
+        face[axis] = selection.box.position[axis];
+        handles.push_back(face);
+        face[axis] += selection.box.size[axis];
+        handles.push_back(face);
+    }
+    p_gizmo->add_lines(lines, preview_point_material, false, Color(0.1, 1, 1));
+    p_gizmo->add_handles(handles, get_material("splat_box"));
+}
+
+String GaussianSplatGizmoPlugin::get_handle_name(const EditorNode3DGizmo *, int, bool) const {
+    return TTR("Splat Box");
+}
+
+Variant GaussianSplatGizmoPlugin::get_handle_value(const EditorNode3DGizmo *, int, bool) const {
+    return selection.box;
+}
+
+void GaussianSplatGizmoPlugin::set_handle(const EditorNode3DGizmo *p_gizmo, int p_id, bool, Camera3D *p_camera, const Point2 &p_point) {
+    GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(p_gizmo->get_node_3d());
+    if (p_id < 0 || p_id >= 6 || box_count(node) < 0) {
+        return;
+    }
+    const Transform3D inverse = node->get_global_transform().affine_inverse();
+    const Vector3 ray = inverse.basis.xform(p_camera->project_ray_normal(p_point)).normalized();
+    const Vector3 offset = inverse.xform(p_camera->project_ray_origin(p_point)) - selection.box.get_center();
+    // Closest point on the axis through the two opposite faces. Ignore an end-on drag.
+    const int axis = p_id / 2;
+    const real_t denominator = 1 - ray[axis] * ray[axis];
+    if (denominator < CMP_EPSILON) {
+        return;
+    }
+    const real_t coordinate = selection.box.get_center()[axis] + (offset[axis] - ray[axis] * offset.dot(ray)) / denominator;
+    Vector3 low = selection.box.position;
+    Vector3 high = selection.box.get_end();
+    if (p_id % 2) {
+        high[axis] = MAX(coordinate, low[axis] + real_t(0.001));
+    } else {
+        low[axis] = MIN(coordinate, high[axis] - real_t(0.001));
+    }
+    _resize_box(node, AABB(low, high - low));
+}
+
+void GaussianSplatGizmoPlugin::commit_handle(const EditorNode3DGizmo *p_gizmo, int, bool, const Variant &p_restore, bool p_cancel) {
+    GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(p_gizmo->get_node_3d());
+    if (p_cancel && box_count(node) >= 0 && p_restore.get_type() == Variant::AABB) {
+        _resize_box(node, p_restore);
     }
 }
 

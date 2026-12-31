@@ -55,7 +55,6 @@ Paths are relative to `modules/gaussian_splatting/`.
 ```
 GaussianSplatManager (singleton)                    core/gaussian_splat_manager.h
 ├── primary_local_device / shared_submission_device (std::atomic<RenderingDevice *>)
-├── dynamic_asset_cache, dynamic_asset_owner_devices
 ├── active_nodes (HashSet<ObjectID>)
 └── submission_mutex (static SafeBinaryMutex)
 
@@ -83,8 +82,7 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 │   └── resource_state (ResourceState)              ── deletion_queue, 8 instance-pipeline buffers,
 │                                                      5 resident_* contract buffers
 ├── data orchestrator (RenderDataOrchestrator)
-│   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h
-│       └── shared_dynamic_asset_handle (handed back to the manager on teardown)
+│   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h (no GPU resources)
 └── sorting orchestrator (RenderSortingOrchestrator)
     └── sorting_state (SortingState)                ── Ref<IGPUSorter> gpu_sorter
 
@@ -108,8 +106,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    singleton (`GaussianSplatManager::singleton`). The constructor fails if a singleton already
    exists.
 2. **What it owns:** `primary_local_device` and `shared_submission_device`
-   (`std::atomic<RenderingDevice *>`). `dynamic_asset_cache` and
-   `dynamic_asset_owner_devices`. `active_nodes`. The static `submission_mutex`. The deferred
+   (`std::atomic<RenderingDevice *>`). `active_nodes`. The static `submission_mutex`. The deferred
    device-destroy dispatcher `local_device_destroy_dispatcher` and its pending device pointers.
 3. **Created where:**
    - `initialize_gaussian_splatting_module()` (`register_types.cpp`), at the SCENE level: `memnew`,
@@ -124,18 +121,13 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 4. **Destroyed where:**
    - Module shutdown (`uninitialize_gaussian_splatting_module()`) calls `remove_singleton`, then
      `finalize_module()`, then `memdelete`. The director is deleted *before* the manager (#628).
-   - `GaussianSplatManager::finalize_module()` is a soft shutdown: `_release_registered_resources()`,
-     then `active_nodes.clear()` under `active_nodes_mutex`, then `_disconnect_frame_callbacks()`.
+   - `GaussianSplatManager::finalize_module()` is a soft shutdown: `active_nodes.clear()` under `active_nodes_mutex`, then `_disconnect_frame_callbacks()`.
    - `~GaussianSplatManager()` then runs, in order:
      1. `_disconnect_frame_callbacks()`
      2. `active_nodes.clear()` under `active_nodes_mutex`
-     3. `_release_registered_resources()`
-     4. `_destroy_local_devices()`
-     5. `singleton = nullptr` (only if `singleton == this`)
+     3. `_destroy_local_devices()`
+     4. `singleton = nullptr` (only if `singleton == this`)
    - **Idempotent:** yes.
-     - `_release_registered_resources()` returns early once `registered_resources_released` is
-       set and both maps are empty. Entries whose owner device is unknown are kept and retried on
-       the next call.
      - `_disconnect_frame_callbacks()` returns early when `frame_callbacks_connected` is false.
      - `_destroy_local_devices()` is single-shot because it `exchange(nullptr)`s both device
        atomics and returns if both were already null. The level-4 mutexes protect the dispatch
@@ -143,7 +135,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 5. **Threading / locking:** this is the owner of the L1–L4 lock hierarchy, documented in the
    header comment of `core/gaussian_splat_manager.h`:
    - L1: static `submission_mutex`.
-   - L2: `resource_maps_mutex` (the buffer and dynamic-asset maps).
+   - L2: `resource_maps_mutex` (the totals reported by `update_stats()`).
    - L3: `active_nodes_mutex`.
    - L4: `local_device_destroy_request_mutex` and `local_device_destroy_pending_mutex`.
 
@@ -245,7 +237,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      `instance_count_buffer`) and five resident contract buffers (`resident_atlas_gaussian_buffer`,
      `resident_asset_meta_buffer`, `resident_asset_chunk_index_buffer`,
      `resident_chunk_meta_buffer`, `resident_quantization_buffer`).
-   - In `RenderDataOrchestrator`: `StreamingState` (`shared_dynamic_asset_handle`).
    - In `RenderSortingOrchestrator`: `SortingState` (`gpu_sorter`).
 3. **Created where:**
    - The constructor `GaussianSplatRenderer(RenderingDevice *)`, under
@@ -267,7 +258,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    - `GaussianSplatRenderer::_teardown_resources()` is the full release path. Its order:
      1. `teardown_resources_started.compare_exchange_strong(false → true)`. Return if it was
         already set.
-     2. `_release_shared_dynamic_asset()`, then `deletion_queue.flush_all()`.
+     2. `deletion_queue.flush_all()`.
      3. Primary `output_compositor`: `clear_cached_framebuffers()`,
         `clear_viewport_blit_resources()`, `shutdown()`, `unref()`.
      4. `shadow_blit_state.clear(rd)`.
@@ -632,7 +623,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 - **`GaussianSplatManager` L1–L4 lock hierarchy.** The rules are in the header comment of
   `core/gaussian_splat_manager.h`, with the constants `LOCK_LEVEL_SUBMISSION` and the rest.
   - L1 `submission_mutex` (static, outermost) serializes GPU submission.
-  - L2 `resource_maps_mutex` guards the buffer and dynamic-asset maps.
+  - L2 `resource_maps_mutex` guards the totals reported by `update_stats()`.
   - L3 `active_nodes_mutex` guards the registered-node set.
   - L4 `local_device_destroy_request_mutex` and `local_device_destroy_pending_mutex` (innermost)
     guard the local-device teardown handoff.

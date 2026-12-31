@@ -248,6 +248,32 @@ TEST_CASE("[GaussianSplatting][HLOD] standalone scratch covers every row without
 	CHECK(draw_splat_bound(0u, true, 1u) == 0u);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] the first sorter of objects without a world does not follow the splat limit (#2045)") {
+	CHECK(first_sort_capacity(4000000, 0) == FIRST_OBJECT_SORT_SPLATS);
+	CHECK(first_sort_capacity(200000, 0) == 200000u); // Never above the limit.
+	CHECK(first_sort_capacity(0, 0) == 0u);
+	CHECK(first_sort_capacity(4000000, 1000000) == 4000000u); // A world starts with max_splats.
+	// What the bundles of a growing scene ask for: few steps, never above the limit.
+	uint32_t held = FIRST_OBJECT_SORT_SPLATS, steps = 0;
+	for (uint64_t splats = 50000; splats <= 5000000; splats += 50000) {
+		const uint64_t need = MIN(splats, uint64_t(4000000));
+		const uint32_t capacity = route_splat_reserve(need, 4000000u, false);
+		CHECK(capacity >= need);
+		CHECK(capacity <= 4000000u);
+		if (capacity > held) {
+			held = capacity;
+			++steps;
+		}
+	}
+	CHECK(steps == 3);
+	// A scene the first sorter holds asks for no other one. Beside a world nothing changes.
+	CHECK(route_splat_reserve(220000u, 4000000u, false) == FIRST_OBJECT_SORT_SPLATS);
+	CHECK(route_splat_reserve(500000u, 4000000u, false) == FIRST_OBJECT_SORT_SPLATS);
+	CHECK(route_splat_reserve(50000u, 4000000u, false) == 65536u);
+	CHECK(route_splat_reserve(1200u, 1000u, false) == 1200u);
+	CHECK(route_splat_reserve(220000u, 4000000u, true) == splat_reserve(220000u, 4000000u));
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] first standalone object overlap uses only funded slack (#1227)") {
 	// First view of test_flat_splat_projection.gd: both halves in one asset,
 	// bounds expanded by three sigma. EMIT measured 124776 records.
@@ -684,6 +710,44 @@ static Ref<GaussianData> world_data(int p_count) {
 		data->set_gaussian(i, g);
 	}
 	return data;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] refusing a new asset cannot hide a payload change under the same asset ID") {
+	const Ref<GaussianData> original = world_data(1);
+	const Ref<GaussianData> replacement = world_data(1);
+	const Ref<GaussianData> newcomer = world_data(1);
+	GS_NEED(original.is_valid() && replacement.is_valid() && newcomer.is_valid());
+	Gaussian g = original->get_gaussian(0);
+	g.opacity = 0.9f;
+	original->set_gaussian(0, g);
+	g.opacity = 0.1f;
+	replacement->set_gaussian(0, g);
+	GS_NEED(original->get_content_revision() == replacement->get_content_revision());
+
+	InstanceAsset retained;
+	retained.asset_id = 11;
+	retained.capture_source(**original);
+	InstanceRegion prepared;
+	prepared.assets.push_back(retained);
+	InstanceRegion candidate;
+	candidate.assets.push_back(retained);
+	InstanceAsset added;
+	added.asset_id = 22;
+	added.capture_source(**newcomer);
+	candidate.assets.push_back(added);
+	LocalVector<uint64_t> refused;
+	CHECK_FALSE(can_reuse_instance_region(prepared, candidate, refused));
+	refused.push_back(added.asset_id);
+	CHECK(can_reuse_instance_region(prepared, candidate, refused));
+
+	// A director refresh replaces GaussianData. Its revision may equal the old one's.
+	candidate.assets[0].capture_source(**replacement);
+	CHECK_FALSE(can_reuse_instance_region(prepared, candidate, refused));
+
+	// An in-place edit keeps both IDs and changes only the revision.
+	original->set_gaussian(0, g);
+	candidate.assets[0].capture_source(**original);
+	CHECK_FALSE(can_reuse_instance_region(prepared, candidate, refused));
 }
 
 // A director scenario with a world submission (owner node) and nodes registered as instances; no RenderingDevice, so no
@@ -1423,6 +1487,29 @@ TEST_CASE("[GaussianSplatting][HLOD] the budget rule admits objects in importanc
 	Admission by_nodes;
 	admit_objects(mixed.ptr(), mixed.size(), one_slot, by_nodes);
 	CHECK(by_nodes.admitted.size() == 1u);
+	// What the nodes are told about it.
+	UndrawnObjects undrawn;
+	undrawn.over_view.push_back(2u);
+	undrawn.over_view.push_back(4u);
+	undrawn.over_memory.push_back(7u);
+	undrawn.view_splats = 710u;
+	undrawn.splat_limit = 500u;
+	undrawn.memory_limit = 1024u;
+	CHECK(undrawn.find(1u).cause == UndrawnObject::DRAWN);
+	CHECK(undrawn.find(4u).cause == UndrawnObject::VIEW_SPLATS);
+	CHECK(undrawn.find(4u).needed == 710u);
+	CHECK(undrawn.find(4u).limit == 500u);
+	CHECK(undrawn.find(7u).cause == UndrawnObject::MEMORY);
+	CHECK(undrawn.find(7u).limit == 1024u);
+	UndrawnObjects moved = undrawn;
+	moved.view_splats = 700u; // The camera moved and the same objects are refused: nothing new to say.
+	CHECK(moved.same_as(undrawn));
+	moved.over_view[1] = 5u;
+	CHECK_FALSE(moved.same_as(undrawn));
+	undrawn.view_splats = 400u; // The splats fit, so the overlap records did not.
+	CHECK(undrawn.find(4u).cause == UndrawnObject::VIEW_RECORDS);
+	undrawn.all_over_memory = true;
+	CHECK(undrawn.find(1u).cause == UndrawnObject::MEMORY);
 	// A non-finite record estimate never admits.
 	LocalVector<ObjectDemand> broken;
 	broken.push_back(demand(9, 1, 1, NAN, 1.0));

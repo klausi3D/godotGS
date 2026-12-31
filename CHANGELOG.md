@@ -90,6 +90,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Splat objects no longer disappear at 500,000 splats.** The Balanced and Quality presets of `GaussianSplatNode3D` now allow
+  4,000,000 object splats in a view, before 500,000 and 1,000,000. An object above the limit, or the objects beyond it, are
+  still left out whole. A scene without a splat world may use the video memory that the renderer has for splats (60 % of the
+  card), not only 512 MiB, unless the project sets `rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb`. A node
+  that is not drawn shows a warning in the scene tree with the numbers and what to do, and the Output panel names it once.
+  The video memory for sorting follows the objects of the scene, so a small scene needs no more than before. Scenes with
+  more objects in view than before take longer to draw, because the missing ones are there now. Set Custom and a lower
+  `quality/max_splat_count` to go back.
 - **Placed splat objects keep more detail at a distance.** The default for
   `rendering/gaussian_splatting/lod/min_screen_size_pixels` drops from 1.5 to 1.0. Projects without a saved
   override inherit the new value and may draw more splats. Set it to 1.5 to restore the previous cutoff.
@@ -173,7 +181,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Loading a splat world no longer uploads its splats twice.** The renderer packed every world in memory into a second GPU
   buffer that nothing read. It cost loading time on the main thread and 176 bytes of GPU memory per splat.
   - `total_gaussians`, `total_memory_mb` and `buffer_count` of `GaussianSplatManager.get_global_stats()` counted that buffer. Now
-    they count the GPU buffers that dynamic assets share and nothing else, so they are 0 for a scene with splat worlds only.
+    they are always 0: the manager holds no splat buffers. The keys stay for scripts that read them.
     `get_render_stats()` of the renderer has the splats that are drawn. Both debug displays name the line "Dynamic asset buffers".
   - The error that names the first invalid splat (for example `Gaussian[17] has invalid scale`) comes when a world without an
     HLOD tree gets its tree. A world in memory that already has a tree, from `bake_hlod()`, no longer prints it when it is shown.
@@ -501,6 +509,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Scene files with objects inside are refused.** `.gsf` and `.gsif` files hold plain values only. A file whose clips, metadata
+  or asset references contain an `Object` is no longer loaded or validated and returns `ERR_UNAUTHORIZED`, because objects from
+  a file can run code. Saving such a value fails with the same error and keeps the previous file. Files with plain values load
+  as before. If you stored a resource in the metadata, store its path instead.
+  The same goes for a container typed for objects, such as an empty `Array[Resource]`: it cannot be saved. Existing files with
+  an empty one still load, with a warning that its object type is lost.
+- **Changing a dynamic splat asset with its array setters shows in the next picture.** `set_positions()`, `set_sh_dc_coefficients()`
+  and the others changed the asset, but every node went on drawing the old splats, without an error. Several setters in one frame
+  cost one rebuild (Refs #2028).
 - **A streamed splat world gets its memory for the real window from the start.** An unused 1280 x 720 buffer took part of a tight
   memory budget while the world loaded. Without it, a world that has to share a small budget shows more detail after loading. A
   world whose view leaves it no room is now drawn or refused by name, not left dark without a reason (Refs #2012).
@@ -509,6 +526,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Splat objects come back when one of two that share an asset gets another one, also with a tight memory budget.** Before, both
   could stay invisible: buffers of the old picture blocked the new one. Both can still be missing for up to three frames
   (Refs #1975).
+- **Splat objects that all share one asset no longer vanish when it is swapped for one of the same size with a tight memory
+  budget.** Before, they could be missing for up to three frames. An asset with a different number of splats can still leave
+  such a gap (Refs #1975).
+- **A splat asset that is reloaded shows its new content even when a new object does not fit in the memory budget in the same
+  frame.** Before, the old content could stay in the picture (Refs #1975).
 - **Two splat objects that share a large asset are both drawn completely with `enable_packed_stage_data`.** Before, one of them
   could lose splats when the two drew more than 65,535 splats together. The setting is off by default (Refs #1975).
 - **Splats are back in the first picture after an empty view.** Before, a splat object that came back into range, or a region of

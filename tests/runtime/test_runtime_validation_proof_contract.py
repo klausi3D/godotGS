@@ -3,8 +3,8 @@
 
 The completion-marker classes below are the discrimination proof for T3
 (#891): `passed` must be reachable only from a well-formed, correctly-bound
-[RUNTIME_PASS] marker, a clean exit without one must classify as the advisory
-`no_completion_marker` status (never `passed`), and a forged marker -- wrong
+[RUNTIME_PASS] marker, a clean exit without one fails required runs and
+remains visible in advisory runs, and a forged marker -- wrong
 scenario name, malformed payload, duplicate lines, untracked zero-assertion
 claims -- must classify as `failed`. Restoring the pre-#891 pass-as-fall-through
 turns several of these RED; that is the point.
@@ -1226,7 +1226,7 @@ class ProjectPathContainmentIsEnforcedTests(unittest.TestCase):
                         "ensure_synthetic_assets",
                         side_effect=lambda binary: prepared.append(binary),
                     ), \
-                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[]), \
+                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[_passed_result()]), \
                     contextlib.redirect_stdout(buffer):
                 code = runtime_validation.main()
         return code, prepared, buffer.getvalue()
@@ -1292,7 +1292,7 @@ class SyntheticAssetFloorWiringTests(unittest.TestCase):
                         "ensure_synthetic_assets",
                         side_effect=lambda binary: calls.append(binary),
                     ), \
-                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[]), \
+                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[_passed_result()]), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 0)
 
@@ -1314,7 +1314,7 @@ class SyntheticAssetFloorWiringTests(unittest.TestCase):
             ]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "ensure_synthetic_assets") as prep, \
-                    mock.patch.object(runtime_validation, "run_cpp_harnesses", return_value=[]) as cpp, \
+                    mock.patch.object(runtime_validation, "run_cpp_harnesses", return_value=[_passed_result()]) as cpp, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 0)
 
@@ -1337,7 +1337,7 @@ class SyntheticAssetFloorWiringTests(unittest.TestCase):
             ]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "ensure_synthetic_assets") as prep, \
-                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[]) as gd, \
+                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[_passed_result()]) as gd, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 0)
 
@@ -1381,7 +1381,7 @@ class SyntheticAssetFloorWiringTests(unittest.TestCase):
             ]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(runtime_validation, "ensure_synthetic_assets") as prep, \
-                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[]), \
+                    mock.patch.object(runtime_validation, "run_gd_tests", return_value=[_passed_result()]), \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(runtime_validation.main(), 0)
 
@@ -1849,6 +1849,15 @@ class RuntimeRendererProofContractTests(unittest.TestCase):
         self.assertEqual(summary["passed"], 1)
         self.assertEqual(summary["failure_reasons"], [])
 
+    def test_proof_metrics_without_completion_cannot_claim_success(self) -> None:
+        metrics = {"renderer_proof_kind": "canonical_node_asset", "renderer_proof_status": "passed"}
+        for status in ("failed", "skipped", runtime_validation.NO_COMPLETION_MARKER_STATUS):
+            with self.subTest(status=status):
+                result = _result("Canonical Node Asset Render", metrics, status=status)
+                summary = runtime_validation._build_renderer_proof_summary([result], required=True)
+                self.assertEqual(summary["status"], "failed")
+                self.assertEqual(summary["passed"], 0)
+
     def test_required_renderer_proof_fails_when_unavailable(self) -> None:
         summary = runtime_validation._build_renderer_proof_summary(
             [
@@ -2049,13 +2058,22 @@ def _raw_result(name: str, *, exit_code: int = 0, stdout: str = "", stderr: str 
     )
 
 
-def _classify(result, allowlist=None):
+def _passed_result(name: str = "Stubbed Scenario"):
+    result = _raw_result(name)
+    result.status = "passed"
+    return result
+
+
+def _classify(result, allowlist=None, *, fail_on_skip=True):
     return runtime_validation._classify_result(
         result,
-        fail_on_skip=True,
+        fail_on_skip=fail_on_skip,
         allow_skip_tests=set(),
         zero_assertion_allowlist=allowlist or {},
     )
+
+
+MINIMUMS = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))["minimum_assertions"]
 
 
 def _marker(scenario: str, assertions, extra: dict | None = None) -> str:
@@ -2085,11 +2103,26 @@ class CompletionMarkerClassificationTests(unittest.TestCase):
         Restoring the pre-#891 fall-through (`result.status = "passed"`) turns
         this RED -- mutation direction (a) of the acceptance evidence.
         """
-        result = _classify(_raw_result("Interactive State", stdout="ran fine\n"))
+        result = _classify(_raw_result("Interactive State", stdout="ran fine\n"), fail_on_skip=False)
         self.assertEqual(result.status, runtime_validation.NO_COMPLETION_MARKER_STATUS)
         self.assertNotEqual(result.status, "passed")
         self.assertTrue(result.reasons, "advisory result must carry a printed reason")
         self.assertEqual(result.completion.get("marker_present"), False)
+
+    def test_silence_fails_required_checks_even_when_a_skip_would_be_allowed(self) -> None:
+        for output in ("", "ran fine\n", "   \n"):
+            with self.subTest(output=output):
+                result = runtime_validation._classify_result(
+                    _raw_result("Interactive State", stdout=output), fail_on_skip=True,
+                    allow_skip_tests={"Interactive State"}, zero_assertion_allowlist=_allow_entry("Interactive State"))
+                self.assertEqual(result.status, "failed")
+                self.assertIs(result.completion["marker_present"], False)
+                self.assertIn("completion marker", result.reasons[0])
+                summary = runtime_validation.summarise([result])
+                self.assertEqual(runtime_validation._validate_summary_schema(summary), [])
+                if output.strip():
+                    summary["tests"][0]["output_tail"] = []
+                    self.assertTrue(runtime_validation._validate_summary_schema(summary))
 
     def test_valid_marker_is_passed_and_records_assertions(self) -> None:
         result = _classify(
@@ -2143,7 +2176,8 @@ class CompletionMarkerClassificationTests(unittest.TestCase):
         pass. Only a line beginning with the marker (the shape both real
         emitters produce, verified against captured producer output) counts."""
         echoed = f"engine log: {_marker('Interactive State', 12)}"
-        result = _classify(_raw_result("Interactive State", stdout=echoed))
+        self.assertEqual(_classify(_raw_result("Interactive State", stdout=echoed)).status, "failed")
+        result = _classify(_raw_result("Interactive State", stdout=echoed), fail_on_skip=False)
         self.assertEqual(result.status, runtime_validation.NO_COMPLETION_MARKER_STATUS)
         self.assertNotEqual(result.status, "passed")
 
@@ -2323,9 +2357,83 @@ class ZeroAssertionAllowlistTests(unittest.TestCase):
                 )
 
 
+def _unrecorded_lower_minimums(base: dict, head: dict) -> list[str]:
+    """Minimums that `head` lowers against `base` without a new record that names the new value."""
+    records = [record for record in head["minimum_assertions_lowered"]
+               if record not in base.get("minimum_assertions_lowered", [])]
+    problems = []
+    for name, old in base.get("minimum_assertions", {}).items():
+        new = head["minimum_assertions"].get(name)
+        # A scenario that is gone has no minimum; the loader refuses one that is only missing here.
+        if new is None or new >= old:
+            continue
+        if not any(record.get("scenario") == name and record.get("minimum") == new
+                   and str(record.get("reason", "")).strip() for record in records):
+            problems.append(f"{name}: {old} -> {new}")
+    return problems
+
+
+class MinimumAssertionsTests(unittest.TestCase):
+    """#891, #914 A1: a scenario cannot lose most of its assertions unnoticed."""
+
+    def test_the_shipped_config_needs_a_positive_minimum_for_every_scenario(self) -> None:
+        shipped = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
+        name = "Interactive State"
+
+        def broken(change) -> dict:
+            config = copy.deepcopy(shipped)
+            change(config["minimum_assertions"])
+            return config
+
+        no_field = {key: value for key, value in shipped.items() if key != "minimum_assertions"}
+        for label, config in (
+            ("no field", no_field),
+            ("missing entry", broken(lambda m: m.pop(name))),
+            ("unknown entry", broken(lambda m: m.update({"No Such Scenario": 1}))),
+            ("zero", broken(lambda m: m.update({name: 0}))),
+            ("bool", broken(lambda m: m.update({name: True}))),
+            ("text", broken(lambda m: m.update({name: "5"}))),
+        ):
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "scenarios.json"
+                path.write_text(json.dumps(config), encoding="utf-8")
+                with mock.patch.object(runtime_validation, "DEFAULT_SCENARIO_CONFIG", path), \
+                        self.assertRaisesRegex(ValueError, "minimum_assertions"):
+                    runtime_validation._load_scenario_config(path)
+
+    def test_a_lower_minimum_needs_a_new_record(self) -> None:
+        base = {"minimum_assertions": {"A": 10, "B": 5}, "minimum_assertions_lowered": []}
+        record = {"scenario": "A", "minimum": 7, "reason": "half of the scene moved to B"}
+
+        def problems(minimums, records=(), base=base) -> list[str]:
+            return _unrecorded_lower_minimums(
+                base, {"minimum_assertions": minimums, "minimum_assertions_lowered": list(records)})
+
+        self.assertEqual(problems({"A": 10, "B": 6, "C": 1}), [])
+        self.assertEqual(problems({"A": 10}), [])
+        self.assertEqual(problems({"A": 7, "B": 5}), ["A: 10 -> 7"])
+        self.assertEqual(problems({"A": 7, "B": 5}, [record]), [])
+        for wrong in ({"scenario": "B"}, {"minimum": 8}, {"reason": " "}):
+            self.assertEqual(problems({"A": 7, "B": 5}, [{**record, **wrong}]), ["A: 10 -> 7"])
+        used = {**base, "minimum_assertions_lowered": [record]}
+        self.assertEqual(problems({"A": 7, "B": 5}, [record], used), ["A: 10 -> 7"], "an old record counts once")
+
+    def test_no_minimum_is_lower_than_at_the_review_base(self) -> None:
+        # The runner passes the PR base. Outside a PR this is origin/master, where nothing can differ.
+        ref = os.environ.get("GS_RUNTIME_MINIMUMS_BASE_REF", "").strip() or "origin/master"
+        if ref == "not-compared-here":
+            self.skipTest("a --skip-guards run may have no history; agentic-pr-gate compares")
+        path = runtime_validation.DEFAULT_SCENARIO_CONFIG
+        shown = subprocess.run(["git", "show", f"{ref}:{path.relative_to(ROOT).as_posix()}"],
+                               cwd=ROOT, capture_output=True, encoding="utf-8", check=False)
+        self.assertEqual(shown.returncode, 0, f"cannot read the minimums at the review base {ref}: {shown.stderr}")
+        head = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(_unrecorded_lower_minimums(json.loads(shown.stdout), head), [])
+
+
 class CompletionSummarySchemaTests(unittest.TestCase):
     def test_advisory_status_is_schema_legal_and_counted(self) -> None:
-        result = _classify(_raw_result("Interactive State", stdout="ran\n"))
+        result = _classify(_raw_result("Interactive State", stdout="ran\n"), fail_on_skip=False)
         summary = runtime_validation.summarise([result])
         self.assertEqual(summary["no_completion_marker"], 1)
         self.assertEqual(summary["failed"], 0)
@@ -2350,7 +2458,7 @@ class CompletionSummarySchemaTests(unittest.TestCase):
         self.assertTrue(any("completion" in error for error in errors))
 
     def test_buckets_must_partition_the_total(self) -> None:
-        result = _classify(_raw_result("Interactive State", stdout="ran\n"))
+        result = _classify(_raw_result("Interactive State", stdout="ran\n"), fail_on_skip=False)
         summary = runtime_validation.summarise([result])
         summary["no_completion_marker"] = 0  # scenario now counted nowhere
         errors = runtime_validation._validate_summary_schema(summary)
@@ -2365,18 +2473,20 @@ class CompletionSummarySchemaTests(unittest.TestCase):
 
 
 class AdvisoryLadderEndToEndTests(unittest.TestCase):
-    """ADR section 4.7 item 2: both exit-expression terms cleared in ONE run.
+    """Run the actual CLI and report path with only the external producers stubbed."""
 
-    Drives main() with run_command stubbed, so the scenario 'ran, produced no
-    completion marker' end to end: recorded in the report, counted in the
-    summary, printed, summary['failed'] == 0, schema_valid true, exit code 0.
-    Deleting the advisory branch (or re-adding the pass fall-through) flips
-    these assertions -- they are the wiring-level mutation oracle.
-    """
-
-    def _run_main(self, stdout_for_scenario) -> tuple[int, dict, str]:
+    def _run_main(self, stdout_for_scenario, *, profile="headless-ci", flags=("--fail-on-skip",),
+                  cpp=False) -> tuple[int, dict, str]:
         with tempfile.TemporaryDirectory() as tmp:
             report_path = Path(tmp) / "report.json"
+            config_path = Path(tmp) / "scenarios.json"
+            config = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
+            profiles = config["profiles"]
+            profiles["implicit"] = dict(profiles["headless-ci"])
+            del profiles["implicit"]["fail_on_skip"]
+            profiles["diagnostic"] = dict(profiles["headless-ci"], fail_on_skip=False)
+            profiles["proof-required"] = dict(profiles["diagnostic"], requires_renderer_proof=True)
+            config_path.write_text(json.dumps(config), encoding="utf-8")
 
             def fake_run_command(name, command, *, cwd, timeout):
                 return runtime_validation.TestResult(
@@ -2390,17 +2500,21 @@ class AdvisoryLadderEndToEndTests(unittest.TestCase):
 
             argv = [
                 "run_runtime_validation.py",
-                "--profile",
-                "headless-ci",
-                "--skip-cpp",
-                "--fail-on-skip",
+                "--scenario-config", str(config_path),
+                "--profile", profile,
+                "--skip-gd" if cpp else "--skip-cpp",
+                *flags,
                 "--godot-binary",
                 "fake-godot",
                 "--report-path",
                 str(report_path),
             ]
             printed = io.StringIO()
-            with mock.patch.object(runtime_validation, "ensure_synthetic_assets", lambda *_args: None), \
+            with mock.patch.object(runtime_validation, "_source_commit", return_value=None), \
+                    mock.patch.object(runtime_validation, "_godot_version", return_value=None), \
+                    mock.patch.object(runtime_validation, "compile_cpp_test", return_value=Path(tmp) / "stub"), \
+                    mock.patch.object(runtime_validation, "ensure_build_dir"), \
+                    mock.patch.object(runtime_validation, "ensure_synthetic_assets", lambda *_args: None), \
                     mock.patch.object(runtime_validation, "_godot_binary_is_available", lambda binary: None), \
                     mock.patch.object(runtime_validation, "run_command", fake_run_command), \
                     mock.patch.object(sys, "argv", argv), \
@@ -2410,8 +2524,8 @@ class AdvisoryLadderEndToEndTests(unittest.TestCase):
             return exit_code, report, printed.getvalue()
 
     def test_missing_marker_is_advisory_recorded_and_does_not_fail_the_run(self) -> None:
-        exit_code, report, output = self._run_main(lambda name: "scenario ran, said nothing\n")
-        self.assertEqual(exit_code, 0, "ladder step 1 must not fail the run")
+        exit_code, report, output = self._run_main(lambda name: "", profile="diagnostic", flags=())
+        self.assertEqual(exit_code, 0, "an explicitly advisory profile must stay advisory")
         self.assertEqual(report["failed"], 0)
         self.assertTrue(report["schema_valid"], report.get("schema_errors"))
         self.assertGreater(report["no_completion_marker"], 0)
@@ -2420,15 +2534,51 @@ class AdvisoryLadderEndToEndTests(unittest.TestCase):
         self.assertNotIn("passed", statuses)
         self.assertIn("[ADVISORY]", output, "an advisory result must be visibly printed")
 
+    def test_missing_marker_fails_required_runs_with_and_without_cli_switch(self) -> None:
+        for profile, flags in (("headless-ci", ("--fail-on-skip",)), ("headless-ci", ()),
+                               ("headless-ci", ("--allow-skips",)), ("diagnostic", ("--fail-on-skip",)),
+                               ("proof-required", ()), ("implicit", ())):
+            for cpp in (False, True):
+                with self.subTest(profile=profile, flags=flags, cpp=cpp):
+                    code, report, output = self._run_main(lambda name: "", profile=profile, flags=flags, cpp=cpp)
+                    self.assertEqual(code, 1)
+                    self.assertTrue(report["schema_valid"], report["schema_errors"])
+                    self.assertGreater(report["total"], 0)
+                    self.assertEqual(report["failed"], report["total"])
+                    self.assertEqual(report["no_completion_marker"], 0)
+                    self.assertNotIn("[ADVISORY]", output)
+                    for row in report["tests"]:
+                        self.assertEqual(row["status"], "failed")
+                        self.assertEqual(row["exit_code"], 0)
+                        self.assertIs(row["completion"]["marker_present"], False)
+                        self.assertEqual(row["output_tail"], [])
+
+    def test_explicit_skip_remains_distinct_from_silence(self) -> None:
+        code, report, _ = self._run_main(lambda name: "[RUNTIME_SKIP] unavailable", flags=("--allow-skips",))
+        self.assertEqual(code, 0)
+        self.assertGreater(report["skipped"], 0)
+        self.assertEqual(report["skipped"], report["total"])
+
     def test_bound_markers_pass_end_to_end(self) -> None:
-        exit_code, report, _output = self._run_main(lambda name: _marker(name, 3) + "\n")
+        exit_code, report, _output = self._run_main(lambda name: _marker(name, MINIMUMS[name]) + "\n")
         self.assertEqual(exit_code, 0)
         self.assertEqual(report["no_completion_marker"], 0)
         self.assertEqual(report["failed"], 0)
         self.assertEqual(report["passed"], report["total"])
         self.assertTrue(report["schema_valid"], report.get("schema_errors"))
         for entry in report["tests"]:
-            self.assertEqual(entry["completion"].get("assertions"), 3)
+            self.assertEqual(entry["completion"].get("assertions"), MINIMUMS[entry["name"]])
+
+    def test_too_few_assertions_fail_end_to_end(self) -> None:
+        for cpp in (False, True):
+            with self.subTest(cpp=cpp):
+                code, report, _ = self._run_main(lambda name: _marker(name, MINIMUMS[name] - 1), cpp=cpp)
+                self.assertEqual(code, 1)
+                self.assertGreater(report["total"], 0)
+                self.assertEqual(report["failed"], report["total"])
+                self.assertTrue(report["schema_valid"], report["schema_errors"])
+                for row in report["tests"]:
+                    self.assertIn(f"at least {MINIMUMS[row['name']]} are required", row["reasons"][0])
 
     def test_forged_marker_fails_end_to_end(self) -> None:
         exit_code, report, _output = self._run_main(
@@ -2766,6 +2916,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Early Standalone Object Replacement"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Replacement"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Regrow"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Standalone Atlas Same Size"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Shared Asset Packed Projection"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Object Screen Coverage Unthinned"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Object Screen Return"), 1)
@@ -2777,7 +2928,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
                 "Animated Splat Regions", "Splats Follow Physics Interpolation", "Splat World Change", "Splat Worlds And Effectors Follow Physics Interpolation",
                 "Wind Pushes Splats Into View", "Steady Effector Push On Splats", "Splat Objects At Rest",
                 "Splat Shadows In An Omni Lamp", "Splat Shadows Follow Light Energy", "Splat Normals In Sunlight", "Splat Light Matches Meshes", "Flat Splat Projection", "Transparent Objects And Splats",
-                "Standalone Object Replacement", "Early Standalone Object Replacement", "Standalone Atlas Replacement", "Standalone Atlas Regrow", "Shared Asset Packed Projection",
+                "Standalone Object Replacement", "Early Standalone Object Replacement", "Standalone Atlas Replacement", "Standalone Atlas Regrow", "Standalone Atlas Same Size", "Shared Asset Packed Projection",
                 "Object Screen Coverage Unthinned", "Object Screen Return", "Old World Imports Survive An Upgrade"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
@@ -2811,6 +2962,40 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             _raw_result("Resident HLOD Main View", stdout="[RUNTIME_SKIP] missing GPU\n"),
             fail_on_skip=False, allow_skip_tests={"Resident HLOD Main View"})
         self.assertEqual(result.status, "failed")
+
+    def test_every_registered_scenario_runs_in_a_ci_profile(self) -> None:
+        shipped = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
+        runtime_validation._validate_every_scenario_has_a_ci_profile(shipped)
+        for scenario in runtime_validation.GDS_TESTS:
+            config = json.loads(json.dumps(shipped))
+            for profile in config["profiles"].values():
+                profile["gd_tests"] = [name for name in profile.get("gd_tests", []) if name != scenario]
+            with self.subTest(scenario=scenario), self.assertRaises(ValueError) as raised:
+                runtime_validation._validate_every_scenario_has_a_ci_profile(config)
+            if all(config["profiles"][name]["gd_tests"] for name in runtime_validation.CI_PROFILES):
+                self.assertIn(scenario, str(raised.exception))
+        for name in runtime_validation.CI_PROFILES:
+            config = json.loads(json.dumps(shipped))
+            config["profiles"][name]["gd_tests"] = []
+            with self.subTest(empty=name), self.assertRaisesRegex(ValueError, name):
+                runtime_validation._validate_every_scenario_has_a_ci_profile(config)
+
+    def test_loading_the_shipped_config_checks_ci_coverage(self) -> None:
+        with mock.patch.dict(runtime_validation.GDS_TESTS, {"Orphaned Scenario": SCRIPT}), \
+                self.assertRaisesRegex(ValueError, "No CI profile runs: Orphaned Scenario"):
+            runtime_validation._load_scenario_config(runtime_validation.DEFAULT_SCENARIO_CONFIG)
+
+    def test_a_run_without_any_scenario_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report.json"
+            argv = [str(SCRIPT), "--profile", "headless-ci", "--skip-cpp", "--skip-gd", "--report-path", str(report)]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(runtime_validation, "_source_commit", return_value=None), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(runtime_validation.main(), 1)
+            result = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual([row["name"] for row in result["tests"]], ["Required Scenario Execution"])
+            self.assertEqual(result["failed"], 1)
 
     def test_full_required_profile_cannot_omit_execution(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2916,6 +3101,27 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
         self.assertNotIn("--path", command)
         self.assertEqual(Path(command[command.index("--script") + 1]),
                          runtime_validation.GDS_TESTS["Engine Capability Sanity"].relative_to(ROOT))
+
+
+class PresetUndoWiringTests(unittest.TestCase):
+    def test_headless_ci_runs_the_editor_probe_with_all_steps(self) -> None:
+        runner = runtime_validation
+        config = runner._load_scenario_config(runner.DEFAULT_SCENARIO_CONFIG)
+        profile = config["profiles"]["headless-ci"]
+        name = "Quality Preset Undo"
+        self.assertEqual(profile["gd_tests"].count(name), 1)
+        self.assertEqual(profile["gd_mode"], "headless")
+        self.assertIs(profile["fail_on_skip"], True)
+        self.assertGreaterEqual(config["minimum_assertions"][name], 26)
+        script = runner.RUNTIME_DIR / "test_quality_preset_undo.gd"
+        self.assertTrue(script.is_file())
+        selected = runner._resolve_selected_gd_test_map([], profile["gd_tests"])
+        self.assertEqual(selected[name], script)
+        command = runner._build_godot_command(
+            runner.GodotRunConfig("godot", profile["gd_mode"], 60, (), True, (), None), selected[name])
+        self.assertIn("--headless", command)
+        self.assertEqual(command[command.index("--path") + 1], str(runner.HLOD_MAIN_VIEW_PROJECT))
+        self.assertEqual(command[command.index("--script") + 1], str(script))
 
 
 class MovingNodesScenarioTests(unittest.TestCase):

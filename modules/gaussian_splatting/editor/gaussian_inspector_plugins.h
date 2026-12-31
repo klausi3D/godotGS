@@ -101,6 +101,7 @@ class GaussianSplatNodeInspectorPlugin : public EditorInspectorPlugin {
 
 public:
     GaussianSplatNodeInspectorPlugin(GaussianEditorPlugin *p_plugin = nullptr);
+    static void append_preset_history(Object *p_manager, Object *p_object, const String &p_property, const Variant &p_value);
 
     virtual bool can_handle(Object *p_object) override;
     virtual void parse_begin(Object *p_object) override;

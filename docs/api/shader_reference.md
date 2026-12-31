@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `174` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `177` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -480,6 +480,18 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_captured_light_share(vec3 p_light_color)</code></pre></td>
       <td>The largest share of a splat's captured colour that the shadow of this light may remove, 0 to 1 (#1860). p_light_color is the light's linear colour times its energy, as Godot hands it to the shaders: with exposure, distance fade and, without physical light units, a factor of PI. Divided by PI it is the brightness of a white surface that faces the light, before distance attenuation. The strongest channel counts, so a tint with one channel at 1 changes nothing. The captured light of a scan has an unknown share from each light, so this is a model and not a measurement: see "Shadows on the captured colour" in docs/architecture/lighting-system.md. A negative light brings no light and gets no share.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_empty_receiver()</code></pre></td>
+      <td>Start a receiver with no selected omni and no background occlusion.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_omni_reaches(float attenuation)</code></pre></td>
+      <td>Use the same attenuation cutoff as the omni shadow atlas sampler.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_omni_score(vec3 color, float attenuation, float opacity)</code></pre></td>
+      <td>Rank shadow-casting omnis by incident light before centre visibility.</td>
     </tr>
   </tbody>
 </table>

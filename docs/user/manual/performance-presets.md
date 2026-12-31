@@ -11,11 +11,14 @@ These are the values the node requests before project limits apply.
 | Preset | Max Splat Count | LOD Bias | When to try it |
 | --- | ---: | ---: | --- |
 | Performance | 200,000 | 2.0 | Frame time is too high. |
-| Balanced | 500,000 | 1.0 | First comparison. |
-| Quality | 1,000,000 | 0.75 | Fine detail is missing and there is GPU headroom. |
+| Balanced | 4,000,000 | 1.0 | First comparison. |
+| Quality | 4,000,000 | 0.75 | Fine detail is missing and there is GPU headroom. |
 | Custom | Current value | Current value | Tune one control at a time. |
 
-The count is a budget. A frame may draw fewer splats. The preset does not set
+The count is a limit that all splat objects in a view share. An object is drawn whole
+or not at all. When the limit is reached, the smallest objects on screen are left out.
+Their nodes show a warning in the scene tree with the numbers and the node that sets the
+limit, and the Output panel names them once. The preset does not set
 **Max Render Distance** or guarantee a particular frame rate or memory use.
 
 ## When to Use Custom

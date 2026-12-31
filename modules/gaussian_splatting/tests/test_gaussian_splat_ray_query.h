@@ -14,6 +14,7 @@
 #include "core/math/random_pcg.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
+#include "servers/rendering_server.h"
 
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 
@@ -460,6 +461,138 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] A new splat_asset is picked 
 	CHECK(asset->populate_from_gaussian_data(make_data({ make_splat(Vector3(0, 4, 0)) })) == OK);
 	CHECK_FALSE(scene.pick_z(4));
 	CHECK(scene.pick_z(0, 4));
+}
+
+// #2028: an asset whose arrays were set one by one, as a script does it. It stays open for setters while it is drawn.
+inline PackedFloat32Array ramp(int p_size, float p_from, float p_step) {
+	PackedFloat32Array values;
+	for (int i = 0; i < p_size; i++) { values.push_back(p_from + p_step * i); }
+	return values;
+}
+
+inline Ref<GaussianSplatAsset> make_open_asset() {
+	Ref<GaussianSplatAsset> asset;
+	asset.instantiate();
+	asset->set_asset_type(GaussianSplatAsset::ASSET_TYPE_DYNAMIC);
+	asset->set_positions(ramp(12, 0.0f, 0.1f));
+	asset->set_scales(ramp(12, 0.1f, 0.01f));
+	asset->set_sh_dc_coefficients(ramp(12, 0.0f, 0.1f));
+	asset->set_opacity_logits(ramp(4, 1.0f, 0.1f));
+	return asset;
+}
+
+inline bool same_payload(const Ref<GaussianData> &p_a, const Ref<GaussianData> &p_b) {
+	if (p_a.is_null() || p_b.is_null()) { return p_a == p_b; }
+	if (p_a->get_count() != p_b->get_count() || p_a->get_2d_mode() != p_b->get_2d_mode()) { return false; }
+	for (int i = 0; i < p_a->get_count(); i++) {
+		const Gaussian a = p_a->get_gaussian(i), b = p_b->get_gaussian(i);
+		if (memcmp(&a, &b, sizeof(Gaussian)) != 0 || p_a->get_spherical_harmonics(i) != p_b->get_spherical_harmonics(i)) { return false; }
+	}
+	return true;
+}
+
+// Two objects draw one asset. A picture is the signal that comes before every draw, then what the renderer is given.
+struct SharedOpenAsset {
+	Scene &scene;
+	Ref<GaussianSplatAsset> asset = make_open_asset();
+	uint64_t rebuilds = 0; // Of the director's copy, for the last picture.
+
+	explicit SharedOpenAsset(Scene &p_scene) : scene(p_scene) {
+		scene.add(asset);
+		scene.add(asset, Transform3D(Basis(), Vector3(0, 5, 0)));
+		picture();
+	}
+	uint64_t generation() const { return scene.director->test_instance_asset_generation_for_scenario(scene.world->get_scenario()); }
+	Ref<GaussianData> picture(uint64_t p_since = 0) {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		rebuilds = generation() - p_since;
+		scene.director->test_publish_drawn_world(scene.world->get_scenario());
+		return scene.director->test_get_drawn_asset(scene.world->get_scenario(), GaussianSplatSceneDirector::test_asset_records_key(asset->get_instance_id()));
+	}
+	Ref<GaussianData> expected() const {
+		Ref<GaussianData> data;
+		asset->populate_gaussian_data(data);
+		return data;
+	}
+};
+
+TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree] Every array setter of a drawn asset shows in the next picture (#2028)") {
+	RAY_QUERY_SCENE(scene);
+	SharedOpenAsset shared(scene);
+	struct Step {
+		const char *name;
+		void (*set)(GaussianSplatAsset &);
+	};
+	const Step steps[] = {
+		{ "set_positions", [](GaussianSplatAsset &a) { a.set_positions(ramp(12, 1.0f, 0.2f)); } },
+		{ "set_scales", [](GaussianSplatAsset &a) { a.set_scales(ramp(12, 0.2f, 0.02f)); } },
+		{ "set_rotations", [](GaussianSplatAsset &a) { a.set_rotations(ramp(16, 0.1f, 0.05f)); } },
+		{ "set_sh_dc_coefficients", [](GaussianSplatAsset &a) { a.set_sh_dc_coefficients(ramp(12, 0.5f, 0.1f)); } },
+		{ "set_sh_first_order_coefficients", [](GaussianSplatAsset &a) { a.set_sh_first_order_coefficients(ramp(36, 0.1f, 0.01f)); } },
+		{ "set_sh_high_order_coefficients", [](GaussianSplatAsset &a) { a.set_sh_high_order_coefficients(ramp(60, 0.1f, 0.01f)); } },
+		{ "set_sh_component_terms", [](GaussianSplatAsset &a) { a.set_sh_component_terms(3, 0); } },
+		{ "set_opacity_logits", [](GaussianSplatAsset &a) { a.set_opacity_logits(ramp(4, -1.0f, 0.2f)); } },
+		{ "set_palette_ids", [](GaussianSplatAsset &a) { a.set_palette_ids({ 1, 2, 3, 4 }); } },
+		{ "set_painterly_flags", [](GaussianSplatAsset &a) { a.set_painterly_flags({ 1, 2, 3, 4 }); } },
+		{ "set_brush_override_ids", [](GaussianSplatAsset &a) { a.set_brush_override_ids({ 4, 3, 2, 1 }); } },
+		{ "set_normals", [](GaussianSplatAsset &a) { a.set_normals(ramp(12, 0.1f, 0.1f)); } },
+		{ "set_brush_axes", [](GaussianSplatAsset &a) { a.set_brush_axes(ramp(8, 0.1f, 0.1f)); } },
+		{ "set_stroke_ages", [](GaussianSplatAsset &a) { a.set_stroke_ages(ramp(4, 0.1f, 0.1f)); } },
+		{ "set_import_metadata", [](GaussianSplatAsset &a) { Dictionary m = a.get_import_metadata(); m["gaussian_2d_mode"] = true; a.set_import_metadata(m); } },
+		{ "no harmonics", [](GaussianSplatAsset &a) { a.set_sh_dc_coefficients({}); } }, // set_colors() counts only without them.
+		{ "set_colors", [](GaussianSplatAsset &a) { a.set_colors({ Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 1), Color(1, 1, 0) }); } },
+		{ "set_splat_count", [](GaussianSplatAsset &a) { a.set_splat_count(6); } },
+		{ "set_positions, more splats", [](GaussianSplatAsset &a) { a.set_positions(ramp(24, 0.0f, 0.1f)); } },
+		{ "set_positions, fewer splats", [](GaussianSplatAsset &a) { a.set_positions(ramp(9, 0.0f, 0.1f)); } },
+	};
+	for (const Step &step : steps) {
+		CAPTURE(String(step.name));
+		const Ref<GaussianData> before = shared.picture();
+		const uint64_t since = shared.generation();
+		step.set(**shared.asset);
+		const Ref<GaussianData> after = shared.picture(since);
+		CHECK(shared.rebuilds == 1);
+		CHECK_FALSE(same_payload(before, after));
+		CHECK(same_payload(after, shared.expected()));
+	}
+}
+
+TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree] Several setters in one frame cost one rebuild and show no state in between (#2028)") {
+	RAY_QUERY_SCENE(scene);
+	SharedOpenAsset shared(scene);
+	const Ref<GaussianData> before = shared.picture();
+	uint64_t since = shared.generation();
+	shared.asset->set_positions(ramp(30, 0.0f, 0.1f));
+	shared.asset->set_scales(ramp(30, 0.1f, 0.01f));
+	shared.asset->set_rotations(ramp(40, 0.1f, 0.01f));
+	shared.asset->set_sh_dc_coefficients(ramp(30, 0.0f, 0.1f));
+	shared.asset->set_opacity_logits(ramp(10, 1.0f, 0.1f));
+	scene.director->test_publish_drawn_world(scene.world->get_scenario()); // Nothing half set reaches the renderer.
+	CHECK(scene.director->test_get_drawn_asset(scene.world->get_scenario(), GaussianSplatSceneDirector::test_asset_records_key(shared.asset->get_instance_id())) == before);
+	const Ref<GaussianData> after = shared.picture(since);
+	CHECK(shared.rebuilds == 1);
+	CHECK(same_payload(after, shared.expected()));
+
+	since = shared.generation();
+	CHECK(shared.picture(since) == after); // Nothing was set.
+	CHECK(shared.rebuilds == 0);
+
+	// No splats left, and then some again.
+	shared.asset->set_positions({});
+	CHECK(shared.picture().is_null());
+	shared.asset->set_positions(ramp(12, 0.0f, 0.1f));
+	CHECK(same_payload(shared.picture(), shared.expected()));
+
+	// A ray in the same frame meets the splats as they are set now, and the picture does not pay again.
+	shared.asset->set_scales(ramp(12, 0.1f, 0.0f));
+	shared.asset->set_opacity_logits(ramp(4, 9.0f, 0.0f));
+	shared.picture();
+	CHECK_FALSE(scene.pick_z(4));
+	since = shared.generation();
+	shared.asset->set_positions({ 4, 0, 0, 4, 0, 0, 4, 0, 0, 4, 0, 0 });
+	CHECK(scene.pick_z(4));
+	CHECK(same_payload(shared.picture(since), shared.expected()));
+	CHECK(shared.rebuilds == 1);
 }
 
 TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] An index is built when a ray comes near, or by prepare_ray_query()") {

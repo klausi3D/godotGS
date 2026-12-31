@@ -865,6 +865,10 @@ struct ResourceState {
     // PR-11a-3c1: instance keys whose asset the route refused at registration (gs_hlod_budget::INSTANCE_OVER_ROUTE_BUDGET).
     // mutable: hlod_build_admitted_rows() (const) records the keys of every instance of a refused asset it leaves out.
     mutable LocalVector<uint64_t> hlod_instance_admission_refused_keys;
+    // What the nodes warn about (same mutex). The serial is another one, unique among all renderers, only when that changes.
+    gs_hlod_bundle::UndrawnObjects hlod_undrawn_objects;
+    std::atomic<uint64_t> hlod_undrawn_serial{ 0 };
+    uint32_t hlod_objects_dark_streak = 0; // Publications in a row that drew no object for want of memory (render thread).
     uint64_t hlod_grading_generation = 0;
     uint64_t hlod_prepared_owner_key = 0;
     uint32_t hlod_position_bits = 0;
