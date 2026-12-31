@@ -111,20 +111,63 @@ void gs_accumulate_directional_lights(vec3 view_pos, vec3 normal, float receiver
     }
 }
 
-// Also return the last omni sample (visibility, attenuation). Only the single-omni
-// receiver grid consumes it. A light outside this cluster or layer has no sample.
-vec2 gs_accumulate_clustered_omni_spot_sh_occlusion(uint cluster_offset, uint cluster_z, uint cluster_type_size,
+// A grid can vary one shadow. Pick the strongest arriving shadow-casting lamp
+// after layer and cluster rejection, independently of visibility at the centre.
+struct GsOmniReceiver {
+    uint index;
+    float score;
+    float visibility;
+    float attenuation;
+    float other_occlusion;
+};
+
+GsOmniReceiver gs_empty_receiver() {
+    GsOmniReceiver receiver;
+    receiver.index = 0u;
+    receiver.score = 0.0;
+    receiver.visibility = 1.0;
+    receiver.attenuation = 0.0;
+    receiver.other_occlusion = 0.0;
+    return receiver;
+}
+
+bool gs_omni_reaches(float attenuation) {
+    return attenuation > float(HALF_FLT_MIN);
+}
+
+float gs_omni_score(vec3 color, float attenuation, float opacity) {
+    if (!gs_omni_reaches(attenuation) || opacity <= 0.001) { return 0.0; }
+    vec3 magnitude = abs(color);
+    return max(magnitude.r, max(magnitude.g, magnitude.b)) * attenuation * opacity;
+}
+
+void gs_consider_omni(inout GsOmniReceiver receiver, uint index, float visibility, float attenuation,
+        float removed, float previous_occlusion) {
+    float score = gs_omni_score(omni_lights.data[index].color, attenuation, omni_lights.data[index].shadow_opacity);
+    if (score > receiver.score) {
+        // Every preceding lamp, including the previous winner, now belongs to the background.
+        receiver.index = index;
+        receiver.score = score;
+        receiver.visibility = visibility;
+        receiver.attenuation = attenuation;
+        receiver.other_occlusion = previous_occlusion;
+    } else {
+        receiver.other_occlusion = max(receiver.other_occlusion, removed);
+    }
+}
+
+GsOmniReceiver gs_accumulate_clustered_omni_spot_sh_occlusion(uint cluster_offset, uint cluster_z, uint cluster_type_size,
         uint max_cluster_element_count_div_32, vec3 view_pos, vec3 normal, bool shadow_sampling_enabled,
-        uint light_mask, inout float sh_occlusion) {
-    vec2 sample_omni = vec2(1.0, 0.0);
-    if (sh_occlusion >= 1.0) {
-        return sample_omni;
+        uint light_mask, bool select_omni, inout float sh_occlusion) {
+    GsOmniReceiver receiver = gs_empty_receiver();
+    if (!select_omni && sh_occlusion >= 1.0) {
+        return receiver;
     }
     uint item_min, item_max, item_from, item_to;
     cluster_get_item_range(cluster_offset + max_cluster_element_count_div_32 + cluster_z,
             item_min, item_max, item_from, item_to);
     for (uint i = item_from; i < item_to; ++i) {
-        if (sh_occlusion >= 1.0) {
+        if (!select_omni && sh_occlusion >= 1.0) {
             break;
         }
         uint mask = cluster_buffer.data[cluster_offset + i];
@@ -145,10 +188,13 @@ vec2 gs_accumulate_clustered_omni_spot_sh_occlusion(uint cluster_offset, uint cl
             float omni_shadow = shadow_sampling_enabled
                     ? gs_omni_shadow_factor(omni_index, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, omni_atten)
                     : 1.0;
-            sample_omni = vec2(omni_shadow, omni_atten);
-            sh_occlusion = max(sh_occlusion, (1.0 - omni_shadow) * clamp(omni_atten, 0.0, 1.0) *
-                    gs_captured_light_share(omni_lights.data[omni_index].color));
-            if (sh_occlusion >= 1.0) {
+            float removed = (1.0 - omni_shadow) * clamp(omni_atten, 0.0, 1.0) *
+                    gs_captured_light_share(omni_lights.data[omni_index].color);
+            if (select_omni) {
+                gs_consider_omni(receiver, omni_index, omni_shadow, omni_atten, removed, sh_occlusion);
+            }
+            sh_occlusion = max(sh_occlusion, removed);
+            if (!select_omni && sh_occlusion >= 1.0) {
                 break;
             }
         }
@@ -158,7 +204,7 @@ vec2 gs_accumulate_clustered_omni_spot_sh_occlusion(uint cluster_offset, uint cl
     cluster_get_item_range(cluster_spot_offset + max_cluster_element_count_div_32 + cluster_z,
             item_min, item_max, item_from, item_to);
     for (uint i = item_from; i < item_to; ++i) {
-        if (sh_occlusion >= 1.0) {
+        if (!select_omni && sh_occlusion >= 1.0) {
             break;
         }
         uint mask = cluster_buffer.data[cluster_spot_offset + i];
@@ -179,25 +225,27 @@ vec2 gs_accumulate_clustered_omni_spot_sh_occlusion(uint cluster_offset, uint cl
             float spot_shadow = shadow_sampling_enabled
                     ? gs_spot_shadow_factor(spot_index, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, spot_atten)
                     : 1.0;
-            sh_occlusion = max(sh_occlusion, (1.0 - spot_shadow) * clamp(spot_atten, 0.0, 1.0) *
-                    gs_captured_light_share(spot_lights.data[spot_index].color));
-            if (sh_occlusion >= 1.0) {
+            float removed = (1.0 - spot_shadow) * clamp(spot_atten, 0.0, 1.0) *
+                    gs_captured_light_share(spot_lights.data[spot_index].color);
+            receiver.other_occlusion = max(receiver.other_occlusion, removed);
+            sh_occlusion = max(sh_occlusion, removed);
+            if (!select_omni && sh_occlusion >= 1.0) {
                 break;
             }
         }
     }
-    return sample_omni;
+    return receiver;
 }
 
-vec2 gs_accumulate_unclustered_omni_spot_sh_occlusion(vec3 view_pos, vec3 normal, bool shadow_sampling_enabled,
-        uint light_mask, inout float sh_occlusion) {
-    vec2 sample_omni = vec2(1.0, 0.0);
-    if (sh_occlusion >= 1.0) {
-        return sample_omni;
+GsOmniReceiver gs_accumulate_unclustered_omni_spot_sh_occlusion(vec3 view_pos, vec3 normal, bool shadow_sampling_enabled,
+        uint light_mask, bool select_omni, inout float sh_occlusion) {
+    GsOmniReceiver receiver = gs_empty_receiver();
+    if (!select_omni && sh_occlusion >= 1.0) {
+        return receiver;
     }
     uint omni_count = min(params.light_counts.x, uint(GS_MAX_OMNI_LIGHTS));
     for (uint i = 0u; i < omni_count; ++i) {
-        if (sh_occlusion >= 1.0) {
+        if (!select_omni && sh_occlusion >= 1.0) {
             break;
         }
         if ((omni_lights.data[i].mask & light_mask) == 0u) continue;
@@ -211,14 +259,17 @@ vec2 gs_accumulate_unclustered_omni_spot_sh_occlusion(vec3 view_pos, vec3 normal
         float omni_shadow = shadow_sampling_enabled
                 ? gs_omni_shadow_factor(i, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, omni_atten)
                 : 1.0;
-        sample_omni = vec2(omni_shadow, omni_atten);
-        sh_occlusion = max(sh_occlusion, (1.0 - omni_shadow) * clamp(omni_atten, 0.0, 1.0) *
-                gs_captured_light_share(omni_lights.data[i].color));
+        float removed = (1.0 - omni_shadow) * clamp(omni_atten, 0.0, 1.0) *
+                gs_captured_light_share(omni_lights.data[i].color);
+        if (select_omni) {
+            gs_consider_omni(receiver, i, omni_shadow, omni_atten, removed, sh_occlusion);
+        }
+        sh_occlusion = max(sh_occlusion, removed);
     }
 
     uint spot_count = min(params.light_counts.y, uint(GS_MAX_SPOT_LIGHTS));
     for (uint i = 0u; i < spot_count; ++i) {
-        if (sh_occlusion >= 1.0) {
+        if (!select_omni && sh_occlusion >= 1.0) {
             break;
         }
         if ((spot_lights.data[i].mask & light_mask) == 0u) continue;
@@ -232,10 +283,12 @@ vec2 gs_accumulate_unclustered_omni_spot_sh_occlusion(vec3 view_pos, vec3 normal
         float spot_shadow = shadow_sampling_enabled
                 ? gs_spot_shadow_factor(i, view_pos, shadow_normal, scene_data_block.data.taa_frame_count, spot_atten)
                 : 1.0;
-        sh_occlusion = max(sh_occlusion, (1.0 - spot_shadow) * clamp(spot_atten, 0.0, 1.0) *
-                gs_captured_light_share(spot_lights.data[i].color));
+        float removed = (1.0 - spot_shadow) * clamp(spot_atten, 0.0, 1.0) *
+                gs_captured_light_share(spot_lights.data[i].color);
+        receiver.other_occlusion = max(receiver.other_occlusion, removed);
+        sh_occlusion = max(sh_occlusion, removed);
     }
-    return sample_omni;
+    return receiver;
 }
 
 void gs_accumulate_clustered_omni_spot_direct(uint cluster_offset, uint cluster_z, uint cluster_type_size,

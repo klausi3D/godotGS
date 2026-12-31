@@ -936,7 +936,7 @@ bool gs_receiver_shape(vec3 scale, vec3 point, vec3 conic, out GsReceiverShape s
 // filtered light visibility into four bits per sample. Keep the centre
 // shadow from the light loop if any sample is invalid or visibility is uniform.
 bool gs_receiver_grid(GsReceiverShape shape, vec4 rotation, vec3 point, vec3 normal, float bias,
-        vec3 conic, float sigma2, bool omni, bool leaf, float centre, out uvec4 samples) {
+        vec3 conic, float sigma2, bool omni, uint lamp, bool leaf, float centre, out uvec4 samples) {
     float yy = shape.yy;
     mat3 basis = mat3(scene_data_block.data.view_matrix);
     vec3 a = shape.thin_x ? vec3(0, 1, 0) : vec3(1, 0, 0);
@@ -966,11 +966,15 @@ bool gs_receiver_grid(GsReceiverShape shape, vec4 rotation, vec3 point, vec3 nor
             if (omni) {
                 // Use the ordinary atlas mapping and normal bias at the intersection,
                 // including the hemisphere choice. Never normalize a zero light vector.
-                vec3 to_light = omni_lights.data[0].position - sample_pos;
+                vec3 to_light = omni_lights.data[lamp].position - sample_pos;
                 if (!(dot(to_light, to_light) > 1e-12)) { return false; }
                 vec3 facing = dot(normal, to_light) < 0.0 ? -normal : normal;
                 float attenuation;
-                v = gs_omni_shadow_factor(0u, sample_pos, facing, scene_data_block.data.taa_frame_count, attenuation);
+                v = gs_omni_shadow_factor(lamp, sample_pos, facing, scene_data_block.data.taa_frame_count, attenuation);
+                // Beyond the light radius the atlas helper returns 1 (no occlusion),
+                // not an illuminated receiver. Neither centre endpoint represents
+                // this point. Keep the ordinary whole-splat colour in that case.
+                if (!gs_omni_reaches(attenuation)) { return false; }
             } else {
                 v = gs_directional_shadow(0u, sample_pos, n, scene_data_block.data.taa_frame_count, bias);
             }
@@ -1876,6 +1880,7 @@ void main() {
 
             uint light_mask = params.light_counts.w;
             float shadow_occlusion = 0.0;
+            bool select_omni = false;
             gs_accumulate_directional_lights(view_pos_scene, normal_view, receiver_bias, shadow_sampling_enabled,
                     light_mask, h_normal_base, h_view, h_albedo, roughness, metallic, f0, alpha, uv,
                     energy_compensation, diffuse_light, specular_light, shadow_occlusion, sh_occlusion);
@@ -1885,25 +1890,23 @@ void main() {
             // a lamp that fades to 0 would then switch the sun's shadow edge (#1860).
             float directional_occ = sh_occlusion;
             bool sun_grid = scene_data_block.data.directional_light_count == 1u &&
-                    (directional_lights.data[0].mask & light_mask) != 0u && directional_lights.data[0].shadow_opacity > 0.001;
-            // A grid stores one visibility field. With a single local source and no sun,
-            // it can represent that lamp instead. Never replace the grid of a sun.
-            bool omni_grid = scene_data_block.data.directional_light_count == 0u &&
-                    params.light_counts.x == 1u && params.light_counts.y == 0u && omni_lights.data[0].shadow_opacity > 0.001;
+                    (directional_lights.data[0].mask & light_mask) != 0u && directional_lights.data[0].shadow_opacity > 0.001 &&
+                    directional_lights.data[0].energy != 0.0 && directional_lights.data[0].color != vec3(0.0);
             bool sample_grid = grid_capacity > 0u && shadow_sampling_enabled && splat_ref.instance_id == 0u &&
                     selected.level != GS_DRAWN_NODE_LEVEL_NONE && normal_mode != 1u && params.debug_hlod_level_tint == 0u &&
-                    (sun_grid || omni_grid) && abs(params.projection_matrix[2][3]) > 0.5 &&
+                    (sun_grid || params.light_counts.x > 0u) && abs(params.projection_matrix[2][3]) > 0.5 &&
                     ellipse_sigma2 >= 8.0 * GS_GRID_STEP * GS_GRID_STEP &&
                     max(cov2d[0].x, cov2d[1].y) >= float(TILE_SIZE * TILE_SIZE) / 16.0 &&
                     subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;
             hvec3 directional_diffuse = diffuse_light;
             hvec3 directional_specular = specular_light;
+            select_omni = sample_grid && !sun_grid;
             if (sample_grid) { sh_occlusion = 0.0; }
 #endif
 
             bool use_clustered = gs_use_clustered_lights();
             bool shadow_modulate_sh = shadow_strength > 0.0;
-            vec2 omni_sample = vec2(1.0, 0.0);
+            GsOmniReceiver receiver = gs_empty_receiver();
             if (use_clustered) {
                 uint cluster_offset;
                 uint cluster_z;
@@ -1912,9 +1915,9 @@ void main() {
                 gs_get_cluster_params(screen_pos, view_pos, cluster_offset, cluster_z, cluster_type_size,
                         max_cluster_element_count_div_32);
                 if (shadow_modulate_sh) {
-                    omni_sample = gs_accumulate_clustered_omni_spot_sh_occlusion(cluster_offset, cluster_z, cluster_type_size,
+                    receiver = gs_accumulate_clustered_omni_spot_sh_occlusion(cluster_offset, cluster_z, cluster_type_size,
                             max_cluster_element_count_div_32, view_pos, normal_view, shadow_sampling_enabled, light_mask,
-                            sh_occlusion);
+                            select_omni, sh_occlusion);
                 }
                 gs_accumulate_clustered_omni_spot_direct(cluster_offset, cluster_z, cluster_type_size,
                         max_cluster_element_count_div_32, view_pos, h_normal_base, h_view, h_albedo,
@@ -1922,8 +1925,8 @@ void main() {
                         diffuse_light, specular_light);
             } else {
                 if (shadow_modulate_sh) {
-                    omni_sample = gs_accumulate_unclustered_omni_spot_sh_occlusion(view_pos, normal_view, shadow_sampling_enabled,
-                            light_mask, sh_occlusion);
+                    receiver = gs_accumulate_unclustered_omni_spot_sh_occlusion(view_pos, normal_view, shadow_sampling_enabled,
+                            light_mask, select_omni, sh_occlusion);
                 }
                 gs_accumulate_unclustered_omni_spot_direct(view_pos, h_normal_base, h_view, h_albedo,
                         roughness, metallic, f0, alpha, uv, energy_compensation, light_mask,
@@ -1937,7 +1940,7 @@ void main() {
             grid_conic.y = unpackHalf2x16(gs_pack_conic_y_and_index(conic.y, 0u)).x;
 #endif
             GsReceiverShape receiver_shape;
-            if (omni_grid && !(omni_sample.y > float(HALF_FLT_MIN))) { sample_grid = false; }
+            if (select_omni && !(receiver.score > 0.0)) { sample_grid = false; }
             if (sample_grid && gs_receiver_shape(g.scale, view_pos, grid_conic, receiver_shape)) {
                 // Evaluate the source without its shadow, even at centres in full shadow.
                 // Dividing the accumulated light by visibility would lose the lit edge there.
@@ -1945,18 +1948,28 @@ void main() {
                 vec3 other = vec3(0.0);
                 float other_occlusion = 0.0;
                 float source_share;
-                if (omni_grid) {
+                if (select_omni) {
                     // Same BRDF as light_process_omni. The compute bridge disables light
                     // projectors and soft light size. Keep attenuation in both endpoints'
                     // lighting terms, and sample only visibility across the footprint.
-                    vec3 to_light = omni_lights.data[0].position - view_pos;
+                    LightData lamp = omni_lights.data[receiver.index];
+                    vec3 to_light = lamp.position - view_pos;
                     hvec3 dir = hvec3(to_light / max(length(to_light), 1e-6));
                     hvec3 facing = dot(h_normal_base, dir) < half(0.0) ? -h_normal_base : h_normal_base;
-                    light_compute(facing, dir, h_view, half(0.0), hvec3(omni_lights.data[0].color), false,
-                            half(omni_sample.y), f0, roughness, metallic, half(omni_lights.data[0].specular_amount),
+                    light_compute(facing, dir, h_view, half(0.0), hvec3(lamp.color), false,
+                            half(receiver.attenuation), f0, roughness, metallic, half(lamp.specular_amount),
                             h_albedo, alpha, uv, energy_compensation, full_diffuse, full_specular);
-                    source_share = clamp(omni_sample.y, 0.0, 1.0) * gs_captured_light_share(omni_lights.data[0].color);
-                    shadow_occlusion = 1.0 - omni_sample.x;
+                    // Subtract only this lamp's centre contribution. Other lights
+                    // and their shadows stay in both endpoints, including spots.
+                    hvec3 centre_diffuse = hvec3(0.0), centre_specular = hvec3(0.0);
+                    light_compute(facing, dir, h_view, half(0.0), hvec3(lamp.color), false,
+                            half(receiver.attenuation) * half(receiver.visibility), f0, roughness, metallic, half(lamp.specular_amount),
+                            h_albedo, alpha, uv, energy_compensation, centre_diffuse, centre_specular);
+                    other = vec3((diffuse_light - centre_diffuse) * h_albedo +
+                            (specular_light - centre_specular)) * params.lighting_config.x;
+                    other_occlusion = max(directional_occ, receiver.other_occlusion);
+                    source_share = clamp(receiver.attenuation, 0.0, 1.0) * gs_captured_light_share(lamp.color);
+                    shadow_occlusion = 1.0 - receiver.visibility;
                 } else {
                     // A sun keeps the same local light and shadow at both endpoints.
                     float unused = 0.0, unused_share = 0.0;
@@ -1980,7 +1993,8 @@ void main() {
                 grid_lit = base + captured * (1.0 - lit_weight) + direct_open + ambient * ((1.0 - indirect) + indirect * lit_weight);
                 // Skip the 24 additional samples where a shadow changes nothing.
                 grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints(grid_dark, grid_lit) &&
-                        gs_receiver_grid(receiver_shape, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2, omni_grid,
+                        gs_receiver_grid(receiver_shape, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
+                                select_omni, receiver.index,
                                 selected.level == 0u, 1.0 - shadow_occlusion, grid_samples);
             }
             sh_occlusion = max(sh_occlusion, directional_occ);
