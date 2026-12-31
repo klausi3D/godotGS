@@ -248,7 +248,7 @@ func _shadow_poses() -> void:
 	_record["method"] = RenderingServer.get_current_rendering_method()
 	_record["shadow_poses"] = []
 	for folder in ["pictures", "references"]:
-		var splats := folder == "pictures"
+		var splats: bool = folder == "pictures"
 		_room.world.visible = splats
 		if not splats:
 			_shadow_receivers()
