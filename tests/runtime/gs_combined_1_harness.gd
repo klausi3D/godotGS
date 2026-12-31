@@ -29,6 +29,7 @@ const STEP := 1.0 / 60.0
 const VIEW_SIZE := Vector2i(1280, 720)
 const WARMUP_TIMEOUT_MSEC := 240_000
 const WARMUP_STABLE_FRAMES := 30
+const SHADOW_BALL_FIRST := 9 # Ordinary balls, leaving the pick target (8) alone.
 const RUN_TIMEOUT_MSEC := 900_000
 const BASELINE_TIMEOUT_MSEC := 120_000
 const BASELINE_STABLE_FRAMES := 120
@@ -433,16 +434,31 @@ func _apply_inputs(frame: int, t: float) -> void:
 		_omnis[k].light_energy = Content.omni_intensity(k, t)
 
 
-func _input_digest(t: float) -> String:
+func _input_digest(t: float, shadow_probe := false) -> String:
 	var parts := [_camera.global_transform, t, Engine.time_scale, "wind:none", "effectors:none"]
-	for n in _objects:
-		parts.append(n.global_transform)
+	for i in range(_objects.size()):
+		var n: GaussianSplatNode3D = _objects[i]
+		if shadow_probe:
+			var asset := n.get_splat_asset()
+			parts.append([n.get_instance_id(), n.is_visible_in_tree(), n.get_cast_shadow(),
+					asset.get_instance_id() if asset != null else null])
+		if shadow_probe and i >= SHADOW_BALL_FIRST and i < SHADOW_BALL_FIRST + _omnis.size():
+			parts.append(n.global_transform.basis) # The snapshot measures these four translations separately.
+		else:
+			parts.append(n.global_transform)
+	if shadow_probe:
+		parts.append([_camera.fov, _camera.near, _camera.far, _world_node.global_transform])
+		for child in _scene.find_children("*", "MeshInstance3D", true, false):
+			var mesh := child as MeshInstance3D
+			parts.append([mesh.global_transform, mesh.cast_shadow, mesh.is_visible_in_tree()])
 	parts.append(_character_root.global_transform)
 	for b in range(_skeleton.get_bone_count()):
 		parts.append(_skeleton.get_bone_global_pose(b))
 	parts.append([_sun.global_transform, _sun.light_energy])
 	for o in _omnis:
 		parts.append([o.global_transform, o.light_energy])
+		if shadow_probe:
+			parts.append(o.omni_range)
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
 	ctx.update(var_to_str(parts).to_utf8_buffer())
@@ -1429,6 +1445,37 @@ func _shadow_snapshot(stats: Dictionary) -> Dictionary:
 	return out
 
 
+# #2009. The roofs stay still. Start with one ordinary ball parked one metre
+# from each lamp, then move exactly one of them per draw, out and back within
+# its lamp's range. Return all balls to the gameplay positions before the
+# separate mesh control. No object is created, hidden or reparented.
+func _set_shadow_balls(step: int) -> void:
+	if step == 0:
+		for k in range(_omnis.size()):
+			_objects[SHADOW_BALL_FIRST + k].global_position = _omnis[k].global_position + Vector3.BACK
+	elif step <= 2 * _omnis.size():
+		var k := (step - 1) / 2
+		var dx := 0.5 if step % 2 == 1 else 0.0
+		_objects[SHADOW_BALL_FIRST + k].global_position = _omnis[k].global_position + Vector3(dx, 0, 1)
+	else:
+		for k in range(_omnis.size()):
+			var index := SHADOW_BALL_FIRST + k
+			_objects[index].transform = Content.object_transform(index, 0.0)
+
+
+func _shadow_ball_snapshot(stats: Dictionary) -> Dictionary:
+	var balls := {}
+	for k in range(_omnis.size()):
+		var ball: GaussianSplatNode3D = _objects[SHADOW_BALL_FIRST + k]
+		var lamp: OmniLight3D = _omnis[k]
+		var offset := ball.global_position - lamp.global_position
+		balls["omni_%d" % k] = {"id": str(ball.get_instance_id()), "offset": [offset.x, offset.y, offset.z],
+				"range": lamp.omni_range, "active": ball.get_cast_shadow() and ball.is_visible_in_tree()
+				and lamp.shadow_enabled and lamp.is_visible_in_tree() and lamp.light_energy > 0.0}
+	return {"engine_frame": Engine.get_frames_drawn(), "stats": _shadow_snapshot(stats),
+			"balls": balls, "fixed_digest": _input_digest(0.0, true)}
+
+
 func _run() -> void:
 	_variant_id = _variant()
 	if not SCENARIOS.has(_variant_id):
@@ -1486,14 +1533,22 @@ func _run() -> void:
 	# (#1519), so the first recorded frame is never fresh by default. Absent key stays absent.
 	var serial_before := {}
 	_world_rays_ready = _prepare_world_rays()
-	# After readiness, move each shadow-casting roof within its own lamp's range for one
-	# draw and restore it for the next. Keep both draws outside the 600 gameplay frames.
+	# Record both controls after readiness, outside the 600 gameplay frames.
+	# The final ball snapshot also anchors the existing roof motion control.
+	var roof_start := WARMUP_STABLE_FRAMES + 2 + 2 * _omnis.size()
 	var rest: Array[Vector3] = []
 	for roof in _omni_roofs:
 		rest.append(roof.position)
 	var probe := {}
-	while stable < WARMUP_STABLE_FRAMES + 2:
-		await RenderingServer.frame_post_draw
+	while stable < roof_start + 2:
+		if GsRuntimeReport.has_render_thread():
+			# A queued post-draw can refer to an older pose. Wait for this
+			# submission and drain it before sampling counters or moving again.
+			await RenderingServer.frame_pre_draw
+			await GsRuntimeReport.frame_drawn()
+			RenderingServer.force_sync()
+		else:
+			await RenderingServer.frame_post_draw
 		if _world_rays_ready == ERR_BUSY:
 			_world_rays_ready = _prepare_world_rays()
 		serial_before = {}
@@ -1504,11 +1559,13 @@ func _run() -> void:
 		warm["frames"] += 1
 		var r := _renderer()
 		var st: Dictionary = r.get_render_stats() if r != null else {}
-		if stable == WARMUP_STABLE_FRAMES:
+		if stable == roof_start:
 			probe["moved"] = {"engine_frame": Engine.get_frames_drawn(), "stats": _shadow_snapshot(st)}
 			for k in range(_omni_roofs.size()):
 				_omni_roofs[k].position = rest[k]
 		if r == null:
+			if stable >= WARMUP_STABLE_FRAMES:
+				break # A missing draw cannot be retried as a fresh control.
 			stable = 0
 			continue
 		warm["memory"].append(_copy_keys(st, MEMORY_KEYS))
@@ -1518,15 +1575,26 @@ func _run() -> void:
 			serial_before["main_view_frame_count"] = st["main_view_frame_count"]
 		var ready := r.has_rendered_content() and _world_rays_ready != ERR_BUSY
 		ready = ready and str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_world_draw_records", 0)) > 0 and int(st.get("hlod_instance_draw_records", 0)) > 0
+		if not ready and stable >= WARMUP_STABLE_FRAMES:
+			break
 		stable = stable + 1 if ready else 0
 		if stable == WARMUP_STABLE_FRAMES:
-			probe = {"scenario": _scenario_name(), "before": {"engine_frame": Engine.get_frames_drawn(), "stats": _shadow_snapshot(st)}}
+			# Pin the lamp assignments to the scene's independent object order.
+			var object_ids := []
+			for obj in _objects:
+				object_ids.append(str(obj.get_instance_id()))
+			probe = {"scenario": _scenario_name(), "splats": [], "object_ids": object_ids}
+		if stable >= WARMUP_STABLE_FRAMES and stable < roof_start:
+			probe["splats"].append(_shadow_ball_snapshot(st))
+			_set_shadow_balls(stable - WARMUP_STABLE_FRAMES)
+		elif stable == roof_start:
+			probe["before"] = _shadow_ball_snapshot(st)
 			for k in range(_omni_roofs.size()):
 				_omni_roofs[k].position = rest[k] + Vector3.RIGHT * 0.25
-		elif stable == WARMUP_STABLE_FRAMES + 2:
+		elif stable == roof_start + 2:
 			probe["restored"] = {"engine_frame": Engine.get_frames_drawn(), "stats": _shadow_snapshot(st)}
 	warm["shadow_probe"] = probe
-	warm["ready"] = stable >= WARMUP_STABLE_FRAMES + 2
+	warm["ready"] = stable >= roof_start + 2
 	if not warm["ready"]:
 		_fail("warm-up not ready within %d ms (%d frames, %d stable): the world and objects never both drew in time" % [WARMUP_TIMEOUT_MSEC, warm["frames"], stable])
 		return
