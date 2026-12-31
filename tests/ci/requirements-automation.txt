@@ -1,9 +1,11 @@
-# CI-only dependency for the GitHub-hosted lanes that run the guard phase:
-# agentic-pr-gate and the nightly cpu-tests job in baseline_qa.yml.
-# PyYAML 6.0.2 CPython 3.11 manylinux x86_64 wheel, pinned by version and hash.
+# CI-only dependency for the Linux guard jobs and the split-screen GPU job:
+# agentic-pr-gate and the nightly cpu-tests job in baseline_qa.yml, and GS-COMBINED-1.
+# PyYAML 6.0.2 CPython 3.11 and 3.12 manylinux x86_64 wheels, pinned by version and hash.
 PyYAML==6.0.2 \
-    --hash=sha256:3ad2a3decf9aaba3d29c8f537ac4b243e36bef957511b4766cb0057d32b0be85
+    --hash=sha256:3ad2a3decf9aaba3d29c8f537ac4b243e36bef957511b4766cb0057d32b0be85 \
+    --hash=sha256:80bab7bfc629882493af4aa31a4cfa43a4c57c83813253626916b8c7ada83476
 
-# PNG readback in the split-screen panel tests, CPython 3.11 manylinux x86_64.
+# PNG readback in the split-screen panel tests, CPython 3.11 and 3.12 manylinux x86_64.
 Pillow==13.0.0 \
-    --hash=sha256:a625df9a2a5597fa5e5266e01aefc82604bb85d291e3547981e863560d75da6c
+    --hash=sha256:a625df9a2a5597fa5e5266e01aefc82604bb85d291e3547981e863560d75da6c \
+    --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca

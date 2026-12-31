@@ -18,6 +18,7 @@ import importlib.util
 import json
 import math
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -216,8 +217,17 @@ def _with_split(record):
     return record
 
 
-def _states(record, blocked=None, log=CLEAN_LOG):
-    v = V.verdict(record, blocked if blocked is not None else NO_BLOCKS, log)
+def _panels(test, record):
+    from test_gs_combined_1_panels import write_panels
+    scratch = tempfile.TemporaryDirectory()
+    test.addCleanup(scratch.cleanup)
+    folder = Path(scratch.name) / record["variant"]
+    write_panels(record, folder)
+    return folder
+
+
+def _states(record, blocked=None, log=CLEAN_LOG, *, panel_dir=None):
+    v = V.verdict(record, blocked if blocked is not None else NO_BLOCKS, log, panel_dir=panel_dir)
     return {aid: row["state"] for aid, row in v["assertions"].items()}, v
 
 
@@ -267,10 +277,11 @@ class PassingRecordTests(unittest.TestCase):
 
     def test_gate_met_requires_every_row_and_no_blocks(self):
         record = _with_split(passing_record())
-        states, v = _states(record)
+        folder = _panels(self, record)
+        states, v = _states(record, panel_dir=folder)
         self.assertTrue(v["gate_met"], states)
         blocked = {"A": {}, "B": {"A1": {"issue": "#1", "reason": "x", "expected_failures": ["missing:x"]}}}
-        _, v2 = _states(record, blocked)
+        _, v2 = _states(record, blocked, panel_dir=folder)
         self.assertFalse(v2["gate_met"])
         self.assertEqual(v2["stale_blocks"], ["A1"])
 
@@ -290,11 +301,12 @@ class SplitScreenTests(unittest.TestCase):
         self.left, self.right = self.split["views"]
 
     def _row(self, log=CLEAN_LOG):
+        # Isolate per-frame evidence. Missing PNGs keep V1 red even on correct views.
         return V.evaluate_assertions(self.record, log)["V1"]
 
     def test_two_views_and_log_are_required(self):
         row = self._row()
-        self.assertEqual((row["evaluated"], row["required"], row["codes"]), (600, 590, []))
+        self.assertEqual((row["evaluated"], row["required"], row["codes"]), (600, 590, ["missing:split_panels"]))
         self.assertIn("value:log:frame_skipped", self._row("Frame skipped")["codes"])
         self.assertIn("missing:log", self._row(None)["codes"])
         self.right["frames"].pop()
@@ -311,7 +323,7 @@ class SplitScreenTests(unittest.TestCase):
         self.right["frames"][14]["a4_probes"][4]["pixel"] = [0, 0, 0]
         row = self._row()
         self.assertEqual(row["failing_frames"], 4)
-        self.assertCountEqual(row["codes"], ["view0:A1:value:object_drawn_splats[i]<=0",
+        self.assertCountEqual(row["codes"], ["missing:split_panels", "view0:A1:value:object_drawn_splats[i]<=0",
                                              "view1:A2:value:sort_input_sources", "view0:A3:value:dropped_sources",
                                              "view1:A4:value:a4_world_front_mismatch"])
 
@@ -321,7 +333,7 @@ class SplitScreenTests(unittest.TestCase):
         for frame in self.right["frames"][10:20]:
             for probe in frame["a4_probes"][:3]:
                 probe["cpu_front"] = "excluded"
-        self.assertEqual(self._row()["codes"], [])
+        self.assertEqual(self._row()["codes"], ["missing:split_panels"])
         for probe in self.right["frames"][20]["a4_probes"][:3]:
             probe["cpu_front"] = "excluded"
         row = self._row()
@@ -352,7 +364,7 @@ class SplitScreenTests(unittest.TestCase):
             frames[6][key][3:] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
         row = self._row()
         self.assertEqual(row["failing_frames"], 6)
-        self.assertCountEqual(row["codes"], ["view1:value:a4_projection", "view1:value:camera"])
+        self.assertCountEqual(row["codes"], ["missing:split_panels", "view1:value:a4_projection", "view1:value:camera"])
 
     def test_split_starts_after_cooldown_on_both_clocks(self):
         for key, offset in (("engine_frame", 98), ("main_view_frame_count", 398)):
@@ -378,7 +390,7 @@ class SplitScreenTests(unittest.TestCase):
         frames[5]["frame_digest"] = frames[0]["frame_digest"]
         for probe in frames[6]["a4_probes"]:
             probe.update(pixel=[0] * 3, object_ref=[0] * 3, world_ref=[0] * 3)
-        self.assertCountEqual(self._row()["codes"], ["view1:value:viewport_id", "view1:value:camera",
+        self.assertCountEqual(self._row()["codes"], ["missing:split_panels", "view1:value:viewport_id", "view1:value:camera",
                                                      "view1:value:black_image", "value:duplicated_view_image",
                                                      "view1:stale:frame_digest", "view1:value:black_probe_set"])
         self.right["viewport_id"] = self.left["viewport_id"]
@@ -395,7 +407,7 @@ class SplitScreenTests(unittest.TestCase):
         for view in (self.left, self.right):
             view["frames"][6]["stats"]["main_view_frame_count"] += 1000000
         row = self._row()
-        self.assertEqual((row["codes"], row["failing_frames"]), ([V.STALE_CODE], 7))
+        self.assertEqual((row["codes"], row["failing_frames"]), (["missing:split_panels", V.STALE_CODE], 7))
         del self.left["serial_before"]
         self.assertIn(V.STALE_CODE, self._row()["codes"])
 
@@ -1526,18 +1538,20 @@ class ExpectationsLoaderTests(unittest.TestCase):
         for variant in V.VARIANTS:
             with self.subTest(variant=variant):
                 record = _with_split(passing_record(variant))
-                states, verdict = _states(record, loaded)
+                folder = _panels(self, record)
+                states, verdict = _states(record, loaded, panel_dir=folder)
                 self.assertEqual(states["V1"], "live-pass")
                 self.assertTrue(verdict["gate_met"])
+                self.assertEqual(len(verdict["assertions"]["V1"]["detail"]["panels"]), 16)
                 # If the capture is disconnected, the missing job is a regression.
                 split = record.pop("split_screen")
-                states, verdict = _states(record, loaded)
+                states, verdict = _states(record, loaded, panel_dir=folder)
                 self.assertEqual(states["V1"], "live-fail")
                 self.assertIn("V1", verdict["regressions"])
                 self.assertFalse(verdict["gate_met"])
                 record["split_screen"] = split
                 split["views"].pop()
-                states, verdict = _states(record, loaded)
+                states, verdict = _states(record, loaded, panel_dir=folder)
                 self.assertEqual(states["V1"], "live-fail")
                 self.assertIn("V1", verdict["regressions"])
                 self.assertFalse(verdict["gate_met"])
