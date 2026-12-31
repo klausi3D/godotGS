@@ -1,0 +1,24 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://star.tscn" id="1_star"]
+[ext_resource type="Script" path="res://demo.gd" id="2_demo"]
+
+[sub_resource type="Environment" id="Environment_sky"]
+background_mode = 1
+background_color = Color(0.018, 0.027, 0.085, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+
+[node name="Demo" type="Node3D"]
+script = ExtResource("2_demo")
+
+[node name="Backdrop" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_sky")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 0, 6)
+projection = 1
+size = 4.8
+current = true
+
+[node name="Star" parent="." instance=ExtResource("1_star")]
