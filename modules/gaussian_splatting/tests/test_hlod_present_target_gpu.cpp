@@ -586,16 +586,61 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	if (!constrained.ready()) { FAIL("atlas limit failed ", state.hlod_reason, " ", constrained.describe()); return; }
 	CHECK(renderer->get_max_splats() == 10000);
 	CHECK(state.hlod_instance_region.records <= 4000);
+	// #2046: both replacement levels fit the atlas, even though the source does not.
+	const uint64_t before_changes = state.max_splats_refusals;
+	const auto draw_object = [&]() -> int64_t {
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return -1; }
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		CHECK(state.hlod_frame_active);
+		return target.count_lit_pixels();
+	};
+	const int64_t lit_before = draw_object();
+	REQUIRE(lit_before > 0);
+	for (int cap : { 2000, 10000 }) {
+		const uint32_t divisor = cap == 2000 ? 4u : 2u;
+		scene.object->set_max_splat_count(cap);
+		const auto changed = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
+			return renderer->get_max_splats() == cap && state.hlod_frame_active &&
+					state.hlod_instance_region.detail_divisor == divisor && state.hlod_instance_admitted_objects == 1;
+		});
+		if (!changed.ready()) { FAIL("atlas detail change failed at ", cap, " reason ", state.hlod_reason, " ", changed.describe()); return; }
+		const int64_t lit = draw_object();
+		CHECK(lit > 0);
+		if (cap == 10000) { CHECK(lit == lit_before); }
+		CHECK(state.hlod_instance_region.source_row_splats == 8000);
+		CHECK(state.hlod_instance_region.detail_divisor == divisor);
+		CHECK(state.hlod_instance_region.records > 0);
+		CHECK(state.hlod_instance_region.records <= 8000u / divisor);
+		CHECK(state.max_splats_refusals == before_changes);
+	}
+
+	// No world snapshot changes hands. Turning off LOD would require all 8000 records.
+	auto contract = renderer->snapshot_world_submission_runtime_state();
+	REQUIRE(contract.hlod_snapshot.is_null());
+	REQUIRE(state.hlod_objects_only);
+	REQUIRE(contract.lod_enabled);
+	const RID atlas = state.hlod_relative.buffers.atlas_gaussian_buffer;
+	REQUIRE(atlas.is_valid());
+	contract.lod_enabled = false;
+	CHECK(renderer->restore_world_submission_runtime_state(contract) == ERR_INVALID_PARAMETER);
+	CHECK(state.max_splats_refusals == before_changes + 1);
+	CHECK(state.max_splats_last_refusal == String("world_contract:max_splats_above_route_reserve"));
+	CHECK(renderer->get_lod_enabled());
+	CHECK(renderer->get_max_splats() == 10000);
+	CHECK(state.hlod_relative.buffers.atlas_gaussian_buffer == atlas);
+	CHECK(draw_object() == lit_before);
+	CHECK(state.hlod_instance_region.detail_divisor == 2);
+
 	const uint64_t refusals = state.max_splats_refusals;
 	renderer->set_lod_enabled(false);
 	CHECK(renderer->get_lod_enabled());
 	CHECK(state.max_splats_refusals == refusals + 1);
-	if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
-	renderer->render_scene_instance(&view.render);
-	end_frame(renderer);
-	CHECK(state.hlod_frame_active);
+	CHECK(draw_object() == lit_before);
 	CHECK(state.hlod_instance_region.detail_divisor == 2);
-	CHECK(target.count_lit_pixels() > 0);
 	ps->set_setting(limit.key, 0);
 	const auto restored = TestGaussianSplatting::gs_pump_until([&]() {
 		scene.tree->process(0.0);

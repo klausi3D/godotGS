@@ -1124,10 +1124,11 @@ public:
     // - Review D1: whether raising the reserve to p_capacity fits the route's limit L with the old bundle and sort still live:
     //   live + the new bundle's tables (hlod_bundle_bytes at p_capacity, the atlas kept) + the whole new sort + the frame
     //   scratch growth. r_required: what it adds up to. Render thread.
-    bool hlod_reserve_growth_fits(uint32_t p_capacity, uint64_t *r_required = nullptr, bool p_restore_detail = false);
+    bool hlod_reserve_growth_fits(uint32_t p_capacity, uint64_t *r_required, const gs_hlod_bundle::InstanceRegion &p_candidate);
     // - The reserve need of max_splats p_count (gs_hlod_bundle::reserve_need with the view cap and the route's world floor)
     //   and the reserve decision 10 would fix for it.
-    uint32_t hlod_reserve_need_for(int p_count, bool p_lod_enabled, uint64_t &r_world_min, uint32_t &r_new_reserve, bool *r_restore_detail = nullptr) const;
+    bool hlod_reserve_need_for(int p_count, bool p_lod_enabled, uint64_t &r_world_min, uint32_t &r_new_reserve,
+            uint32_t &r_need, gs_hlod_bundle::InstanceRegion &r_candidate) const;
     // - Review M1: drops the refusal latches once the LOD mode or the residency they were refused under changed (per frame).
     void hlod_release_stale_refusal_latch();
     void hlod_arm_refusal_latch(bool p_lod_enabled);
