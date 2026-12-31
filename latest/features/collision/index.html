@@ -1205,6 +1205,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#press-a-switch-behind-a-splat-wall" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Press a switch behind a splat wall
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bake-a-floor-or-a-wall" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5069,6 +5080,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
       
         <li class="md-nav__item">
+  <a href="#press-a-switch-behind-a-splat-wall" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Press a switch behind a splat wall
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#bake-a-floor-or-a-wall" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5271,6 +5293,24 @@
 </ul>
 <p>Where you need exact control, model a simple mesh by hand and use it as the collision shape of a <code>StaticBody3D</code>.</p>
 </div>
+<h2 id="press-a-switch-behind-a-splat-wall">Press a switch behind a splat wall<a class="headerlink" href="#press-a-switch-behind-a-splat-wall" title="Permanent link">¶</a></h2>
+<p><code>GaussianSplatSceneDirector.intersect_ray()</code> tests the splats on the CPU without a collision shape. It combines opacity along the ray. A switch six metres away can be the first reported hit while a nearer part of the world is still loading. <strong>Check <code>partial</code> before acting</strong>, even on a hit. A partial miss is also inconclusive.</p>
+<p>Call this function once per press with both endpoints in world coordinates. Put the wall and the switch on layers included in the query's pick mask.</p>
+<div class="highlight"><pre><span></span><code><span class="k">extends</span><span class="w"> </span><span class="n">Node3D</span>
+
+<span class="k">func</span><span class="w"> </span><span class="n">try_press</span><span class="p">(</span><span class="n">origin</span><span class="p">:</span><span class="w"> </span><span class="nb nb-Type">Vector3</span><span class="p">,</span><span class="w"> </span><span class="n">endpoint</span><span class="p">:</span><span class="w"> </span><span class="nb nb-Type">Vector3</span><span class="p">,</span><span class="w"> </span><span class="n">button</span><span class="p">:</span><span class="w"> </span><span class="n">GaussianSplatNode3D</span><span class="p">,</span><span class="w"> </span><span class="n">lamp</span><span class="p">:</span><span class="w"> </span><span class="n">OmniLight3D</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="nb nb-Type">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">director</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">Engine</span><span class="o">.</span><span class="n">get_singleton</span><span class="p">(</span><span class="s2">"GaussianSplatSceneDirector"</span><span class="p">)</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">ray</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">GaussianSplatRayQueryParameters3D</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">origin</span><span class="p">,</span><span class="w"> </span><span class="n">endpoint</span><span class="p">)</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">answer</span><span class="w"> </span><span class="p">:</span><span class="o">=</span><span class="w"> </span><span class="n">GaussianSplatRayQueryResult3D</span><span class="o">.</span><span class="n">new</span><span class="p">()</span>
+<span class="w">    </span><span class="k">var</span><span class="w"> </span><span class="n">hit</span><span class="p">:</span><span class="w"> </span><span class="nb nb-Type">bool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">director</span><span class="o">.</span><span class="n">intersect_ray</span><span class="p">(</span><span class="n">get_world_3d</span><span class="p">(),</span><span class="w"> </span><span class="n">ray</span><span class="p">,</span><span class="w"> </span><span class="n">answer</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">answer</span><span class="o">.</span><span class="n">partial</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="n">hit</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">answer</span><span class="o">.</span><span class="n">collider</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">button</span><span class="p">:</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="bp">false</span>
+<span class="w">    </span><span class="n">lamp</span><span class="o">.</span><span class="n">visible</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">not</span><span class="w"> </span><span class="n">lamp</span><span class="o">.</span><span class="n">visible</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="bp">true</span>
+</code></pre></div>
+<p>For a world with an HLOD tree, call <code>director.prepare_ray_query_region(get_world_3d(), region)</code> during level loading. Use a world-space <code>AABB</code> covering the interaction. While it returns <code>ERR_BUSY</code>, wait for the next frame and try again. On timeout or another error, keep the switch disabled. After <code>OK</code>, cast a fresh ray. A wall two metres away now blocks the switch. Remove the wall and the same ray can turn on the lamp.</p>
+<p>A hit reports <code>rest_pose_only</code> because wind and sphere effectors move splats on the GPU. Ordinary physics shapes do not block this query. If a solid mesh can intervene, also cast a physics ray and compare the distances.</p>
+<p>From a source checkout, run <code>tests/runtime/diagnose_splat_interaction.gd</code> with the command in its header. It checks the switch, the lamp state and an independently prepared world.</p>
 <h2 id="bake-a-floor-or-a-wall">Bake a floor or a wall<a class="headerlink" href="#bake-a-floor-or-a-wall" title="Permanent link">¶</a></h2>
 <p>A trimesh follows the surface, with its holes and rooms. Use it for bodies that stand still.</p>
 <div class="highlight"><pre><span></span><code><span class="k">extends</span><span class="w"> </span><span class="n">StaticBody3D</span>
