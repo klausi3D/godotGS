@@ -54,7 +54,8 @@ func _make_walls(object: GaussianSplatNode3D, world: GaussianSplatWorld3D) -> bo
 			object_scales.append_array([scale.x, scale.y, scale.z])
 			object_rotations.append_array([0.0, 0.0, 0.0, 1.0])
 			logits.append(6.0)
-			world_positions.append(p + WORLD_AT)
+			# V4 needs centres that survive the relative-to-absolute float round trip (#1314).
+			world_positions.append(((p + WORLD_AT) * 256.0).round() / 256.0)
 			world_scales.append(scale)
 			world_rotations.append(Quaternion.IDENTITY)
 			opacities.append(1.0 / (1.0 + exp(-6.0)))
@@ -140,7 +141,7 @@ func _save_scene(scene: Node3D, world: GaussianSplatWorld, asset: GaussianSplatA
 	# asset's data getters. Only the two live grading resources need to be embedded.
 	var world_path := path.get_basename() + ".gsplatworld"
 	var object_path := path.get_basename() + ".ply"
-	if not _check(world.save_to_file(world_path) == OK, "Could not save the synthetic HLOD world"):
+	if not _check(world.save_hlod_paged(world_path) == OK, "Could not save the synthetic V4 HLOD package"):
 		return false
 	if not _check(asset.is_loaded() and asset.save_to_file(object_path) == OK, "Could not save the synthetic object"):
 		return false
@@ -161,12 +162,22 @@ func _check_reload(path: String, old_world: GaussianSplatWorld, old_asset: Gauss
 	if not _check(scene != null, "Could not instantiate the reloaded scene"):
 		return false
 	get_root().add_child(scene)
+	var ok := await _check_loaded_walls(scene, old_world, old_asset, old_object_grade, old_world_grade)
+	scene.free()
+	return ok
+
+
+func _check_loaded_walls(scene: Node, old_world: GaussianSplatWorld, old_asset: GaussianSplatAsset,
+		old_object_grade: ColorGradingResource, old_world_grade: ColorGradingResource) -> bool:
 	var object := scene.get_node_or_null("Object") as GaussianSplatNode3D
 	var world := scene.get_node_or_null("World") as GaussianSplatWorld3D
 	if not _check(object != null and object.splat_asset != null and object.splat_asset != old_asset and
 			object.splat_asset.is_loaded(), "Missing freshly loaded object asset"):
 		return false
 	if not _check(world != null and world.world != null and world.world != old_world, "Missing freshly loaded world"):
+		return false
+	if not _check(world.world.has_hlod_paged_source() and not world.world.has_resident_gaussian_data(),
+			"Reload must open the V4 package as a paged world"):
 		return false
 	var object_grade := object.get(GRADING) as ColorGradingResource
 	var world_grade := world.get(GRADING) as ColorGradingResource
@@ -180,6 +191,11 @@ func _check_reload(path: String, old_world: GaussianSplatWorld, old_asset: Gauss
 	# Keep the oracle independent of the loaded values. A swap of the GPU rows must fail.
 	var image := await _stable_picture(world, _expected(-1.0), _expected(1.0), "Reload")
 	if image == null:
+		return false
+	var stats := world.get_renderer().get_render_stats()
+	if not _check(stats.get("hlod_streaming", false) and stats.get("hlod_stream_paged", false) and
+			int(stats.get("hlod_world_draw_records", 0)) > 0 and int(stats.get("hlod_instance_draw_records", 0)) > 0,
+			"Reload must draw both the paged HLOD world and the object"):
 		return false
 	_patch(image, OBJECT_AT, _expected(-1.0), "Reloaded object")
 	_patch(image, WORLD_AT, _expected(1.0), "Reloaded world")
@@ -306,14 +322,23 @@ func _run() -> void:
 	world.set(GRADING, world_grade)
 	var old_world := world.world
 	var old_asset := object.splat_asset
+	get_root().remove_child(scene)
+	renderer = null
 	var saved := _save_scene(scene, old_world, old_asset, path)
 	scene.free()
 	var reloaded := false
 	if saved and not _failed:
 		reloaded = await _check_reload(path, old_world, old_asset, object_grade, world_grade)
+	# Outstanding page reads can keep the file open on Windows until the streamer drains.
+	var deadline := Time.get_ticks_msec() + STARTUP_MSEC
 	for file in files:
-		if FileAccess.file_exists(file):
-			_check(DirAccess.remove_absolute(file) == OK, "Could not remove temporary grading fixture")
+		while FileAccess.file_exists(file):
+			if DirAccess.remove_absolute(ProjectSettings.globalize_path(file)) == OK:
+				break
+			if Time.get_ticks_msec() >= deadline:
+				_check(false, "Could not remove temporary grading fixture " + file)
+				break
+			await GsRuntimeReport.frame_drawn()
 	if _failed or not reloaded or not _check_manual_bake():
 		quit(1)
 	else:
