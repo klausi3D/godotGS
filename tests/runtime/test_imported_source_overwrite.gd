@@ -39,6 +39,13 @@ func _run() -> void:
 	var text: String = "" if output.is_empty() else output[0]
 	var passed := 0
 	var failed: PackedStringArray = []
+	var pending_undo: Array[String] = []
+	for kind in ["GaussianSplatNode3D", "GaussianSplatWorld3D"]:
+		pending_undo.append(kind + " undo restores inheritance")
+		pending_undo.append(kind + " undo keeps a sibling override")
+		pending_undo.append(kind + " undo keeps an explicit equal colour")
+		pending_undo.append("region undo round trip " + kind)
+	var minimum := MIN_CHECKS + pending_undo.size()
 	var announced := -1
 	for line in text.split("\n"):
 		var at := line.find(MARK)
@@ -46,6 +53,7 @@ func _run() -> void:
 			continue
 		var said := line.substr(at + MARK.length()).strip_edges()
 		if said.begins_with("ok "):
+			pending_undo.erase(said.substr(3))
 			passed += 1
 			_report.ok()
 		elif said.begins_with("FAIL "):
@@ -57,7 +65,9 @@ func _run() -> void:
 		_fail("%d of %d checks failed: %s" % [failed.size(), failed.size() + passed, "; ".join(failed)])
 	elif text.contains("SCRIPT ERROR"): # It ends one function of the plugin, whose other checks then never run.
 		_fail("the editor plugin has an error: %s" % text.substr(text.find("SCRIPT ERROR"), 600))
-	elif code != 0 or announced != passed or passed < MIN_CHECKS:
+	elif not pending_undo.is_empty():
+		_fail("missing inspector undo checks: %s" % [pending_undo])
+	elif code != 0 or announced != passed or passed < minimum:
 		_fail("the editor did not finish the scenario (exit code %d, %d checks seen, %d announced): %s" % [code, passed, announced, text.right(3000)])
 	else:
 		_report.emit_pass()
