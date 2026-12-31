@@ -77,8 +77,6 @@ struct SortStageSummary {
 struct StreamingState {
 	// Compatibility setting: the production upload pipeline does not use this flag.
 	bool async_upload_enabled = true;
-	ObjectID registered_gaussian_data_id = ObjectID(); // The data shared_dynamic_asset_handle was acquired for.
-	GaussianSplatManager::SharedDynamicAssetHandle shared_dynamic_asset_handle;
 	Ref<ChunkPayloadSource> pending_payload_source;
 };
 

@@ -28,13 +28,11 @@ public:
 		void (GaussianSplatRenderer::*invalidate_cached_render)() = nullptr;
 	};
 
-	using ReleaseSharedDynamicAssetFn = std::function<void()>;
 	using InvalidateStaticChunkCachesFn = std::function<void(bool)>;
 
 	struct Dependencies {
 		GaussianSplatRenderer *renderer = nullptr;
 		const GaussianRenderDebug::DebugConfig *debug_config = nullptr;
-		ReleaseSharedDynamicAssetFn release_shared_dynamic_asset;
 		InvalidateStaticChunkCachesFn invalidate_static_chunk_caches;
 		RuntimePorts runtime_ports;
 	};
@@ -58,7 +56,6 @@ private:
 	const GaussianRenderDebug::DebugConfig *debug_config = nullptr;
 	GaussianRenderState::SceneState scene_state;
 	GaussianRenderState::StreamingState streaming_state;
-	ReleaseSharedDynamicAssetFn release_shared_dynamic_asset;
 	InvalidateStaticChunkCachesFn invalidate_static_chunk_caches;
 	RuntimePorts runtime_ports;
 };

@@ -756,7 +756,7 @@ public:
     void render_sorted_splats(RenderDataRD *p_render_data, const Transform3D &p_world_to_camera_transform,
             const Projection &p_projection, const Projection &p_render_projection,
             bool p_defer_render_buffers_commit = false);
-    void render_instanced(RenderDataRD *p_render_data, const GaussianSplatManager::SharedDynamicAssetHandle &p_handle,
+    void render_instanced(RenderDataRD *p_render_data,
             const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
             const LocalVector<Transform3D> &p_instance_transforms);
     CullStageOutput _cull_for_view(const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Size2i &p_viewport_size);
@@ -784,9 +784,6 @@ public:
     RID shadow_scenario;
     static const char *_shadow_failure_reason_label(ShadowRenderFailureReason p_reason);
 
-
-    // Interactive state system methods
-    void _release_shared_dynamic_asset();
 
 protected:
     static void _bind_methods();

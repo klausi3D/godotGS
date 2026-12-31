@@ -3,7 +3,7 @@
  * @brief Global singleton manager for Gaussian Splatting resources and configuration.
  *
  * The GaussianSplatManager coordinates engine-wide Gaussian Splatting state including
- * GPU buffer registration, performance monitoring, sorting configuration, and
+ * performance monitoring, sorting configuration, and
  * RenderingDevice lifecycle management for multi-threaded rendering.
  */
 
@@ -54,7 +54,7 @@ class GaussianSplatNode3D;
 // Lock ordering (acquire in this order to prevent deadlocks):
 //
 //   Level 1. submission_mutex           (outermost — serializes GPU submission)
-//   Level 2. resource_maps_mutex        (protects dynamic_asset_cache and its owner devices)
+//   Level 2. resource_maps_mutex        (protects the reported totals)
 //   Level 3. active_nodes_mutex         (protects the active_nodes set)
 //   Level 4. local_device_destroy_request_mutex / local_device_destroy_pending_mutex
 //            (innermost — local-device teardown dispatch and pending-device handoff)
@@ -64,7 +64,7 @@ class GaussianSplatNode3D;
 //   - In practice no method currently nests two of these locks in the same scope;
 //     the ordering is documented here so that future changes preserve this invariant.
 //   - The destructor acquires them sequentially (not nested):
-//     active_nodes_mutex -> release -> resource_maps_mutex -> release ->
+//     active_nodes_mutex -> release ->
 //     local_device_destroy_request_mutex/local_device_destroy_pending_mutex -> release.
 //
 // Validated at runtime in DEV_ENABLED builds via thread_local lock-level tracking
@@ -87,17 +87,7 @@ public:
 private:
     static GaussianSplatManager *singleton;
 
-    struct DynamicAssetEntry {
-        RID gaussian_buffer;
-        uint32_t gaussian_count = 0;
-        uint32_t ref_count = 0;
-        uint64_t memory_usage = 0;
-    };
-
-    HashMap<RID, DynamicAssetEntry> dynamic_asset_cache;
-    HashMap<RID, RenderingDevice *> dynamic_asset_owner_devices;
     mutable Mutex resource_maps_mutex;
-    bool registered_resources_released = false;
     HashSet<ObjectID> active_nodes;
     Mutex active_nodes_mutex;
     SafeFlag main_thread_dispatch_pending;
@@ -124,7 +114,6 @@ private:
 
     // Create or fetch the shared submission device; caller must hold submission_mutex.
     RenderingDevice *_ensure_shared_submission_device_locked();
-    void _release_registered_resources();
     void _destroy_local_devices();
     void _ensure_render_thread_binding(RenderingDevice *p_device, bool &r_bound_flag);
     void _connect_frame_callbacks();
@@ -140,8 +129,6 @@ private:
     bool frame_callbacks_connected = false;
 
     // Performance tracking
-    uint64_t total_gaussians = 0;
-    uint64_t total_memory_usage = 0;
     uint64_t last_reported_gaussians = 0;
     uint64_t last_reported_memory = 0;
     float last_frame_time_ms = 0.0f;
@@ -169,25 +156,8 @@ private:
 
 protected:
     static void _bind_methods();
-    void _recalculate_totals_unlocked();
 
 public:
-    /**
-     * @struct SharedDynamicAssetHandle
-     * @brief Handle for shared GPU resources associated with a dynamic asset.
-     *
-     * Returned by acquire_dynamic_asset() to provide access to GPU buffers
-     * that may be shared across multiple renderer instances.
-     */
-    struct SharedDynamicAssetHandle {
-        RID asset_rid;              ///< Asset resource ID for cache lookup.
-        RID gaussian_buffer;        ///< GPU buffer containing Gaussian data.
-        uint32_t gaussian_count = 0;///< Number of Gaussians in the buffer.
-
-        /** @brief Returns true if this handle references valid GPU resources. */
-        bool is_valid() const { return asset_rid.is_valid(); }
-    };
-
     /**
      * @class ScopedSubmissionLock
      * @brief RAII guard for thread-safe GPU submission.
@@ -355,27 +325,6 @@ public:
 
     /// @}
 
-    /// @name Resource Management
-    /// @{
-
-    /**
-     * @brief Acquires a shared dynamic asset handle with GPU buffers.
-     * @param p_asset Asset to acquire.
-     * @param p_gaussian_data Associated Gaussian data.
-     * @param p_rd RenderingDevice to use.
-     * @return Handle containing GPU buffer RIDs.
-     */
-    SharedDynamicAssetHandle acquire_dynamic_asset(const Ref<GaussianSplatAsset> &p_asset,
-            const Ref<::GaussianData> &p_gaussian_data, RenderingDevice *p_rd = nullptr);
-
-    /**
-     * @brief Releases a previously acquired dynamic asset handle.
-     * @param p_handle Handle returned by acquire_dynamic_asset().
-     */
-    void release_dynamic_asset(const SharedDynamicAssetHandle &p_handle);
-
-    /// @}
-
     /// @name Performance Monitoring
     /// @{
 
@@ -388,7 +337,7 @@ public:
 
     /**
      * @brief Returns global statistics as a Dictionary.
-     * @return Dictionary with keys: "total_gaussians", "total_memory_mb" and "buffer_count" (the shared buffers of dynamic assets only), etc.
+     * @return Dictionary with keys: "total_gaussians", "total_memory_mb" and "buffer_count" (always 0: the manager holds no splat buffers), etc.
      */
     Dictionary get_global_stats() const;
 

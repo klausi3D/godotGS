@@ -20,33 +20,16 @@ static bool _is_data_orchestrator_log_enabled(const GaussianSplatRenderer::Debug
 RenderDataOrchestrator::RenderDataOrchestrator(const Dependencies &p_dependencies) :
 		renderer(p_dependencies.renderer),
 		debug_config(p_dependencies.debug_config),
-		release_shared_dynamic_asset(p_dependencies.release_shared_dynamic_asset),
 		invalidate_static_chunk_caches(p_dependencies.invalidate_static_chunk_caches),
 		runtime_ports(p_dependencies.runtime_ports) {
 	ERR_FAIL_NULL(renderer);
 	ERR_FAIL_NULL(debug_config);
-	ERR_FAIL_COND_MSG(!release_shared_dynamic_asset, "RenderDataOrchestrator requires release callback.");
 	ERR_FAIL_COND_MSG(!invalidate_static_chunk_caches, "RenderDataOrchestrator requires cache invalidation callback.");
 	ERR_FAIL_COND_MSG(!runtime_ports.invalidate_cached_render, "RenderDataOrchestrator requires invalidate_cached_render runtime port.");
 }
 
 void RenderDataOrchestrator::set_gaussian_asset(const Ref<GaussianSplatAsset> &p_asset) {
-	ERR_FAIL_COND_MSG(!release_shared_dynamic_asset, "RenderDataOrchestrator missing release callback.");
-	if (scene_state.active_asset == p_asset) {
-		return;
-	}
-
-	if (p_asset.is_null()) {
-		scene_state.active_asset.unref();
-		release_shared_dynamic_asset();
-		return;
-	}
-
 	scene_state.active_asset = p_asset;
-
-	if (scene_state.active_asset->get_asset_type() != GaussianSplatAsset::ASSET_TYPE_DYNAMIC) {
-		release_shared_dynamic_asset();
-	}
 }
 
 Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_data) {
@@ -54,7 +37,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 	if (log_enabled) {
 		GS_LOG_RENDERER_DEBUG(vformat("[RDO-SET-DATA] ENTER count=%d", p_data.is_valid() ? p_data->get_count() : -1));
 	}
-	ObjectID incoming_data_id = p_data.is_valid() ? p_data->get_instance_id() : ObjectID();
 	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
 	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
 	const GaussianSplatRenderer::IFrameStateView &state_view = state_provider;
@@ -63,11 +45,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 	GaussianSplatRenderer::PerformanceState &performance_state = state_mut.get_performance_state_mut();
 	GaussianSplatRenderer::SortingState &sorting_state = state_mut.get_sorting_state_mut();
 	GaussianSplatRenderer::FrameState &frame_state = state_mut.get_frame_state_mut();
-
-	if (incoming_data_id != streaming_state.registered_gaussian_data_id) {
-		release_shared_dynamic_asset();
-		streaming_state.registered_gaussian_data_id = ObjectID();
-	}
 
 	scene_state.gaussian_data = p_data;
 	if (scene_state.gaussian_data.is_valid()) {
@@ -104,39 +81,11 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 
 	reset_buffers_for_new_data();
 
-	if (scene_state.gaussian_data.is_valid()) {
-		if (log_enabled) {
-			GS_LOG_RENDERER_DEBUG("[SET-DATA-DBG] Entering shared dynamic asset handling");
-		}
-		bool using_shared_dynamic = false;
-
-		if (scene_state.active_asset.is_valid() &&
-				scene_state.active_asset->get_asset_type() == GaussianSplatAsset::ASSET_TYPE_DYNAMIC) {
-			if (GaussianSplatManager *manager = GaussianSplatManager::get_singleton()) {
-				streaming_state.shared_dynamic_asset_handle =
-						manager->acquire_dynamic_asset(scene_state.active_asset,
-							scene_state.gaussian_data,
-							state_view.get_rendering_device());
-				if (streaming_state.shared_dynamic_asset_handle.is_valid()) {
-					using_shared_dynamic = true;
-					streaming_state.registered_gaussian_data_id =
-						scene_state.gaussian_data->get_instance_id();
-				} else {
-					streaming_state.shared_dynamic_asset_handle = GaussianSplatManager::SharedDynamicAssetHandle();
-				}
-			}
-		} else {
-			streaming_state.shared_dynamic_asset_handle = GaussianSplatManager::SharedDynamicAssetHandle();
-		}
-
-		if (!using_shared_dynamic) {
-			if (sorting_state.sort_indices_external) {
-				sorting_state.sort_indices_external = false;
-				sorting_state.sort_buffers_pipeline_managed = false;
-				if (subsystem_state_view.sorting_pipeline.is_valid()) {
-					subsystem_state_view.sorting_pipeline->clear_external_sort_indices();
-				}
-			}
+	if (sorting_state.sort_indices_external) {
+		sorting_state.sort_indices_external = false;
+		sorting_state.sort_buffers_pipeline_managed = false;
+		if (subsystem_state_view.sorting_pipeline.is_valid()) {
+			subsystem_state_view.sorting_pipeline->clear_external_sort_indices();
 		}
 	}
 
@@ -153,7 +102,6 @@ Error RenderDataOrchestrator::set_file_backed_payload_source(const Ref<ChunkPayl
 	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
 	GaussianSplatRenderer::PerformanceState &performance_state = state_mut.get_performance_state_mut();
 
-	release_shared_dynamic_asset();
 	scene_state.gaussian_data.unref();
 	scene_state.payload_source_splat_count = p_source->get_count();
 	scene_state.payload_source_sh_degree = p_source->get_sh_degree();

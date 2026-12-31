@@ -83,10 +83,8 @@ void RenderInstancingOrchestrator::_warn_instanced_readiness_failure_once(
 }
 
 void RenderInstancingOrchestrator::render_instanced(RenderDataRD *p_render_data,
-			const GaussianSplatManager::SharedDynamicAssetHandle &p_handle,
 			const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
 			const LocalVector<Transform3D> &p_instance_transforms) {
-	(void)p_handle;
 	ERR_FAIL_NULL_MSG(renderer, "RenderInstancingOrchestrator requires a renderer.");
 #ifdef TESTS_ENABLED
 	renderer->get_resource_state().hlod_test_sort_count_buffer = RID();
@@ -387,9 +385,8 @@ void RenderInstancingOrchestrator::render_instanced(RenderDataRD *p_render_data,
 }
 
 void GaussianSplatRenderer::render_instanced(RenderDataRD *p_render_data,
-		const GaussianSplatManager::SharedDynamicAssetHandle &p_handle,
 		const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
 		const LocalVector<Transform3D> &p_instance_transforms) {
-	instancing_orchestrator->render_instanced(p_render_data, p_handle, p_world_to_camera_transform,
+	instancing_orchestrator->render_instanced(p_render_data, p_world_to_camera_transform,
 			p_projection, p_render_projection, p_instance_transforms);
 }
