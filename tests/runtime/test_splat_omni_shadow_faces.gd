@@ -19,6 +19,7 @@ extends SceneTree
 #
 # The side view of the right wall also runs with a sun and a spot. Local lights with a world outside the camera
 # are measured separately (#1424). Append -- skip-side-caster to disable just the new positive shadow control.
+# Append -- keep-light-on to leave the lamp burning. The exposed wall beside the shadow must catch it.
 # GODOTGS_OMNI_FACES_IMAGES=<dir> writes images for a person to look at.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -332,13 +333,13 @@ func _run_case(label: String, caster: Node3D, at: Vector3) -> bool:
 	return _check(dark.is_empty(), "%s: walls get darker although the shadow is hidden behind the caster: %s" % [label, ", ".join(dark)])
 
 
-# Keep the camera aimed at the same point on the mesh wall throughout a comparison.
-func _wall_sample(label: String) -> float:
+# Green at the shadow centre and at an exposed point in the same picture. The narrow view uses only the centre.
+func _wall_sample(label: String, beside := VIEW / 2) -> Vector2:
 	var img := await _picture()
 	if img == null:
-		return -1.0
+		return Vector2(-1.0, -1.0)
 	_save(img, label)
-	return img.get_pixel(VIEW.x / 2, VIEW.y / 2).g
+	return Vector2(img.get_pixel(VIEW.x / 2, VIEW.y / 2).g, img.get_pixelv(beside).g)
 
 
 func _side_lights(caster: Node3D, at: Vector3, label: String) -> bool:
@@ -356,6 +357,12 @@ func _side_lights(caster: Node3D, at: Vector3, label: String) -> bool:
 		if not _check(separation > outline and separation + outline < deg_to_rad(_camera.fov / 2.0),
 				"%s: caster overlaps the wall probe or leaves the view" % name):
 			return false
+		# 1.25 m above centre is 22.6 degrees off the lamp axis. The ball including its
+		# splat outline and filter covers less than 15 degrees from the lamp.
+		var exposed_at := LAMP + Vector3.RIGHT * ROOM + Vector3.UP * 1.25
+		var beside := Vector2i(_camera.unproject_position(exposed_at))
+		if not _check(Rect2i(Vector2i.ZERO, VIEW).has_point(beside), "%s: exposed probe leaves the view" % name):
+			return false
 		var light: Light3D = {"sun": DirectionalLight3D, "spot": SpotLight3D, "omni": OmniLight3D}[kind].new()
 		light.light_energy = _lamp.light_energy
 		light.shadow_enabled = true
@@ -366,17 +373,22 @@ func _side_lights(caster: Node3D, at: Vector3, label: String) -> bool:
 		_scene.add_child(light)
 		light.look_at_from_position(LAMP, at)
 		_set_casting(caster, false)
-		var lit := await _wall_sample(name + "_lit")
+		var lit := await _wall_sample(name + "_lit", beside)
 		_set_casting(caster, not OS.get_cmdline_user_args().has("skip-side-caster"))
-		var shadow := await _wall_sample(name + "_shadow")
-		light.light_energy = 0.0
-		var zero := await _wall_sample(name + "_zero")
+		var shadow := await _wall_sample(name + "_shadow", beside)
+		if not OS.get_cmdline_user_args().has("keep-light-on"):
+			light.light_energy = 0.0
+		var zero := await _wall_sample(name + "_zero", beside)
 		_scene.remove_child(light)
-		var removed := await _wall_sample(name + "_removed")
-		_metrics["side_views"][name] = {"lit": lit, "shadow": shadow, "zero": zero, "removed": removed}
-		if _failed or not (_check(lit > removed + LIT_LIMIT, "%s: no light on the wall" % name)
-				and _check(shadow < 0.6 * lit, "%s: missing splat shadow on the mesh" % name)
-				and _check(absf(zero - removed) < LIT_LIMIT, "%s: energy zero differs from removed" % name)):
+		var removed := await _wall_sample(name + "_removed", beside)
+		_metrics["side_views"][name] = {"lit": lit.x, "shadow": shadow.x, "zero": zero.x, "removed": removed.x,
+				"beside": {"lit": lit.y, "casting": shadow.y, "zero": zero.y, "removed": removed.y}}
+		if _failed or not (_check(lit.x > removed.x + LIT_LIMIT, "%s: no light on the wall" % name)
+				and _check(shadow.x < 0.6 * lit.x, "%s: missing splat shadow on the mesh" % name)
+				and _check(shadow.y > removed.y + LIT_LIMIT and absf(shadow.y - lit.y) < LIT_LIMIT,
+						"%s: direct light lost beside the shadow" % name)
+				and _check(absf(zero.y - removed.y) < LIT_LIMIT, "%s: energy zero differs from removed beside the shadow" % name)
+				and _check(absf(zero.x - removed.x) < LIT_LIMIT, "%s: energy zero differs from removed" % name)):
 			light.free()
 			return false
 		if caster is GaussianSplatWorld3D and kind != "sun":
@@ -388,13 +400,13 @@ func _side_lights(caster: Node3D, at: Vector3, label: String) -> bool:
 			if not _check(separation > diagonal + outline, "%s: caster still in view" % name):
 				light.free()
 				return false
-			var ambient := await _wall_sample(name + "_narrow_removed")
+			var ambient := (await _wall_sample(name + "_narrow_removed")).x
 			_set_casting(caster, false)
 			light.light_energy = _lamp.light_energy
 			_scene.add_child(light)
-			var exposed := await _wall_sample(name + "_narrow_lit")
+			var exposed := (await _wall_sample(name + "_narrow_lit")).x
 			_set_casting(caster, true)
-			var shaded := await _wall_sample(name + "_narrow_shadow")
+			var shaded := (await _wall_sample(name + "_narrow_shadow")).x
 			_metrics["offscreen_world"][kind] = {"scope": "diagnostic_only", "removed": ambient,
 					"lit": exposed, "casting": shaded, "difference": exposed - shaded}
 			if _failed or not _check(exposed > ambient + LIT_LIMIT, "%s: no light in the narrow view" % name):
