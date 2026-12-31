@@ -266,7 +266,12 @@ func _measure() -> bool:
 			if not _room.problem.is_empty():
 				return _fail(label + ": sample failed at frame %d" % frame)
 			if frame == int(_plan["stall_frame"]):
+				var stall_start := Time.get_ticks_usec()
 				OS.delay_msec(80)
+				var stall_end := Time.get_ticks_usec()
+				if _plan.get("deck_probe", false):
+					_record["stall_start_usec"] = stall_start
+					_record["stall_end_usec"] = stall_end
 			await RenderingServer.frame_post_draw
 			var boundary := Time.get_ticks_usec()
 			var count := Engine.get_frames_drawn()
