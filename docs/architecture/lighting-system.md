@@ -196,6 +196,14 @@ lit and a dark colour. Both follow the same rule: the lit one with the lamps alo
 sun as well. So a lamp never switches the per-pixel shadow on or off, and the edge of the sun's shadow does not jump when a
 lamp beside it fades to 0. Since #1861 the removal works in linear light: half of a captured 0.7 shows as 0.51 and not as 0.35.
 
+When a single OmniLight3D lights the view with no sun or spot lights, large flat world splats can use the same
+5×5 grid for the omni shadow. Each sample projects onto the splat plane and reads the corresponding hemisphere of the
+shadow atlas. The light mask, cluster membership, distance attenuation and unshadowed direct lighting still come from
+the splat center. The grid interpolates visibility. This preserves more of the shadow of a small caster than taking
+one shadow sample for the whole splat. Multiple omni lights, objects, unsuitable projections and exhausted grid space
+retain the center sample. The separate `shadow-poses` command of GS-ROOM-1 compares a moving mesh caster against
+mesh receivers in the same places.
+
 The numbers of this rule are tested on the shader source in `tests/ci/test_shader_host_numerics.py`, and the image in
 `tests/runtime/test_splat_shadow_light_energy.gd`.
 
