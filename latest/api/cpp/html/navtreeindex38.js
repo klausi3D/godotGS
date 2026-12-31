@@ -1,5 +1,10 @@
 var NAVTREEINDEX38 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ab36a889135d7d42a85f6e07cb8e9ab17":[1,0,3,2,2,2],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#abdbc0f96ce7d7ee687ffb6d147b4faf9":[0,0,4,2,2,8],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#abdbc0f96ce7d7ee687ffb6d147b4faf9":[1,0,3,2,2,8],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ac761ce1f772d0350c496089b6834f8b7":[0,0,4,2,2,4],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ac761ce1f772d0350c496089b6834f8b7":[1,0,3,2,2,4],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ad7387ddacf851513767d762d473e6cd0":[0,0,4,2,2,7],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ad7387ddacf851513767d762d473e6cd0":[1,0,3,2,2,7],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html#ade0304588c130e554bd478c5e18417a6":[0,0,4,2,2,5],
@@ -244,10 +249,5 @@ var NAVTREEINDEX38 =
 "structGaussianRenderFrame_1_1FrameTimingSample.html#aa04966ee6a2b93e85852dd29336c7f96":[1,0,4,3,2],
 "structGaussianRenderFrame_1_1FrameTimingSample.html#ab39255ca868f1f49add298702c3bede6":[0,0,5,3,3],
 "structGaussianRenderFrame_1_1FrameTimingSample.html#ab39255ca868f1f49add298702c3bede6":[1,0,4,3,3],
-"structGaussianRenderFrame_1_1FrameTimingSample.html#acaee4c2558335d83fc16f15b2438fa1b":[0,0,5,3,4],
-"structGaussianRenderFrame_1_1FrameTimingSample.html#acaee4c2558335d83fc16f15b2438fa1b":[1,0,4,3,4],
-"structGaussianRenderFrame_1_1FrameTimingSample.html#aeb3c9e0c4cd13fc54e580a4c560f2d3b":[0,0,5,3,1],
-"structGaussianRenderFrame_1_1FrameTimingSample.html#aeb3c9e0c4cd13fc54e580a4c560f2d3b":[1,0,4,3,1],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html":[0,0,5,0],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html":[1,0,4,0]
+"structGaussianRenderFrame_1_1FrameTimingSample.html#acaee4c2558335d83fc16f15b2438fa1b":[0,0,5,3,4]
 };

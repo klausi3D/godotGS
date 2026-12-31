@@ -1,5 +1,10 @@
 var NAVTREEINDEX31 =
 {
+"structChunkQuantizationRuntimeParams.html#acf1e09f70d0ff64ef3f4de9b1a9f54c8":[1,0,66,0],
+"structChunkQuantizationRuntimeParams.html#ae5ef4404b013be579fbd725f5a7f0831":[1,0,66,1],
+"structComputeCapabilityProbe.html":[1,0,69],
+"structComputeCapabilityProbe.html#a017eeaa34586492705f98b4a2cbfa060":[1,0,69,5],
+"structComputeCapabilityProbe.html#a1ee2aee13b2dc832cd2524729de387f8":[1,0,69,2],
 "structComputeCapabilityProbe.html#a283b5e68ded4b3afe9e656700381a05d":[1,0,69,6],
 "structComputeCapabilityProbe.html#a4652412d63d0f576c713c838f15431b2":[1,0,69,4],
 "structComputeCapabilityProbe.html#a7584d5f85cfb159a946da075765ea9a5":[1,0,69,8],
@@ -244,10 +249,5 @@ var NAVTREEINDEX31 =
 "structGPUCuller_1_1CullingSummary.html#a7fe6cf2cd551aaa6a6991325130fabed":[1,0,146,4,7],
 "structGPUCuller_1_1CullingSummary.html#a8d6929df70957d0dac760b4d982ea5e2":[1,0,146,4,6],
 "structGPUCuller_1_1CullingSummary.html#a921072085e859c89a4fbf57f6cb2c20f":[1,0,146,4,4],
-"structGPUCuller_1_1CullingSummary.html#a9e617d5b2062df11f2f8b0b49825517c":[1,0,146,4,8],
-"structGPUCuller_1_1CullingSummary.html#aa1de80ef52678d1d26c1742d1acc5947":[1,0,146,4,1],
-"structGPUCuller_1_1CullingSummary.html#aa9f7106ce1342c9b026f5bececce9462":[1,0,146,4,5],
-"structGPUCuller_1_1CullingSummary.html#aeb4278e4428de5e7ec79a2a6b1df3b1e":[1,0,146,4,0],
-"structGPUCuller_1_1CullingSummary.html#af9439cc725677293ce36d5e1ada1bd8c":[1,0,146,4,9],
-"structGPUCuller_1_1InstancePipelineInputs.html":[1,0,146,3]
+"structGPUCuller_1_1CullingSummary.html#a9e617d5b2062df11f2f8b0b49825517c":[1,0,146,4,8]
 };

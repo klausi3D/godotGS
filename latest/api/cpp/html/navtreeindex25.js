@@ -1,5 +1,8 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a76e241213c4d35bc36d98de27f9821e7":[0,0,12,0,12],
+"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#aa0127815ac941876da1579b8048ddb84":[0,0,12,0,8],
+"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#ab69c2bdf4111bc0616e63505a6de1fca":[0,0,12,0,15],
 "namespaceGaussianSplatting_1_1ComputeInfrastructure.html#ab73496c57820b8d001d6c25f9e978ade":[0,0,12,0,9],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html":[0,0,12,2],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a07d2ebc7d843be2821ed2085ce182f15":[0,0,12,2,20],
@@ -246,8 +249,5 @@ var NAVTREEINDEX25 =
 "namespacegs__hlod.html#a09411da063f05a8f69f9255e873c6b89":[0,0,22,54],
 "namespacegs__hlod.html#a139177d5969985d1282310a5966ed47f":[0,0,22,57],
 "namespacegs__hlod.html#a146cf01b9e5ec4025f3d9c1895486c73":[0,0,22,52],
-"namespacegs__hlod.html#a17f92bd9d3fff056729845076de7c108":[0,0,22,69],
-"namespacegs__hlod.html#a249c506f5d8bac56253d9996c92c2651":[0,0,22,79],
-"namespacegs__hlod.html#a2a3fbb9e9f9bb7e22ee362e8a9fc30f0":[0,0,22,71],
-"namespacegs__hlod.html#a2c3ebe3ec0f382ce31676f29a6d49add":[0,0,22,50]
+"namespacegs__hlod.html#a17f92bd9d3fff056729845076de7c108":[0,0,22,69]
 };

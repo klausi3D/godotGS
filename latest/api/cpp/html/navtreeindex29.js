@@ -1,5 +1,8 @@
 var NAVTREEINDEX29 =
 {
+"namespacemembers_func_c.html":[0,1,1,3],
+"namespacemembers_func_d.html":[0,1,1,4],
+"namespacemembers_func_e.html":[0,1,1,5],
 "namespacemembers_func_f.html":[0,1,1,6],
 "namespacemembers_func_g.html":[0,1,1,7],
 "namespacemembers_func_h.html":[0,1,1,8],
@@ -246,8 +249,5 @@ var NAVTREEINDEX29 =
 "render__performance__types_8h_source.html":[2,0,0,0,11,0,4],
 "render__pipeline__io__types_8h.html":[2,0,0,0,11,0,5],
 "render__pipeline__io__types_8h_source.html":[2,0,0,0,11,0,5],
-"render__pipeline__stages_8cpp.html":[2,0,0,0,11,84],
-"render__pipeline__stages_8h.html":[2,0,0,0,11,85],
-"render__pipeline__stages_8h_source.html":[2,0,0,0,11,85],
-"render__quality__orchestrator_8cpp.html":[2,0,0,0,11,86]
+"render__pipeline__stages_8cpp.html":[2,0,0,0,11,84]
 };
