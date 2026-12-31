@@ -7,7 +7,7 @@ extends SceneTree
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const REGION := AABB(Vector3(-1, -1, -8), Vector3(2, 2, 8))
-const STAGES := ["cold_hit", "blocked", "unblocked", "miss", "cold_miss", "preloaded"]
+const STAGES := ["cold_hit", "blocked", "unblocked", "miss", "cold_miss", "preloaded", "switch_off"]
 
 var _report := GsRuntimeReport.new("Splat Switch Interaction")
 var _director: Object = Engine.get_singleton("GaussianSplatSceneDirector")
@@ -106,7 +106,7 @@ func _expect(stage: String, collider: Node3D, distance: float, partial: bool, pr
 		return false
 	if not is_equal_approx(_answer.distance, distance) or not _answer.position.is_equal_approx(Vector3(0, 0, -distance)):
 		return false
-	if _answer.splat_index != (0 if hit else -1) or _presses != presses or _lamp.visible != (presses == 1):
+	if _answer.splat_index != (0 if hit else -1) or _presses != presses or _lamp.visible != (presses % 2 == 1):
 		return false
 	_report.ok()
 	return true
@@ -141,4 +141,7 @@ func _exercise() -> String:
 		return "No independent cold region preparation"
 	if not _expect("preloaded", obstacle, 4.0, false, 1):
 		return "The first query after preparation must already see the obstacle"
+	obstacle.free()
+	if not _expect("switch_off", _button, 6.0, false, 2):
+		return "A second unobstructed press must turn the lamp off"
 	return ""
