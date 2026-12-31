@@ -892,7 +892,8 @@ class CapturedLightShareNumerics(unittest.TestCase):
                 receiver, previous = empty(), 0.0
                 for index in order:
                     visibility, atten, loss = (0.5, attenuation, removed) if index == 0 else (0.0, 0.25, 0.25)
-                    _, receiver = consider(receiver, glsl.U32(index), visibility, atten, loss, previous)
+                    # The host evaluator updates inout structs in place.
+                    consider(receiver, glsl.U32(index), visibility, atten, loss, previous)
                     previous = max(previous, loss)
                 self.assertEqual((receiver.index, receiver.score, receiver.visibility, receiver.attenuation,
                                   receiver.other_occlusion), (1, 4.0, 0.0, 0.25, removed))
