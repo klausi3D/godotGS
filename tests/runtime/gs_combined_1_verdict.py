@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""GS-COMBINED-1 verdict: pure, fail-closed evaluation of a captured run record.
+"""GS-COMBINED-1 verdict: fail-closed evaluation of a captured run record and its PNGs.
 
 Spec: `docs/architecture/adr-one-route-many-producers.md` section 9 (#1306). The
 GPU harness (`tests/runtime/gs_combined_1_harness.gd`) renders the combined
 game scene -- a streamed world, 32 movable splat objects, a pick target, an
 animated skinned mesh character, one directional and four omni lights with
 shadows -- for 600 fixed-timestep frames and writes one JSON *record* per
-variant. This module turns a record into a verdict. It never touches a GPU,
+variant. V1 requires the 24 split screenshots beside the record (NumPy and Pillow).
+This module turns the evidence into a verdict. It never touches a GPU,
 so every rule here is unit-tested (`tests/runtime/test_gs_combined_1_verdict.py`).
 
 Fail-closed rule (ADR 9.3). A missing key, a stale frame serial, a NaN, an
@@ -153,7 +154,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("P1", "performance", FAMILY_MIN_FRAMES, "frame-coherent p95 against GR-15 (report-only)"),
     ("P2", "performance", FAMILY_MIN_FRAMES, "frame-coherent p99 against GR-15 (report-only)"),
     ("P3", "performance", FAMILY_MIN_FRAMES, "HARD: timing complete for >= 99 % of frames, no stale timestamp reported valid"),
-    ("V1", "multi_view", FAMILY_MIN_FRAMES, "split screen: A1-A4 per half (variant job)"),
+    ("V1", "multi_view", FAMILY_MIN_FRAMES, "split screen: A1-A4 per half and both displayed panels at eight frames"),
 )
 ASSERTION_IDS = tuple(a[0] for a in ASSERTIONS)
 REPORT_ONLY = frozenset({"P1", "P2"})
@@ -1262,7 +1263,20 @@ def _split_frame_codes(frame, side, index, viewport, black, observed):
     return codes
 
 
-def _eval_v1(record, frames, fresh) -> Tuple[int, List[str], Dict[str, Any]]:
+def _panel_result(record, panel_dir):
+    if panel_dir is None:
+        return {"status": "MISSING", "error": "no split screenshot directory"}
+    try:
+        import gs_combined_1_panels as panels
+    except ImportError as error:
+        return {"status": "INVALID", "error": str(error)}
+    try:
+        return panels.check_record(record, panel_dir)
+    except panels.EVIDENCE_ERRORS as error:
+        return {"status": "INVALID", "error": str(error)}
+
+
+def _eval_v1(record, frames, fresh, panel_dir) -> Tuple[int, List[str], Dict[str, Any]]:
     split = record.get("split_screen")
     if split is None:
         return 0, ["missing:split_screen_job"], {}
@@ -1340,7 +1354,17 @@ def _eval_v1(record, frames, fresh) -> Tuple[int, List[str], Dict[str, Any]]:
     evaluated = min(n for view in counts for n in view.values())
     gaps = [f"view{side}:{aid}:coverage:below_minimum" for side, view in enumerate(counts)
             for aid, n in view.items() if n < FAMILY_MIN_FRAMES]
-    detail = {"viewport_ids": ids, "coverage": counts, "code_frames": errors, "failing_frames": len(failed)}
+    result = _panel_result(record, panel_dir)
+    panels = result.get("panels", [])
+    if result["status"] == "MISMATCH" and any(not p["match"] for p in panels):
+        for index in {p["frame"] for p in panels if not p["match"]}:
+            fail(index, "value:split_panels")
+    elif result["status"] != "MATCH" or not panels:
+        gaps.append("missing:split_panels" if result["status"] == "MISSING" else "invalid:split_panels")
+    detail = {"viewport_ids": ids, "coverage": counts, "code_frames": errors, "failing_frames": len(failed),
+              "panel_status": result["status"], "panels": panels}
+    if "error" in result:
+        detail["panel_error"] = result["error"]
     return evaluated, sorted(list(errors) + gaps), detail
 
 
@@ -1355,7 +1379,8 @@ def _log_codes(log_text: Optional[str]) -> List[str]:
 # Evaluation and classification.
 
 
-def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict[str, Dict[str, Any]]:
+def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str], *,
+                        panel_dir: Optional[Path] = None) -> Dict[str, Dict[str, Any]]:
     """Raw per-assertion results: evaluated frame count, failure codes, detail."""
     results: Dict[str, Dict[str, Any]] = {}
     shape = validate_record_shape(record)
@@ -1399,7 +1424,7 @@ def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict
         elif aid in ("P1", "P2", "P3"):
             evaluated, codes, detail = _eval_p(aid, record, timings)
         elif aid == "V1":
-            evaluated, codes, detail = _eval_v1(record, frames, fresh)
+            evaluated, codes, detail = _eval_v1(record, frames, fresh, panel_dir)
             failing = detail.get("failing_frames", 0)
             if record.get("split_screen") is not None:
                 codes = sorted(set(codes) | set(_log_codes(log_text)))
@@ -1537,11 +1562,24 @@ def classify(results: Dict[str, Dict[str, Any]], blocked: Dict[str, Dict[str, An
     return out
 
 
+def load_record(path: Path) -> Dict[str, Any]:
+    def unique_keys(items):
+        result = dict(items)
+        if len(result) != len(items):
+            raise ValueError("duplicate JSON key")
+        return result
+
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"missing or linked {path.name}")
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
+
+
 def verdict(record: Dict[str, Any], expectations: Dict[str, Dict[str, Dict[str, Any]]],
-            log_text: Optional[str], notes: Optional[Dict[str, Dict[str, str]]] = None) -> Dict[str, Any]:
+            log_text: Optional[str], notes: Optional[Dict[str, Dict[str, str]]] = None, *,
+            panel_dir: Optional[Path] = None) -> Dict[str, Any]:
     variant = record.get("variant") if isinstance(record, dict) else None
     blocked = expectations.get(variant, {}) if variant in VARIANTS else {}
-    rows = classify(evaluate_assertions(record, log_text), blocked)
+    rows = classify(evaluate_assertions(record, log_text, panel_dir=panel_dir), blocked)
     for aid, note in ((notes or {}).get(variant) or {}).items():
         rows[aid]["note"] = note
     counts = {state: sum(1 for r in rows.values() if r["state"] == state) for state in STATES}
@@ -1719,6 +1757,11 @@ def markdown_table(verdicts: Sequence[Dict[str, Any]]) -> str:
         fr = v.get("freshness") or {}
         lines.append(f"Variant {v['variant']}: fresh frames {fr.get('fresh_frames')}/{fr.get('required')} "
                      f"(serial {fr.get('serial_key')}, stale {fr.get('stale_frames')})")
+        window = v["assertions"]["V1"]["detail"]
+        if "panel_status" in window:
+            checks = window["panels"]
+            lines.append(f"Variant {v['variant']}: V1 window {window['panel_status']} "
+                         f"({sum(p['match'] for p in checks)}/{len(checks)} measured panels matched)")
         timing = v["assertions"]["P3"]["detail"]
         if timing:
             lines.append(f"Variant {v['variant']}: P3 {timing['complete_frames']}/{FRAMES_REQUIRED} matched. "
@@ -1746,9 +1789,9 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
     notes = load_notes(raw_expectations)
     verdicts = []
     for index, path in enumerate(args.record):
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = load_record(path)
         log_text = args.log[index].read_text(encoding="utf-8", errors="replace") if index < len(args.log) else None
-        result = verdict(record, expectations, log_text, notes)
+        result = verdict(record, expectations, log_text, notes, panel_dir=path.absolute().parent)
         if args.controls:
             result["controls"] = run_controls(record, log_text)
         verdicts.append(result)
