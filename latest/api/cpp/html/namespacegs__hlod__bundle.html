@@ -144,6 +144,7 @@ Functions</h2></td></tr>
 <tr class="memitem:ad66ec887a0ee65c17dd3418121fc4a2d" id="r_ad66ec887a0ee65c17dd3418121fc4a2d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad66ec887a0ee65c17dd3418121fc4a2d">object_tail_pages</a> (uint64_t p_pages, uint32_t p_percent)</td></tr>
 <tr class="memitem:a8c54fd38cbbaba9b9ce02489c4160d19" id="r_a8c54fd38cbbaba9b9ce02489c4160d19"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__bundle_1_1ObjectTailPlacement.html">ObjectTailPlacement</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8c54fd38cbbaba9b9ce02489c4160d19">place_object_tail</a> (uint64_t p_total_node_pages, uint64_t p_page_budget, uint32_t p_percent)</td></tr>
 <tr class="memitem:ade51593e63eddf31e162636293a10fce" id="r_ade51593e63eddf31e162636293a10fce"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ade51593e63eddf31e162636293a10fce">packed_projection_indices_fit</a> (uint32_t p_atlas, uint32_t p_draw_bound, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region)</td></tr>
+<tr class="memitem:a0ebb07a3ad9a5f3d080c9b394a7bd82d" id="r_a0ebb07a3ad9a5f3d080c9b394a7bd82d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0ebb07a3ad9a5f3d080c9b394a7bd82d">can_reuse_instance_region</a> (const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_prepared, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_candidate, const LocalVector&lt; uint64_t &gt; &amp;p_held_out)</td></tr>
 <tr class="memitem:a3b584f5a796f2a4fe8de8d645f053a13" id="r_a3b584f5a796f2a4fe8de8d645f053a13"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3b584f5a796f2a4fe8de8d645f053a13">dense_id_for_asset</a> (uint64_t p_asset_id, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region)</td></tr>
 <tr class="memitem:a84ea7cd0bbb53ca7859883b6ba584688" id="r_a84ea7cd0bbb53ca7859883b6ba584688"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a84ea7cd0bbb53ca7859883b6ba584688">tally_rows</a> (const <a class="el" href="structgs__hlod__bundle_1_1Rows.html">Rows</a> &amp;p_rows, <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;r_region)</td></tr>
 <tr class="memitem:a461196fc677f4afb6399acc8052ef838" id="r_a461196fc677f4afb6399acc8052ef838"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a461196fc677f4afb6399acc8052ef838">visible_chunk_capacity</a> (uint64_t p_node_count, bool p_relative, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region)</td></tr>
@@ -497,6 +498,40 @@ Variables</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_region</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0ebb07a3ad9a5f3d080c9b394a7bd82d" name="a0ebb07a3ad9a5f3d080c9b394a7bd82d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0ebb07a3ad9a5f3d080c9b394a7bd82d">&#9670;&#160;</a></span>can_reuse_instance_region()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_bundle::can_reuse_instance_region </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_prepared</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_candidate</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const LocalVector&lt; uint64_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_held_out</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

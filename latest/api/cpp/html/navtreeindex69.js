@@ -1,5 +1,12 @@
 var NAVTREEINDEX69 =
 {
+"structgs__shadow__caster_1_1FrameRecord.html#a9d63c801fb6e940d3014681cf78494e4":[0,0,48,0,17],
+"structgs__shadow__caster_1_1FrameRecord.html#a9d63c801fb6e940d3014681cf78494e4":[1,0,34,0,17],
+"structgs__shadow__caster_1_1FrameRecord.html#ab33c75284ac56c7b0b3b6e6df4dba5ce":[0,0,48,0,18],
+"structgs__shadow__caster_1_1FrameRecord.html#ab33c75284ac56c7b0b3b6e6df4dba5ce":[1,0,34,0,18],
+"structgs__shadow__caster_1_1FrameRecord.html#ab6838c4b55d7ba14c2c7b7fff3d517ef":[0,0,48,0,1],
+"structgs__shadow__caster_1_1FrameRecord.html#ab6838c4b55d7ba14c2c7b7fff3d517ef":[1,0,34,0,1],
+"structgs__shadow__caster_1_1FrameRecord.html#ac3ec46fb2a4e1fe68e8c06a57eaf7826":[0,0,48,0,2],
 "structgs__shadow__caster_1_1FrameRecord.html#ac3ec46fb2a4e1fe68e8c06a57eaf7826":[1,0,34,0,2],
 "structgs__shadow__caster_1_1FrameRecord.html#ac7642282557588f68ec8edd1f5bd023e":[0,0,48,0,5],
 "structgs__shadow__caster_1_1FrameRecord.html#ac7642282557588f68ec8edd1f5bd023e":[1,0,34,0,5],
@@ -242,12 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__shadow__face__cull_1_1ListStats.html#a1313d752384111d5e34c81349c0fa8e6":[0,0,49,3,0],
 "structgs__shadow__face__cull_1_1ListStats.html#a1313d752384111d5e34c81349c0fa8e6":[1,0,35,3,0],
 "structgs__shadow__face__cull_1_1ListStats.html#a1f2b1051343ca6f6020b80f4ee7e91a9":[0,0,49,3,2],
-"structgs__shadow__face__cull_1_1ListStats.html#a1f2b1051343ca6f6020b80f4ee7e91a9":[1,0,35,3,2],
-"structgs__shadow__face__cull_1_1ListStats.html#a2440f70af84849e9019edaa524635df5":[0,0,49,3,5],
-"structgs__shadow__face__cull_1_1ListStats.html#a2440f70af84849e9019edaa524635df5":[1,0,35,3,5],
-"structgs__shadow__face__cull_1_1ListStats.html#a4337dc2f74dc6bb5958715031ba5bc87":[0,0,49,3,3],
-"structgs__shadow__face__cull_1_1ListStats.html#a4337dc2f74dc6bb5958715031ba5bc87":[1,0,35,3,3],
-"structgs__shadow__face__cull_1_1ListStats.html#a90efda1041668e21c481d82bc1954d3c":[0,0,49,3,4],
-"structgs__shadow__face__cull_1_1ListStats.html#a90efda1041668e21c481d82bc1954d3c":[1,0,35,3,4],
-"structgs__shadow__face__cull_1_1ListStats.html#abe870847cb7f287420d19e992787c1a1":[0,0,49,3,1]
+"structgs__shadow__face__cull_1_1ListStats.html#a1f2b1051343ca6f6020b80f4ee7e91a9":[1,0,35,3,2]
 };

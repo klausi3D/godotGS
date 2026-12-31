@@ -35,6 +35,7 @@ var namespacegs__hlod__bundle =
     [ "append_instance_draws", "namespacegs__hlod__bundle.html#ad739b0403060b68c090f07981bdd0b2c", null ],
     [ "bundle_bytes", "namespacegs__hlod__bundle.html#a9ecd045189c49de7045e04f9f2f4bb9d", null ],
     [ "bundle_bytes", "namespacegs__hlod__bundle.html#a851658f14e579b533b96e30e59fbca30", null ],
+    [ "can_reuse_instance_region", "namespacegs__hlod__bundle.html#a0ebb07a3ad9a5f3d080c9b394a7bd82d", null ],
     [ "contract_change_reason_name", "namespacegs__hlod__bundle.html#a7abe2ccb93206b8223b43edd38b1da02", null ],
     [ "creation_host_staged_bytes", "namespacegs__hlod__bundle.html#af9f720af74313a654566d6ebebb0157e", null ],
     [ "dense_id_for_asset", "namespacegs__hlod__bundle.html#ac12c9dcf8bad844866d0e79a1277306b", null ],

@@ -1,5 +1,6 @@
 var NAVTREEINDEX32 =
 {
+"structGPUCuller_1_1CullingSummary.html#aeb4278e4428de5e7ec79a2a6b1df3b1e":[1,0,146,4,0],
 "structGPUCuller_1_1CullingSummary.html#af9439cc725677293ce36d5e1ada1bd8c":[1,0,146,4,9],
 "structGPUCuller_1_1InstancePipelineInputs.html":[1,0,146,3],
 "structGPUCuller_1_1InstancePipelineInputs.html#a313a96f37decfb096c500c0ab780dbfb":[1,0,146,3,6],
@@ -248,6 +249,5 @@ var NAVTREEINDEX32 =
 "structGaussianRenderDebug_1_1DebugConfig.html":[1,0,2,2],
 "structGaussianRenderDebug_1_1DebugConfig.html#a40f5c03220e32621e6e539f53c07d6ee":[0,0,3,2,0],
 "structGaussianRenderDebug_1_1DebugConfig.html#a40f5c03220e32621e6e539f53c07d6ee":[1,0,2,2,0],
-"structGaussianRenderDebug_1_1DebugConfigBase.html":[0,0,3,1],
-"structGaussianRenderDebug_1_1DebugConfigBase.html":[1,0,2,1]
+"structGaussianRenderDebug_1_1DebugConfigBase.html":[0,0,3,1]
 };

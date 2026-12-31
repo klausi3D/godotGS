@@ -1,5 +1,6 @@
 var NAVTREEINDEX54 =
 {
+"structInstanceAssetRegistration.html#a39cafddef6a1338469d97e83a8859d50":[1,0,179,2],
 "structInstanceAssetRegistration.html#abdf30a815af65dcf4177e41b1edabf7a":[1,0,179,0],
 "structInstanceAssetRegistration.html#ae2d7607fc642432a080fd4dd8c13bacd":[1,0,179,1],
 "structInstanceCullParamsGPU.html":[1,0,180],
@@ -248,6 +249,5 @@ var NAVTREEINDEX54 =
 "structOutputCopyResult.html#abd341153aabdc38988713c1dc9a816b4":[1,0,206,1],
 "structOverflowAutoTuneConfig.html":[1,0,207],
 "structOverflowAutoTuneConfig.html#a1119390eeff1a3bb2ce451f3bf02b84e":[1,0,207,13],
-"structOverflowAutoTuneConfig.html#a123e14670e7e0ebf79e1d948566d7d2c":[1,0,207,2],
-"structOverflowAutoTuneConfig.html#a52e0831a4b4889620c030fc6f06b64d0":[1,0,207,12]
+"structOverflowAutoTuneConfig.html#a123e14670e7e0ebf79e1d948566d7d2c":[1,0,207,2]
 };

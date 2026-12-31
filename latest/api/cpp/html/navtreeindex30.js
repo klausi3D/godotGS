@@ -1,5 +1,6 @@
 var NAVTREEINDEX30 =
 {
+"render__pipeline__stages_8h.html":[2,0,0,0,11,85],
 "render__pipeline__stages_8h_source.html":[2,0,0,0,11,85],
 "render__quality__orchestrator_8cpp.html":[2,0,0,0,11,86],
 "render__quality__orchestrator_8h.html":[2,0,0,0,11,87],
@@ -248,6 +249,5 @@ var NAVTREEINDEX30 =
 "structChunkQuantizationRuntimeParams.html#a22a0cbadbff4b39dad31322ad6ec6b12":[1,0,66,2],
 "structChunkQuantizationRuntimeParams.html#a87ef176272d03c0a42d0a8b1a1897d84":[1,0,66,3],
 "structChunkQuantizationRuntimeParams.html#acf1e09f70d0ff64ef3f4de9b1a9f54c8":[1,0,66,0],
-"structChunkQuantizationRuntimeParams.html#ae5ef4404b013be579fbd725f5a7f0831":[1,0,66,1],
-"structComputeCapabilityProbe.html":[1,0,69]
+"structChunkQuantizationRuntimeParams.html#ae5ef4404b013be579fbd725f5a7f0831":[1,0,66,1]
 };

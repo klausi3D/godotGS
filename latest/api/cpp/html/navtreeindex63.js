@@ -1,5 +1,6 @@
 var NAVTREEINDEX63 =
 {
+"structgs__hlod__auto__route_1_1WorldInputs.html#a24e77a43e0ee693fc5f229ed4eb69e83":[0,0,23,0,3],
 "structgs__hlod__auto__route_1_1WorldInputs.html#a24e77a43e0ee693fc5f229ed4eb69e83":[1,0,16,0,3],
 "structgs__hlod__auto__route_1_1WorldInputs.html#a3c9258f020707c71018b567c3b770439":[0,0,23,0,1],
 "structgs__hlod__auto__route_1_1WorldInputs.html#a3c9258f020707c71018b567c3b770439":[1,0,16,0,1],
@@ -248,6 +249,5 @@ var NAVTREEINDEX63 =
 "structgs__hlod__budget_1_1ViewTextureLayout.html#ab99fd741b8a45dd66fe27f0158a86861":[0,0,24,13,7],
 "structgs__hlod__budget_1_1ViewTextureLayout.html#ab99fd741b8a45dd66fe27f0158a86861":[1,0,17,13,7],
 "structgs__hlod__budget_1_1ViewTextureLayout.html#acb42c3ddea420883856eff0c890739ed":[0,0,24,13,0],
-"structgs__hlod__budget_1_1ViewTextureLayout.html#acb42c3ddea420883856eff0c890739ed":[1,0,17,13,0],
-"structgs__hlod__budget_1_1ViewTextureLayout.html#ae149b27308680cbd3c7bc3eef798aa98":[0,0,24,13,6]
+"structgs__hlod__budget_1_1ViewTextureLayout.html#acb42c3ddea420883856eff0c890739ed":[1,0,17,13,0]
 };
