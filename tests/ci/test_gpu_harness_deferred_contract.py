@@ -533,9 +533,10 @@ def _batch_membership(tests, batches):
     return runs, excluded
 
 
-# The batches split from WorldSceneTree: name -> (what every case name of it says, its tag).
+# The batches split from WorldSceneTree, or from one of these: name -> (what every case name of it says, its tag).
 SPLIT_WORLD_BATCHES = {
     "RouteBudgetSceneTree": ("route budget:", "[RouteBudget]"),
+    "KeptGridSceneTree": ("kept grid:", "[KeptGrid]"),
     "StreamedPromiseSceneTree": ("streamed promise:", "[StreamedPromise]"),
     "RecordStorageSceneTree": ("record storage:", "[RecordStorage]"),
 }
