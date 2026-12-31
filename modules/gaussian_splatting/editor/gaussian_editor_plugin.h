@@ -21,6 +21,7 @@
 #include "gaussian_world_transform_plugin.h"
 #include "gaussian_world_file_plugin.h"
 
+class Button;
 class Label;
 class GaussianSplatNode3D;
 class GaussianThumbnailGenerator;
@@ -52,6 +53,10 @@ private:
 
     // Gizmo plugin for 3D visualization
     Ref<GaussianSplatGizmoPlugin> gizmo_plugin;
+    Button *box_button = nullptr;
+    bool box_click = false;
+    void _toggle_box(bool p_enabled);
+    void _update_box_button();
 
     Ref<GaussianDataInspectorPlugin> data_inspector_plugin;
     Ref<GaussianRendererInspectorPlugin> renderer_inspector_plugin;
@@ -130,6 +135,7 @@ public:
     virtual void edit(Object *p_object) override;
     virtual bool handles(Object *p_object) const override;
     virtual void make_visible(bool p_visible) override;
+    AfterGUIInput forward_3d_gui_input(Camera3D *p_camera, const Ref<InputEvent> &p_event) override;
 
     void register_inspector_stats(ObjectID p_node_id, Label *p_label);
     void unregister_inspector_stats(Label *p_label);
