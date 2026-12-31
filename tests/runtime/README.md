@@ -172,8 +172,14 @@ chunk-streamed world) and B (the same content as a V4 paged HLOD world). Pieces:
 - `gs_combined_1_harness.gd` renders 600 fixed-step frames and writes a record of what
   each frame showed and what the renderer said (`test_gs_combined_1_variant_{a,b}.gd`
   select the variant; `gs_combined_1_project/project.godot` is the pinned settings file);
-- `gs_combined_1_verdict.py` judges the record, fail-closed, and runs the six forcing
-  controls on it (unit-tested by `test_gs_combined_1_verdict.py` in `--guard-only`);
+- `gs_combined_1_verdict.py` judges the record and screenshots and runs the forcing
+  controls on the record (unit-tested by `test_gs_combined_1_verdict.py` in `--guard-only`).
+- V1 requires **NumPy and Pillow**. In each variant it checks A1–A4 on each view for the
+  600-frame split sequence. At eight sample frames `gs_combined_1_panels.py` compares the
+  two displayed halves to their source views. Keep all 24 split PNGs beside `record.json`
+  in its `A` or `B` directory for replay. The source images have recorded digests. The
+  window comparison cannot tell apart identical draws. The measurements are in
+  `assertions.V1.detail.panels` in `verdict.json`;
 - `gs_combined_1_expectations.json` lists each assertion that is blocked today, with its
   issue and the exact failure codes the block covers;
 - `gs_combined_1_gpu_state.py` records the machine during each variant in `gpu_state.json`

@@ -50,9 +50,8 @@ What the two checks enforce, and what is only process, is in
 
 ## Next required check: `GS-COMBINED-1` (not required today, must not be set yet)
 
-`GS-COMBINED-1 Gate` (`.github/workflows/gs_combined_1.yml`) renders the game scene and judges it. It has never
-passed (661 runs up to 2026-12-25). This section says what has to be true before it may block merges, and how to switch
-it on then.
+`GS-COMBINED-1 Gate` (`.github/workflows/gs_combined_1.yml`) renders the game scene and judges it.
+This section says what has to be true before it may block merges and how to switch it on then.
 
 **The name to require is `GS-COMBINED-1`**, with app GitHub Actions (`app_id` 15368). It is the `name:` of the status
 job. The job's id, `gs-combined-1`, is not a check: requiring it blocks every merge, because nothing ever reports it.
@@ -61,12 +60,13 @@ The jobs `GS-COMBINED-1 GPU execution (self-hosted Linux GPU)` and `Build optimi
 
 All of this must be true first:
 
-1. The owner has decided the three rows that cannot become green by themselves (2026-12-25; the reasons are in
-   `tests/runtime/gs_combined_1_expectations.json`):
-   - For S1 the owner decided on 2026-12-28 to accept each lamp's last shadow drawing at rest and require a redraw
-     when an object moves. See [the S1 decision](../architecture/adr-one-route-many-producers.md#93-assertions-every-frame-unless-stated).
-   - A6 compares colours in pixels that show two surfaces. Without a new rule it stays red.
-   - V1 (split screen) has no job. It must be built, or taken out of the required version.
+1. The owner has settled the remaining assertion rules and both variants pass them.
+   - S1 accepts each lamp's last shadow drawing at rest and requires a redraw when a caster moves.
+     See [the S1 decision](../architecture/adr-one-route-many-producers.md#93-assertions-every-frame-unless-stated).
+   - A6 still needs a decision on pixels that show two surfaces. See the notes in
+     `tests/runtime/gs_combined_1_expectations.json`.
+   - Both variants run V1 in the same GPU job. V1 checks A1–A4 on each view and compares both halves of
+     the displayed window with their source images at eight frames. Missing, swapped or empty panels fail V1.
 2. The gate is met in both variants on `master` in five nightly runs in a row (proposed number): `gate_met` is `true` and
    the expectations file blocks nothing. No limit and no rule was changed without the owner's written decision; the
    decisions of point 1 are such decisions.

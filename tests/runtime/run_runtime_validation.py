@@ -1684,9 +1684,11 @@ def _classify_gs_combined_1(result: TestResult) -> TestResult:
         raw_expectations = json.loads(GS_COMBINED_1_EXPECTATIONS.read_text(encoding="utf-8"))
         expectations = module.load_expectations(raw_expectations)
         notes = module.load_notes(raw_expectations)
-        record = json.loads(Path(record_path).read_text(encoding="utf-8"))
+        record = module.load_record(Path(record_path))
+        if record.get("variant") != variant:
+            raise ValueError("record variant does not match the scenario")
         log_text = result.stdout + "\n" + result.stderr
-        verdict = module.verdict(record, expectations, log_text, notes)
+        verdict = module.verdict(record, expectations, log_text, notes, panel_dir=Path(record_path).absolute().parent)
         verdict["controls"] = module.run_controls(record, log_text)
     except Exception as exc:  # malformed record or expectations: a failure, never a skip
         result.status = "failed"

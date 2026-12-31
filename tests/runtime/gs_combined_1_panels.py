@@ -3,8 +3,8 @@
 
     python tests/runtime/gs_combined_1_panels.py tests/runtime/build/gs_combined_1/A/record.json
 
-Optional diagnostic requiring NumPy and Pillow. Exit 0 = match, 1 = pixel mismatch,
-2 = incomplete or invalid evidence. This does not evaluate V1. Only the two source
+V1 uses this comparison with NumPy and Pillow. The standalone command runs just
+the panel check. Exit 0 = match, 1 = mismatch, 2 = invalid evidence. Only the two source
 images have recorded RGBA8 digests. The window is checked by its placement and
 pixels, which cannot distinguish identical draws or authenticate a replaced run.
 """
@@ -25,17 +25,12 @@ import gs_combined_1_verdict as verdict
 
 # Closed sample set of gs_combined_1_harness.gd. Never infer it from surviving PNGs.
 SAMPLES = (0, 100, 199, 240, 300, 399, 450, 599)
+EVIDENCE_ERRORS = (OSError, SyntaxError, ValueError, Image.DecompressionBombError)
 
 
 def _require(condition, message):
     if not condition:
         raise ValueError(message)
-
-
-def _unique_keys(items):
-    result = dict(items)
-    _require(len(result) == len(items), "duplicate JSON key")
-    return result
 
 
 def _metadata(record, variant):
@@ -132,9 +127,12 @@ def _measure(window, eyes, index):
 
 
 def check(path):
-    folder = path.absolute().parent
     _require(path.name == "record.json", "expected record.json")
-    record = json.loads(_read(path), object_pairs_hook=_unique_keys)
+    return check_record(verdict.load_record(path), path.absolute().parent)
+
+
+def check_record(record, folder):
+    """Compare local PNGs against the exact record being judged for V1."""
     _require(isinstance(record, dict), "invalid record")
     views = _metadata(record, folder.name)
     panels = []
@@ -150,7 +148,8 @@ def check(path):
             _require(observed.setdefault(actual, key) == key, f"duplicate image at {name}")
             images.append(image)
         panels.extend(_measure(images[0], images[1:], i))
-    _require(len(panels) == 2 * len(SAMPLES), "missing panel measurements")
+    _require([(p["frame"], p["side"]) for p in panels] == [(i, s) for i in SAMPLES for s in (0, 1)],
+             "missing or duplicated panel measurements")
     return {"variant": folder.name, "status": "MATCH" if all(p["match"] for p in panels) else "MISMATCH",
             "panels": panels}
 
@@ -160,7 +159,7 @@ def main(argv=None):
     parser.add_argument("record", type=Path)
     try:
         result = check(parser.parse_args(argv).record)
-    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
+    except EVIDENCE_ERRORS as error:
         print(json.dumps({"status": "INVALID", "error": str(error)}))
         return 2
     print(json.dumps(result))
