@@ -107,7 +107,7 @@ TEST_CASE("[GaussianSplatting][Editor][SceneTree] Splat Box follows only the pic
         return;
     }
     asset->set_asset_type(GaussianSplatAsset::ASSET_TYPE_STATIC);
-    const Basis rotation(Vector3(0, 0, 1), Math_PI * 0.5);
+    const Basis rotation(Vector3(0, 0, 1), Math::PI / 2);
     const Transform3D transform(rotation.scaled(Vector3(2, 2, 2)), Vector3(1, 0, 0));
     GaussianSplatNode3D *a = scene.add(asset, transform);
     GaussianSplatNode3D *b = scene.add(asset, Transform3D(rotation, Vector3(-2, 1, 0)));
