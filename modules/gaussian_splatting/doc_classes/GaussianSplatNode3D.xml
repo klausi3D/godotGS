@@ -651,7 +651,8 @@
 		</member>
 		<member name="quality/preset" type="int" setter="set_quality_preset" getter="get_quality_preset" enum="GaussianSplatNode3D.QualityPreset" default="1">
 			Performance, Balanced and Quality set [member quality/lod_bias] and [member quality/max_splat_count]. While a named preset is active, it takes precedence over script writes to these two values. Custom starts with the current values. Project quality limits still apply.
-			Undoing a preset change in the Inspector restores the previous Custom values. Selecting Custom again starts from the active preset instead.
+			If you keep just one node selected throughout the edit, undoing a switch from Custom in the Inspector restores that node's previous bias and splat count.
+			Undo can lose individual values when editing several nodes at once or when the Inspector merges rapid dropdown changes across different nodes. For separate undo steps, select one node at a time and use the preset buttons in Gaussian Splat Overview.
 		</member>
 		<member name="quality/lod_bias" type="float" setter="set_lod_bias" getter="get_lod_bias" default="1.0">
 			LOD bias multiplier (0.1 to 4.0). With LOD enabled, the renderer multiplies the minimum screen size by this value and divides a positive [member quality/max_render_distance] by it. For example, a bias of [code]2[/code] reduces a 100 m per-splat limit to 50 m. Choose the Custom preset to edit this value.
