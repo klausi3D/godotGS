@@ -95,8 +95,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   still left out whole. A scene without a splat world may use the video memory that the renderer has for splats (60 % of the
   card), not only 512 MiB, unless the project sets `rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb`. A node
   that is not drawn shows a warning in the scene tree with the numbers and what to do, and the Output panel names it once.
-  One object needs about 110 MB more video memory for the higher limit. Scenes with more objects in view than before take
-  longer to draw, because the missing ones are there now. Set Custom and a lower `quality/max_splat_count` to go back.
+  The video memory for sorting follows the objects of the scene, so a small scene needs no more than before. Scenes with
+  more objects in view than before take longer to draw, because the missing ones are there now. Set Custom and a lower
+  `quality/max_splat_count` to go back.
 - **Placed splat objects keep more detail at a distance.** The default for
   `rendering/gaussian_splatting/lod/min_screen_size_pixels` drops from 1.5 to 1.0. Projects without a saved
   override inherit the new value and may draw more splats. Set it to 1.5 to restore the previous cutoff.
