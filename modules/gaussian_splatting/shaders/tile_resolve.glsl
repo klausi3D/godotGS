@@ -361,12 +361,12 @@ void main() {
             if (shadow_modulate_sh) {
                 gs_accumulate_clustered_omni_spot_sh_occlusion(cluster_offset, cluster_z, cluster_type_size,
                         max_cluster_element_count_div_32, view_pos, normal, shadow_sampling_enabled, light_mask,
-                        sh_occlusion);
+                        false, sh_occlusion);
             }
         } else {
             if (shadow_modulate_sh) {
                 gs_accumulate_unclustered_omni_spot_sh_occlusion(view_pos, normal, shadow_sampling_enabled,
-                        light_mask, sh_occlusion);
+                        light_mask, false, sh_occlusion);
             }
         }
 
