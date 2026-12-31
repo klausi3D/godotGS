@@ -4647,7 +4647,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(ledger.peak_bytes() <= limit, "route peak ", ledger.peak_bytes(), " over ", limit);
 }
 
-// The same for the scratch of a view: amortized colours need a buffer that the pair did not have when it took the spare space.
+// The same for the scratch of a view. A larger projection buffer than the pair needs makes room first (#1716), so the pair is
+// brought to an exact one: at a tight limit the full projection layout replaces the packed one. Amortized colours then need a
+// buffer that only the spare space can pay for.
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view that needs new scratch takes the spare atlas space of a shared pair") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	struct Features {
@@ -4655,27 +4657,39 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		~Features() { g_pipeline_feature_set = before; }
 	} features;
 	g_pipeline_feature_set.enable_sh_amortization = false;
+	g_pipeline_feature_set.enable_packed_stage_data = true;
 	settings.budget.set(256);
 	View view(target);
-	// 100,000 splats in view and the same with a quarter of slack need the same projection buffer (131,072): with a larger one
-	// held, that buffer would make the room and the spare space could stay (#1716).
-	SharedPair pair(target, view, 50000);
+	SharedPair pair(target, view, 26000); // Two copies in the atlas: 52,000 records, within the packed layout's 65,535.
 	if (!pair.failure.is_empty()) { FAIL(pair.failure); return; }
 	const auto &state = pair.renderer->get_resource_state();
 	const auto &ledger = state.hlod_route_ledger;
-	// Less room than the colours of the whole atlas need (4 bytes per record).
-	const uint64_t limit = ledger.total() + 64u * 1024u;
-	pair.renderer->test_set_hlod_route_limit_override(int64_t(limit));
-	CHECK(render_frame(pair.scene.tree, pair.renderer, target, view).object > 0);
-	REQUIRE_MESSAGE(state.hlod_instance_region.reserved_records == pair.reserved, "premise: the lower limit alone took the spare space");
+	const auto draws = [&]() { return render_frame(pair.scene.tree, pair.renderer, target, view).object > 0 && state.hlod_frame_active; };
+	uint64_t limit = 0;
+	const auto tighten = [&]() {
+		limit = ledger.total() + 64u * 1024u;
+		pair.renderer->test_set_hlod_route_limit_override(int64_t(limit));
+	};
+	tighten();
+	g_pipeline_feature_set.enable_packed_stage_data = false;
+	int drawn = 0;
+	const auto unpacked = TestGaussianSplatting::gs_pump_until([&]() {
+		drawn = draws() ? drawn + 1 : 0;
+		return drawn >= 8 && ledger.retiring_bytes() == 0;
+	});
+	REQUIRE_MESSAGE(unpacked.ready(), "premise: the pair never drew with the full layout: ", state.hlod_reason, " ", unpacked.describe());
+	tighten();
+	CHECK(draws());
+	REQUIRE_MESSAGE(state.hlod_instance_region.reserved_records == pair.reserved, "premise: the spare space is gone before the colours need it");
 	pair.renderer->test_reset_hlod_route_peak();
 	g_pipeline_feature_set.enable_sh_amortization = true;
 	g_pipeline_feature_set.sh_amortization_divisor = 8;
-	int dark = 0, drawn = 0;
+	int dark = 0;
+	drawn = 0;
 	uint64_t retiring = 0;
 	String refusal;
 	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
-		const bool lit = render_frame(pair.scene.tree, pair.renderer, target, view).object > 0 && state.hlod_frame_active;
+		const bool lit = draws();
 		if (!lit && dark == 0) {
 			refusal = state.hlod_reason;
 			retiring = ledger.retiring_bytes();
