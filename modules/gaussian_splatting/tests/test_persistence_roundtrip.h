@@ -13,6 +13,7 @@
 #include "../io/spz_loader.h"
 #include "synthetic_spz_writer.h"
 
+#include "core/error/error_macros.h"
 #include "core/io/file_access.h"
 #include "core/io/dir_access.h"
 #include "core/io/resource_loader.h"
@@ -4817,6 +4818,230 @@ TEST_CASE("[GaussianSplatting][Persistence] Saving an object is refused and keep
     saver.record_metadata_change("probe", 1, 2);
     CHECK(saver.save_changes(delta_path) == OK);
     CHECK(saver.validate_incremental_file(delta_path) == OK);
+    _remove_persistence_fixture(baseline_path);
+    _remove_persistence_fixture(delta_path);
+}
+
+namespace {
+
+struct ObjectTypeWarningProbe {
+    ErrorHandlerList handler;
+    int count = 0;
+    static void record(void *p_user, const char *, const char *, int, const char *p_error, const char *p_message, bool, ErrorHandlerType p_type) {
+        const String seen = String::utf8(p_error) + String::utf8(p_message);
+        if (p_type == ERR_HANDLER_WARNING && seen.contains("typed for objects")) {
+            static_cast<ObjectTypeWarningProbe *>(p_user)->count++;
+        }
+    }
+    ObjectTypeWarningProbe() {
+        handler.errfunc = record;
+        handler.userdata = this;
+        add_error_handler(&handler);
+    }
+    ~ObjectTypeWarningProbe() { remove_error_handler(&handler); }
+};
+
+struct NamedVariant {
+    const char *name;
+    Variant value;
+};
+
+// Containers that are typed for objects but hold none.
+Vector<NamedVariant> _make_object_typed_containers() {
+    Array empty;
+    empty.set_typed(Variant::OBJECT, "Resource", Variant());
+    Array with_null;
+    with_null.set_typed(Variant::OBJECT, "Resource", Variant());
+    with_null.push_back(Variant());
+    Dictionary typed_key;
+    typed_key.set_typed(Variant::OBJECT, "Resource", Variant(), Variant::INT, StringName(), Variant());
+    Dictionary typed_value;
+    typed_value.set_typed(Variant::STRING, StringName(), Variant(), Variant::OBJECT, "Resource", Variant());
+    typed_value["empty"] = Variant();
+    Array list;
+    list.push_back(empty);
+    Dictionary nested;
+    nested["list"] = list;
+    return Vector<NamedVariant>({
+            { "empty array", empty },
+            { "array with null", with_null },
+            { "dictionary key", typed_key },
+            { "dictionary value", typed_value },
+            { "nested", nested },
+    });
+}
+
+} // namespace
+
+TEST_CASE("[GaussianSplatting][Persistence] Saving a container typed for objects is refused and keeps the previous file") {
+    // The reader cannot restore the element type, so the container would come back changed.
+    Ref<GaussianData> data = _make_seeded_gaussian_data(3);
+    const String scene_path = _make_persistence_fixture_path("test_save_object_type");
+    const String baseline_path = _make_persistence_fixture_path("test_save_object_type_baseline");
+    const String delta_path = _make_persistence_fixture_path("test_save_object_type", ".gsif");
+    if (!_write_scene_with_variant_chunks(scene_path, _make_basic_value_metadata())) {
+        FAIL("Fixture unavailable");
+        return;
+    }
+    GaussianSplatting::GaussianSceneSerializer serializer;
+    GaussianSplatting::GaussianIncrementalSaver saver;
+    saver.start_tracking(baseline_path);
+    CHECK(saver.create_baseline(baseline_path, data.ptr()) == OK);
+    saver.record_metadata_change("probe", Variant(), 1);
+    CHECK(saver.save_changes(delta_path) == OK);
+    const PackedByteArray scene_before = FileAccess::get_file_as_bytes(scene_path);
+    const PackedByteArray delta_before = FileAccess::get_file_as_bytes(delta_path);
+    CHECK(scene_before.size() > 0);
+    CHECK(delta_before.size() > 0);
+
+    for (const NamedVariant &container : _make_object_typed_containers()) {
+        Dictionary metadata;
+        metadata["probe"] = container.value;
+        CHECK_MESSAGE(serializer.save_scene(scene_path, data.ptr(), nullptr, metadata) == ERR_UNAUTHORIZED, container.name);
+
+        Ref<GaussianSplatting::GaussianAnimationStateMachine> animation;
+        animation.instantiate();
+        const int clip = animation->add_clip("clip", 1.0f);
+        animation->add_track_to_clip(clip, GaussianSplatting::ANIMATION_PROPERTY_POSITION);
+        animation->add_keyframe(clip, GaussianSplatting::ANIMATION_PROPERTY_POSITION, 0.0f, container.value);
+        CHECK_MESSAGE(serializer.save_scene(scene_path, data.ptr(), animation.ptr(), Dictionary()) == ERR_UNAUTHORIZED, container.name);
+        CHECK_MESSAGE(FileAccess::get_file_as_bytes(scene_path) == scene_before, "The previous scene must be unchanged: ", container.name);
+
+        saver.record_metadata_change("probe", 1, container.value);
+        CHECK_MESSAGE(saver.save_changes(delta_path) == ERR_UNAUTHORIZED, container.name);
+        CHECK_MESSAGE(FileAccess::get_file_as_bytes(delta_path) == delta_before, "The previous delta must be unchanged: ", container.name);
+        CHECK_MESSAGE(int(saver.get_change_statistics()["metadata_changes"]) == 1, "The refused edit must stay tracked: ", container.name);
+    }
+    _remove_persistence_fixture(scene_path);
+    _remove_persistence_fixture(baseline_path);
+    _remove_persistence_fixture(delta_path);
+}
+
+TEST_CASE("[GaussianSplatting][Persistence] Existing files with a container typed for objects load with one warning") {
+    Dictionary placeholder;
+    placeholder["placeholder"] = true;
+    for (const NamedVariant &container : _make_object_typed_containers()) {
+        Dictionary stored;
+        stored["probe"] = container.value;
+        const String scene_path = _make_persistence_fixture_path("test_load_object_type");
+        if (!_write_scene_with_variant_chunks(scene_path, placeholder) ||
+                !_replace_chunk_payload(scene_path, GaussianSplatting::ChunkType::METADATA, _encode_full_variant(stored))) {
+            _remove_persistence_fixture(scene_path);
+            FAIL("Fixture unavailable: " << container.name);
+            continue;
+        }
+        Ref<GaussianData> data;
+        data.instantiate();
+        Dictionary metadata;
+        GaussianSplatting::GaussianSceneSerializer serializer;
+        {
+            ObjectTypeWarningProbe warnings;
+            CHECK_MESSAGE(serializer.load_scene(scene_path, data.ptr(), nullptr, &metadata) == OK, container.name);
+            CHECK_MESSAGE(warnings.count == 1, "The load must warn exactly once: ", container.name);
+        }
+        CHECK_MESSAGE(data->get_count() == 3, container.name);
+        CHECK_MESSAGE(metadata.get("probe", Variant()).get_type() == container.value.get_type(), container.name);
+        _remove_persistence_fixture(scene_path);
+
+        Dictionary change;
+        change["key"] = "probe";
+        change["old"] = Variant();
+        change["new"] = container.value;
+        const String delta_path = _make_persistence_fixture_path("test_load_object_type", ".gsif");
+        if (!_write_delta_with_payload(delta_path, _encode_full_variant(change))) {
+            FAIL("Fixture unavailable: " << container.name);
+            continue;
+        }
+        GaussianSplatting::GaussianIncrementalSaver saver;
+        {
+            ObjectTypeWarningProbe warnings;
+            CHECK_MESSAGE(saver.load_and_apply_changes(delta_path, nullptr, nullptr) == OK, container.name);
+            CHECK_MESSAGE(warnings.count == 1, "The load must warn exactly once: ", container.name);
+        }
+        CHECK_MESSAGE(int(saver.get_change_statistics()["metadata_changes"]) == 1, container.name);
+        _remove_persistence_fixture(delta_path);
+    }
+
+    // The type alone is tolerated. A real object inside such a container is still refused.
+    GDREGISTER_CLASS(_GSSceneFileObjectProbe);
+    Ref<_GSSceneFileObjectProbe> probe;
+    probe.instantiate();
+    Array filled;
+    filled.set_typed(Variant::OBJECT, "_GSSceneFileObjectProbe", Variant());
+    filled.push_back(probe);
+    Dictionary stored;
+    stored["probe"] = filled;
+    const String path = _make_persistence_fixture_path("test_load_object_type_filled");
+    if (!_write_scene_with_variant_chunks(path, placeholder) ||
+            !_replace_chunk_payload(path, GaussianSplatting::ChunkType::METADATA, _encode_full_variant(stored))) {
+        _remove_persistence_fixture(path);
+        FAIL("Fixture unavailable");
+        return;
+    }
+    const int before = _GSSceneFileObjectProbe::created;
+    Ref<GaussianData> data;
+    data.instantiate();
+    GaussianSplatting::GaussianSceneSerializer serializer;
+    CHECK(serializer.load_scene(path, data.ptr(), nullptr, nullptr) == ERR_UNAUTHORIZED);
+    CHECK(_GSSceneFileObjectProbe::created == before);
+    CHECK(data->get_count() == 0);
+    _remove_persistence_fixture(path);
+}
+
+TEST_CASE("[GaussianSplatting][Persistence] Containers typed for plain values keep their type") {
+    Array numbers;
+    numbers.set_typed(Variant::INT, StringName(), Variant());
+    numbers.push_back(7);
+    Dictionary weights;
+    weights.set_typed(Variant::STRING, StringName(), Variant(), Variant::FLOAT, StringName(), Variant());
+    weights["a"] = 0.5;
+    Dictionary expected;
+    expected["numbers"] = numbers;
+    expected["weights"] = weights;
+
+    Ref<GaussianData> data = _make_seeded_gaussian_data(3);
+    const String scene_path = _make_persistence_fixture_path("test_plain_types");
+    const String baseline_path = _make_persistence_fixture_path("test_plain_types_baseline");
+    const String delta_path = _make_persistence_fixture_path("test_plain_types", ".gsif");
+    if (!_ensure_persistence_fixture_dir(scene_path)) {
+        FAIL("Fixture unavailable");
+        return;
+    }
+    ObjectTypeWarningProbe warnings;
+    GaussianSplatting::GaussianSceneSerializer serializer;
+    Dictionary from_scene;
+    CHECK(serializer.save_scene(scene_path, data.ptr(), nullptr, expected) == OK);
+    CHECK(serializer.load_scene(scene_path, data.ptr(), nullptr, &from_scene) == OK);
+
+    GaussianSplatting::GaussianIncrementalSaver saver;
+    saver.start_tracking(baseline_path);
+    CHECK(saver.create_baseline(baseline_path, data.ptr()) == OK);
+    saver.record_metadata_change("probe", Variant(), expected);
+    CHECK(saver.save_changes(delta_path) == OK);
+    CHECK(saver.load_and_apply_changes(delta_path, nullptr, nullptr) == OK);
+    CHECK_MESSAGE(warnings.count == 0, "Plain types must not warn");
+
+    // One entry: a 32-byte header, a 17-byte table entry, then the payload.
+    const PackedByteArray bytes = FileAccess::get_file_as_bytes(delta_path);
+    Variant payload;
+    if (bytes.size() <= 49) {
+        FAIL("Delta file is too short: ", bytes.size());
+        return;
+    }
+    CHECK(decode_variant(payload, bytes.ptr() + 49, bytes.size() - 49, nullptr, false) == OK);
+    const Dictionary change = payload;
+    const Dictionary from_delta = change.get("new", Dictionary());
+
+    for (const Dictionary &loaded : { from_scene, from_delta }) {
+        const Array loaded_numbers = loaded.get("numbers", Array());
+        const Dictionary loaded_weights = loaded.get("weights", Dictionary());
+        CHECK(loaded_numbers.get_typed_builtin() == uint32_t(Variant::INT));
+        CHECK(loaded_numbers == numbers);
+        CHECK(loaded_weights.get_typed_key_builtin() == uint32_t(Variant::STRING));
+        CHECK(loaded_weights.get_typed_value_builtin() == uint32_t(Variant::FLOAT));
+        CHECK(loaded_weights == weights);
+    }
+    _remove_persistence_fixture(scene_path);
     _remove_persistence_fixture(baseline_path);
     _remove_persistence_fixture(delta_path);
 }

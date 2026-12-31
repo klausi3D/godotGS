@@ -87,7 +87,7 @@
 			<param index="1" name="gaussian_data" type="GaussianData" />
 			<param index="2" name="animation" type="GaussianAnimationStateMachine" default="null" />
 			<description>
-				Loads an incremental ([code].gsif[/code]) file and applies its changes to [param gaussian_data] and [param animation]. A file that contains an [Object] is refused with [constant @GlobalScope.ERR_UNAUTHORIZED], because objects from a file can run code. No object is created and nothing is applied.
+				Loads an incremental ([code].gsif[/code]) file and applies its changes to [param gaussian_data] and [param animation]. A file that contains an [Object] is refused with [constant @GlobalScope.ERR_UNAUTHORIZED], because objects from a file can run code. No object is created and nothing is applied. An array or dictionary that is typed for objects but holds none loads with a warning and loses its object type. Replace it before saving again.
 			</description>
 		</method>
 		<method name="merge_incremental_files">
@@ -118,7 +118,7 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="incremental_file_path" type="String" />
 			<description>
-				Writes the tracked changes to an incremental ([code].gsif[/code]) file and clears them. Changed values may hold any plain value but no [Object]. With one, the save fails with [constant @GlobalScope.ERR_UNAUTHORIZED], an existing file is kept and the changes stay tracked.
+				Writes the tracked changes to an incremental ([code].gsif[/code]) file and clears them. Changed values may hold any plain value but no [Object] and no container typed for objects, such as an empty [code]Array[Resource][/code]. With one, the save fails with [constant @GlobalScope.ERR_UNAUTHORIZED], an existing file is kept and the changes stay tracked.
 			</description>
 		</method>
 		<method name="should_auto_save" qualifiers="const">
