@@ -96,7 +96,16 @@ class PanelGateTests(unittest.TestCase):
             return verdict["assertions"]["V1"]
 
         classify("passed")
-        # A previous copy is still present in the artifact directory.
+        # Replay the copied record too. A previous run populated all three images.
+        artifact = output / "B"
+        log = output / "run.log"
+        log.write_text(CLEAN_LOG, encoding="utf-8")
+        unrelated = artifact / "unrelated.png"
+        unrelated.write_bytes(b"keep")
+        args = ["--record", str(artifact / "record.json"), "--log", str(log),
+                "--expectations", str(EXPECTATIONS_PATH)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(P.verdict._main(args), 0)
         for label in ("root", "101", "102"):
             path = self.folder / f"split_{label}_000.png"
             original = path.read_bytes()
@@ -104,7 +113,18 @@ class PanelGateTests(unittest.TestCase):
             row = classify("failed")
             self.assertEqual(row["codes"], ["invalid:split_panels"])
             self.assertIn(path.name, row["detail"]["panel_error"])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(P.verdict._main(args), 1)
+            self.assertFalse((artifact / path.name).exists())
+            self.assertEqual(unrelated.read_bytes(), b"keep")
             path.write_bytes(original)
+
+        with mock.patch.object(runner, "GS_COMBINED_1_OUTPUT", output):
+            aborted = runner.TestResult(self.record["scenario"], [], 0.0, 1, "", "")
+            self.assertEqual(runner._classify_gs_combined_1(aborted).status, "failed")
+            for name in ("record.json", "verdict.json", "verdict.md"):
+                self.assertFalse((artifact / name).exists())
+            self.assertEqual(unrelated.read_bytes(), b"keep")
 
     def test_verdict_cli_rejects_each_bad_half(self):
         log, out = self.folder / "run.log", self.folder / "verdict.json"
