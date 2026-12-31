@@ -748,11 +748,6 @@ static uint64_t _compute_cull_config_signature(const GaussianSplatRenderer &p_re
 	seed = _hash_bool(config.gpu_culling_enabled, seed);
 	seed = _hash_bool(config.temporal_coherence, seed);
 	seed = _hash_float_bits(config.lod_min_screen_size, seed);
-	// Automatic and explicit one-pixel thresholds have the same numeric value.
-	seed = _hash_bool(config.lod_auto_object_size, seed);
-	seed = _hash_bool(config.lod_min_screen_size_override, seed);
-	seed = _hash_bool(config.tiny_radius_override, seed);
-	seed = _hash_float_bits(config.lod_project_bias, seed);
 	seed = _hash_float_bits(config.lod_max_distance, seed);
 	seed = _hash_float_bits(config.importance_cull_threshold, seed);
 	seed = _hash_float_bits(config.cull_radius_multiplier, seed);
@@ -2587,7 +2582,6 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 		render_params.opacity_aware_culling = cull_config.opacity_aware_culling;
 		render_params.visibility_threshold = cull_config.visibility_threshold;
 		render_params.alpha_clip = cull_config.alpha_clip;
-		render_params.automatic_object_coverage = GPUCuller::use_automatic_object_coverage(cull_config);
 		render_params.distance_cull_enabled = cull_config.distance_cull_enabled;
 		render_params.distance_cull_start = cull_config.distance_cull_start;
 		render_params.distance_cull_max_rate = cull_config.distance_cull_max_rate;

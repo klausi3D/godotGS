@@ -7,13 +7,20 @@
     "checkpoints_not_complete": 0,
     "cold_start_s": 1.58175,
     "exit_code": 0,
+    "minimum_readback_samples_at_checkpoints": 924,
+    "minimum_readback_samples_while_moving": null,
     "moving_frames": 40042,
     "moving_frames_drawing_unloaded_nodes": 0,
     "moving_frames_without_world": 0,
     "nodes_evicted": 7317,
     "nodes_loaded": 9898,
     "overlap_drops_at_checkpoints": 0,
+    "overlap_drops_while_moving": null,
+    "raster_tile_cap_drop_events_at_checkpoints": 0,
+    "raster_tile_cap_drop_events_while_moving": null,
     "repetitions": 2,
+    "sampled_dropped_records_at_checkpoints": 0,
+    "sampled_dropped_records_while_moving": null,
     "total_splats": 201326592,
     "vram_share_of_limit": 0.8045064769358261
   },
@@ -26,11 +33,18 @@
     "world_verified": true
   },
   "reported_only": {
-    "moving_frames_waiting_for_detail": 20181
+    "moving_frames_waiting_for_detail": 20181,
+    "screenshots": {
+      "checkpoints": null,
+      "moving": null,
+      "status": "UNAVAILABLE"
+    },
+    "waiting_for_detail_longest_run_usec": null,
+    "waiting_for_detail_total_usec": null
   },
   "run_attempt": "1",
   "run_id": "51779591857",
-  "schema": "godotgs-open-world-proof-hlod/1",
+  "schema": "godotgs-open-world-proof-hlod/2",
   "sha": "561705505cecc18d80506010e3005f7818b51aff",
   "source_sha256": "dd01936269780b8887de2c921a91a6ac2deb7ba07cd84c40cbd3d2cd5065de76",
   "tier": "A",

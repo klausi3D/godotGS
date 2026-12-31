@@ -2120,7 +2120,7 @@ def summarize(
         "file": fv.GATE_VERDICT_FILE,
     }
     (out / VERDICT_FILE).write_text(json.dumps(verdict_record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    open_world_proof.write(out, str((meta or {}).get("tier") or "A"), meta)
+    proof = open_world_proof.write(out, str((meta or {}).get("tier") or "A"), meta)
     lines = [
         "## Beyond-VRAM fly-through (BV-06b, not a merge gate)",
         "",
@@ -2128,6 +2128,8 @@ def summarize(
         f"exit {VERDICT_EXIT[verdict]})",
         "",
         str(gates["reason"]),
+        "",
+        open_world_proof.markdown(json.loads(proof.read_text(encoding="utf-8"))),
         "",
         "| Step | Status | Detail |",
         "| --- | --- | --- |",

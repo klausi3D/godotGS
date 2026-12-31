@@ -1,11 +1,14 @@
 #include "sorting_config.h"
 
 #include "../core/gs_project_settings.h"
+#include "../core/module_string_names.h"
 #include "sorting_settings_utils.h"
 #include "core/config/project_settings.h"
 #include "core/math/math_funcs.h"
 #include "core/object/callable_method_pointer.h"
-#include "core/templates/hash_map.h"
+#include "core/object/message_queue.h"
+#include "core/os/mutex.h"
+#include "core/os/thread.h"
 #include "core/variant/variant.h"
 
 namespace {
@@ -28,35 +31,14 @@ static int _get_int_setting(ProjectSettings *ps, const StringName &name, int fal
 } // namespace
 
 namespace {
+// Only the value and the identity of its ProjectSettings are protected here.
+// Never call ProjectSettings, connect signals or wait for the renderer under this lock.
+static Mutex g_sort_config_mutex;
 static SortingStrategyConfig g_cached_sort_config;
-static bool g_cached_sort_config_valid = false;
-static bool g_sort_config_connected = false;
+static ObjectID g_sort_settings_owner;
 
-static void _on_sort_settings_changed() {
-    g_cached_sort_config_valid = false;
-}
-
-static void _ensure_sort_config_callback() {
-    if (g_sort_config_connected) {
-        return;
-    }
-    ProjectSettings *ps = ProjectSettings::get_singleton();
-    if (!ps) {
-        return;
-    }
-    ps->connect("settings_changed", callable_mp_static(&_on_sort_settings_changed));
-    g_sort_config_connected = true;
-}
-
-static void _refresh_sort_config() {
+static SortingStrategyConfig _read_sort_config(ProjectSettings *ps) {
     SortingStrategyConfig config;
-    ProjectSettings *ps = ProjectSettings::get_singleton();
-    if (!ps) {
-        // Don't cache defaults - wait for ProjectSettings to exist.
-        // Return default config but leave cache invalid so we retry later.
-        return;
-    }
-
     config.bitonic_max_elements = _get_uint_setting(ps, "rendering/gaussian_splatting/sorting/bitonic_max_elements", config.bitonic_max_elements);
     config.radix_max_elements = _get_uint_setting(ps, "rendering/gaussian_splatting/sorting/radix_max_elements", config.radix_max_elements);
     config.history_size = _get_uint_setting(ps, "rendering/gaussian_splatting/sorting/history_size", config.history_size);
@@ -69,10 +51,43 @@ static void _refresh_sort_config() {
     config.force_cpu_sort = _get_bool_setting(ps, "rendering/gaussian_splatting/sorting/force_cpu_sort", config.force_cpu_sort);
 
     config.sanitize();
+    return config;
+}
+
+static void _on_sort_settings_changed() {
+    // The engine delivers settings_changed on the main thread. A manual emit
+    // elsewhere must not run the unlocked setting metadata lookups there.
+    if (!Thread::is_main_thread()) {
+        // call_deferred() could enqueue on the same worker's thread-local queue.
+        CallQueue *queue = MessageQueue::get_main_singleton();
+        ERR_FAIL_NULL_MSG(queue, "Cannot publish sorting settings without a main-thread queue.");
+        const Error err = queue->push_callable(callable_mp_static(&_on_sort_settings_changed));
+        ERR_FAIL_COND_MSG(err != OK, "Could not queue sorting settings on the main thread.");
+        return;
+    }
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    if (!ps || !gs::get_module_string_names()) {
+        return; // A deferred notification can outlive module shutdown.
+    }
+    const SortingStrategyConfig config = _read_sort_config(ps);
+    const ObjectID owner = ps->get_instance_id();
+    MutexLock lock(g_sort_config_mutex);
     g_cached_sort_config = config;
-    g_cached_sort_config_valid = true;
+    g_sort_settings_owner = owner;
 }
 } // namespace
+
+void SortingStrategyConfig::initialize_from_project_settings() {
+    ERR_FAIL_COND(!Thread::is_main_thread());
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    ERR_FAIL_NULL(ps);
+    const Callable callback = callable_mp_static(&_on_sort_settings_changed);
+    if (!ps->is_connected("settings_changed", callback)) {
+        const Error err = ps->connect("settings_changed", callback);
+        ERR_FAIL_COND(err != OK);
+    }
+    _on_sort_settings_changed();
+}
 
 void SortingStrategyConfig::sanitize() {
     if (bitonic_max_elements == 0) {
@@ -127,15 +142,18 @@ String SortingStrategyConfig::get_forced_algorithm_name() const {
 }
 
 SortingStrategyConfig SortingStrategyConfig::load_from_project_settings() {
-    _ensure_sort_config_callback();
-    if (!g_cached_sort_config_valid) {
-        _refresh_sort_config();
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    if (!ps || !gs::get_module_string_names()) {
+        return SortingStrategyConfig();
     }
-    // If cache still invalid (ProjectSettings not available), return sanitized defaults.
-    if (!g_cached_sort_config_valid) {
-        SortingStrategyConfig defaults;
-        defaults.sanitize();
-        return defaults;
+    const ObjectID owner = ps->get_instance_id();
+    {
+        MutexLock lock(g_sort_config_mutex);
+        if (g_sort_settings_owner == owner) {
+            return g_cached_sort_config;
+        }
     }
-    return g_cached_sort_config;
+    // Early callers can precede configuration registration. Don't cache
+    // defaults or consult ProjectSettings metadata from another thread.
+    return Thread::is_main_thread() ? _read_sort_config(ps) : SortingStrategyConfig();
 }

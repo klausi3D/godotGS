@@ -14,6 +14,8 @@ extends SceneTree
 # camera distance or enlarge the window at frame 27. The spare atlas space must
 # give way to the larger view: both objects draw again within YIELD_FRAMES.
 # Add control as a second argument on a build that never takes the space.
+# GPU CI runs regrow, same, approach and resize through the scripts
+# test_standalone_atlas_regrow.gd, _same_size.gd, _approach.gd and _resize.gd.
 # These are the earliest switch frames. Keep checking the same view until
 # its asynchronous samples arrive before switching to the next asset.
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -50,18 +52,19 @@ const LOSSES := [
 
 var _left := GaussianSplatNode3D.new()
 var _right := GaussianSplatNode3D.new()
-var _report := GsRuntimeReport.new("Standalone Atlas Replacement")
+var _report := GsRuntimeReport.new(_scenario())
 var _renderer_id := 0
 var _previous := {}
-var _fallback := OS.get_cmdline_user_args().has("fallback")
-var _regrow := OS.get_cmdline_user_args().has("regrow") or _fallback
-var _wide := OS.get_cmdline_user_args().has("wide")
-var _limited := OS.get_cmdline_user_args().has("limited")
-var _same := OS.get_cmdline_user_args().has("same") or _limited or _wide
+var _args := _arguments()
+var _fallback := _args.has("fallback")
+var _regrow := _args.has("regrow") or _fallback
+var _wide := _args.has("wide")
+var _limited := _args.has("limited")
+var _same := _args.has("same") or _limited or _wide
 var _three_phases := _regrow or _same
-var _approach := OS.get_cmdline_user_args().has("approach")
-var _yield := _approach or OS.get_cmdline_user_args().has("resize")
-var _control := OS.get_cmdline_user_args().has("control")
+var _approach := _args.has("approach")
+var _yield := _approach or _args.has("resize")
+var _control := _args.has("control")
 var _budget_mb := 63 if _three_phases else (72 if _yield else 65)
 var _budget_bytes := _budget_mb * 1048576
 var _frame := 0
@@ -74,6 +77,14 @@ var _earlier_refusals := 0
 var _backoff_seen := false
 var _metrics := {"budget_mib": _budget_mb, "probes_per_side": PROBE_COUNT, "a_draws": 0, "b_draws": 0,
 		"drain_draws": 0, "fresh_ledger_frames": 0, "backoff_without_measurement": 0}
+
+
+func _scenario() -> String:
+	return "Standalone Atlas Replacement"
+
+
+func _arguments() -> PackedStringArray:
+	return OS.get_cmdline_user_args()
 
 
 func _init() -> void:
@@ -301,8 +312,8 @@ func _main() -> void:
 	if RenderingServer.get_rendering_device() == null or OS.has_feature("headless"):
 		_finish("Native RD required")
 		return
-	if OS.get_cmdline_user_args().size() > 1 + int(_yield and _control) \
-			or (not _three_phases and not _yield and not OS.get_cmdline_user_args().is_empty()):
+	if _args.size() > 1 + int(_yield and _control) \
+			or (not _three_phases and not _yield and not _args.is_empty()):
 		_finish("Expected no argument, same, limited, wide, regrow, fallback, approach [control] or resize [control]")
 		return
 	if _three_phases:
@@ -326,7 +337,7 @@ func _main() -> void:
 	var third: GaussianSplatAsset = _asset(m_per_px, false, EXTRA_ROWS if _regrow else 0) if _three_phases else null
 	var replacement := _asset(m_per_px, true)
 	if _same:
-		_metrics["mode"] = OS.get_cmdline_user_args()[0]
+		_metrics["mode"] = _args[0]
 		if initial == replacement or initial == third or replacement == third:
 			_finish("Expected three distinct shared assets")
 			return
@@ -365,7 +376,7 @@ func _main() -> void:
 # The mandatory storage of a larger view comes before the optional atlas space.
 func _larger_view(camera: Camera3D) -> String:
 	var reserved: Variant = _metrics["last"]["reserved"]
-	_metrics["mode"] = OS.get_cmdline_user_args()
+	_metrics["mode"] = _args
 	_metrics["reserved_before"] = reserved
 	if not reserved is int or reserved != (0 if _control else 2 * COUNT):
 		return "Premise: unexpected spare atlas space before the larger view"

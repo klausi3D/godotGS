@@ -21,6 +21,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Callable, Iterable
@@ -99,6 +100,9 @@ BENCHMARK_ASSET_GUARD_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_check_ben
 # contract in test_run_module_tests_lane_ledger.py can derive that a wired
 # runner actually reaches these contract-test files.
 RUNTIME_VALIDATION_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_runtime_validation_proof_contract.py"
+RUNTIME_MINIMUMS_BASE_ENV = "GS_RUNTIME_MINIMUMS_BASE_REF"
+RUNTIME_MINIMUMS_NOT_COMPARED = "not-compared-here"
+GS_COMBINED_1_PANELS_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_panels.py"
 GS_COMBINED_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_verdict.py"
 # Audit 2026-12-13 (Lane H): the unittest-footer contract of _run_command, and the static test-evidence guards.
 UNITTEST_SUMMARY_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_run_module_tests_unittest_summary.py"
@@ -106,6 +110,9 @@ TEST_EVIDENCE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_test_evidence_guards
 TEST_EVIDENCE_GUARD_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_test_evidence_guards.py"
 GS_GAME_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_game_1_verdict.py"
 GS_GAME_1_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_game_1_contract.py"
+GS_ROOM_1_FLIGHT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_flight.py"
+GS_ROOM_1_FLIGHT_REPORT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_flight_report.py"
+GS_ROOM_1_DECK_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_deck.py"
 EXPORT_SMOKE_PRESET_STATE_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_export_smoke_preset_state.py"
 # BV-06a: the beyond-VRAM dispatch lane helper and its workflow wiring.
 BEYOND_VRAM_DISPATCH_LANE_TEST_SCRIPT = ROOT / "tests" / "runtime" / "flythrough" / "test_dispatch_lane.py"
@@ -2651,6 +2658,31 @@ def _run_gs_game_1_tests() -> tuple[bool, list[str]]:
     return ok, messages
 
 
+def _run_gs_room_1_flight_tests() -> tuple[bool, list[str]]:
+    """Guard: the GS-ROOM-1 flight and Deck preset evaluations' own unit tests; static, no GPU, no Godot, skip-free."""
+    messages = []
+    for script in (GS_ROOM_1_FLIGHT_TEST_SCRIPT, GS_ROOM_1_FLIGHT_REPORT_TEST_SCRIPT, GS_ROOM_1_DECK_TEST_SCRIPT):
+        if not script.is_file():
+            return False, [f"Missing GS-ROOM-1 flight suite: {script.relative_to(ROOT)}"]
+        code, out, err = _run_command([sys.executable, str(script)])
+        messages.extend(line for line in (out + err).splitlines() if line.strip())
+        if code != 0 or _UNITTEST_OK_SUMMARY.search((out + "\n" + err).rstrip("\r\n")) is None:
+            return False, messages + [f"{script.name} has no complete, nonempty success summary without skips."]
+    return True, messages
+
+
+def _run_gs_combined_1_panels_tests() -> tuple[bool, list[str]]:
+    """Check synthetic GS combined 1 panels evidence without a GPU."""
+    script = GS_COMBINED_1_PANELS_TEST_SCRIPT
+    if not script.is_file():
+        return False, [f"Missing {script.relative_to(ROOT)}"]
+    code, out, err = _run_command([sys.executable, str(script)])
+    output = (out + "\n" + err).rstrip("\r\n")
+    if code != 0 or _UNITTEST_OK_SUMMARY.search(output) is None:
+        return False, output.splitlines() + [f"{script.name} must pass a nonempty suite without skips."]
+    return True, output.splitlines()
+
+
 def _run_gs_combined_1_verdict_guard() -> tuple[bool, list[str]]:
     """Guard: the GS-COMBINED-1 verdict module's own unit test (ADR one-route section 9).
 
@@ -2984,6 +3016,7 @@ def _run_runtime_validation_contract_guard(
     godot_binary: str | None = None,
     *,
     explicit: bool | None = None,
+    compare_minimums: bool = True,
 ) -> tuple[bool, list[str]]:
     """Guard (#787): the runtime summary keeps the diagnostic a crashed scenario emits.
 
@@ -3031,6 +3064,18 @@ def _run_runtime_validation_contract_guard(
         env["GODOT_BINARY"] = selected
         env[PRODUCER_CAPTURE_REQUIRED_ENV] = "1"
 
+    # The assertion minimums are compared with the review base (#891, #914 A1). A --skip-guards
+    # run may have no history; there the test says that it was skipped.
+    env.pop(RUNTIME_MINIMUMS_BASE_ENV, None)
+    if compare_minimums:
+        base_ref, base_failures = _environment_skip_base_ref()
+        if base_failures:
+            return False, base_failures
+        if base_ref:
+            env[RUNTIME_MINIMUMS_BASE_ENV] = base_ref
+    else:
+        env[RUNTIME_MINIMUMS_BASE_ENV] = RUNTIME_MINIMUMS_NOT_COMPARED
+
     code, out, err = _run_command([sys.executable, str(script)], env=env)
     if code != 0:
         output_lines = [line for line in (out + err).splitlines() if line.strip()]
@@ -3049,6 +3094,8 @@ def _run_runtime_validation_contract_guard(
         mode = f"real-producer capture ran against {selected}"
     else:
         mode = "real-producer capture NOT run: no Godot binary was selected"
+    if not compare_minimums:
+        mode += "; assertion minimums NOT compared with the review base, agentic-pr-gate does that"
     return True, [f"Runtime validation contract guard passed ({mode})."]
 
 
@@ -3360,6 +3407,30 @@ def _install_sigterm_handler() -> None:
     signal.signal(signal.SIGTERM, _raise_system_exit_on_sigterm)
 
 
+@contextlib.contextmanager
+def _defer_sigterm_during_lane_launch():
+    # A child can already be running in its own session before Popen returns.
+    # Defer only our own handler, without passing a blocked signal to the child.
+    if (os.name == "nt" or threading.current_thread() is not threading.main_thread()
+            or signal.getsignal(signal.SIGTERM) is not _raise_system_exit_on_sigterm):
+        yield
+        return
+
+    cancelled = False
+
+    def remember_sigterm(_signum, _frame):
+        nonlocal cancelled
+        cancelled = True
+
+    try:
+        signal.signal(signal.SIGTERM, remember_sigterm)
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, _raise_system_exit_on_sigterm)
+        if cancelled:
+            _raise_system_exit_on_sigterm(signal.SIGTERM, None)
+
+
 def _run_lane_process(
     command: list[str],
     *,
@@ -3371,20 +3442,24 @@ def _run_lane_process(
     popen_kwargs: dict = {}
     if os.name != "nt":
         popen_kwargs["start_new_session"] = True
-    process = subprocess.Popen(
-        command,
-        cwd=cwd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=env,
-        **popen_kwargs,
-    )
+    process = None
     try:
+        with _defer_sigterm_during_lane_launch():
+            process = subprocess.Popen(
+                command,
+                cwd=cwd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                **popen_kwargs,
+            )
         stdout, stderr = process.communicate(timeout=timeout_sec)
     except subprocess.TimeoutExpired:
+        if process is None:
+            raise
         _kill_process_tree(process)
         try:
             stdout, stderr = process.communicate(timeout=LANE_TIMEOUT_DRAIN_GRACE_SEC)
@@ -3400,7 +3475,8 @@ def _run_lane_process(
     except BaseException:
         # Ctrl+C or any other abort: never leave the lane's tree running. The
         # child sits in its own session, so the terminal's SIGINT misses it.
-        _kill_process_tree(process)
+        if process is not None:
+            _kill_process_tree(process)
         raise
     return LaneProcessResult(process.returncode, stdout or "", stderr or "", False)
 
@@ -4960,6 +5036,18 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
         ),
         (
             True,
+            _run_gs_room_1_flight_tests,
+            "GS-ROOM-1 flight tests failed.",
+            "GS-ROOM-1 flight tests passed.",
+        ),
+        (
+            True,
+            _run_gs_combined_1_panels_tests,
+            "GS combined 1 panels tests failed.",
+            "GS combined 1 panels tests passed (synthetic images only).",
+        ),
+        (
+            True,
             _run_gs_combined_1_verdict_guard,
             "GS-COMBINED-1 verdict guard failed.",
             "GS-COMBINED-1 verdict guard passed.",
@@ -5063,7 +5151,7 @@ def _run_ci_guard_steps(cli_args: argparse.Namespace) -> int | None:
         return _first_guard_failure(
             (
                 lambda: _run_message_guard(
-                    _run_runtime_validation_contract_guard,
+                    lambda: _run_runtime_validation_contract_guard(compare_minimums=False),
                     "Runtime validation contract guard failed.",
                     "Runtime validation contract guard passed.",
                     success_always=True,

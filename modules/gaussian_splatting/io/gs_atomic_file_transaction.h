@@ -60,7 +60,10 @@ public:
 	// Creates a fresh sibling temp next to `p_final_path` (Godot VFS paths such as
 	// res:// / user:// are globalized). Refused with ERR_ALREADY_IN_USE while a
 	// transaction is OPEN.
-	Error begin(const String &p_final_path);
+	// Direct exports opt in to rejecting links, special files and read-only
+	// targets. On POSIX, the temp also inherits at most the old rwx bits.
+	enum class TargetPolicy { REPLACE, WRITABLE_REGULAR };
+	Error begin(const String &p_final_path, TargetPolicy p_policy = TargetPolicy::REPLACE);
 
 	// Appends at the current end.
 	Error append(const uint8_t *p_data, uint64_t p_size);

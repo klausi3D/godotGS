@@ -49,7 +49,7 @@ layout(set = 1, binding = 0, std140) uniform RenderParams {
     // Opacity-aware culling (FlashGS optimization):
     // x=enabled (1.0=true), y=visibility_threshold (tau),
     // z=alpha_clip (optional per-splat hard cull at projection),
-    // w=automatic coverage for dense placed objects
+    // w=reserved
     // When enabled, splat radii are calculated as: r = sqrt(2 * ln(alpha/tau) * lambda_max)
     // This reduces tile-Gaussian pairs by ~94% for low-opacity splats
     vec4 opacity_culling_config;

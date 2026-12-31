@@ -89,7 +89,6 @@ const uint GS_INSTANCE_TEST_HIDE_ONLY_IN_RASTER = 1u << 13u;
 // Asset/chunk metadata flags.
 const uint GS_ASSET_FLAG_IS_2D = 1u << 0u;
 const uint GS_ASSET_FLAG_DC_LINEAR_RGB = 1u << 1u;
-const uint GS_CHUNK_FLAG_DENSE_OBJECT = 1u << 2u;
 
 // Instance wind override modes (params.w).
 #ifndef GS_INSTANCE_WIND_MODE_INHERIT

@@ -5,12 +5,14 @@ extends SceneTree
 # buffers as well as any records still retiring from the first draw.
 # Run with --path tests/runtime/hlod_main_view_project --fixed-fps 60
 # and --script <absolute path to this file>. Both objects share a renderer.
-# Append -- early to replace the object immediately after draw 1 at 104 MiB.
+# test_standalone_object_replacement_early.gd replaces the object immediately after draw 1.
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const VIEW := Vector2i(640, 384)
 # The base sorter fits the switch at ~110.4 MiB including retirement.
 # Retaining all of the cold padding raises the peak to ~115.9 MiB.
 const BUDGET_MB := 113
+# Early, the new buffers take 96,050,548 bytes while 12,732,884 of the first draw still retire: 108,783,432 together. 104 MiB is
+# the smallest whole number that holds both. 103 MiB cannot.
 const EARLY_BUDGET_MB := 104
 const START := 50000
 const NEXT := 220000
@@ -21,8 +23,8 @@ const COUNTERS := ["main_view_frame_count", "hlod_budget_g_bytes", "hlod_route_o
 		"sampled_overlap_records_total", "overflow_drop_events", "sampled_dropped_records_total",
 		"sampled_raster_cap_dropped_records_total", "raster_tile_cap_drop_events"]
 var _node := GaussianSplatNode3D.new()
-var _report := GsRuntimeReport.new("Standalone Object Replacement")
-var _early := OS.get_cmdline_user_args().has("early")
+var _report := GsRuntimeReport.new(_scenario())
+var _early := _replaces_early()
 var _budget_mb := EARLY_BUDGET_MB if _early else BUDGET_MB
 var _metrics := {}
 var _renderer_id := 0
@@ -32,6 +34,14 @@ var _deadline := 0
 
 func _init() -> void:
 	call_deferred("_main")
+
+
+func _scenario() -> String:
+	return "Standalone Object Replacement"
+
+
+func _replaces_early() -> bool:
+	return false
 
 
 func _make(count: int, green: bool) -> GaussianSplatAsset:

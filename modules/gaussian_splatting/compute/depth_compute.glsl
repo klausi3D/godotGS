@@ -307,21 +307,12 @@ void main() {
 #else
     const bool object_tests = true;
 #endif
-    // Dense placed surfaces can cover many pixels even when each individual
-    // splat falls below both default filters. Let binning compute their
-    // energy-corrected contributions. Fixed and overflow cutoffs still apply.
-#if defined(GS_HLOD_RELATIVE_PAYLOAD)
-    bool dense_object = params.atlas_info.y != 0u && screen_size > 0.0 &&
-            (chunk.flags & GS_CHUNK_FLAG_DENSE_OBJECT) != 0u;
-#else
-    const bool dense_object = false;
-#endif
     float tiny_radius = params.cull_screen_distance.y;
-    if (object_tests && !(dense_object && params.atlas_info.z != 0u) && tiny_radius > 0.0 && screen_size < tiny_radius * 2.0) {
+    if (object_tests && tiny_radius > 0.0 && screen_size < tiny_radius * 2.0) {
         return;
     }
     float min_screen_threshold = params.cull_screen_distance.z;
-    if (object_tests && !dense_object && min_screen_threshold > 0.0 && screen_size < min_screen_threshold) {
+    if (object_tests && min_screen_threshold > 0.0 && screen_size < min_screen_threshold) {
         return;
     }
     float max_distance_sq = params.cull_screen_distance.w;

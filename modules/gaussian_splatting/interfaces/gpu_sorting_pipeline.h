@@ -195,10 +195,12 @@ public:
     // variant or device): GPU work a sorter count alone does not show.
     uint64_t get_sort_buffer_allocation_count() const { return sort_buffer_allocations; }
     uint64_t get_depth_shader_creation_count() const { return depth_shader_creations; }
-    // The bytes a sorter and its sort buffers of `p_capacity` elements would take: the current allocation scaled to the
-    // padded capacity (sorter internals grow with the element count), or a conservative per-element figure without one.
+    // The bytes a sorter and its sort buffers of `p_capacity` elements would take, padded: what is allocated now plus what the
+    // other size adds or saves. The memory a radix sort needs whatever its size is counted once (#2012).
     // An estimate for pricing a growth BEFORE it is allocated (c1 review m4). Always true; kept as bool for the callers.
     bool estimate_buffer_bytes(uint32_t p_capacity, uint64_t &r_bytes) const;
+    // The same before there is a sorter on this device.
+    static uint64_t first_sort_bytes(RenderingDevice *p_rd, uint32_t p_capacity);
     // PR-11a-3c2, owner decision 10: builds a sorter of `p_capacity` and its sort buffers NEXT TO the current ones; only when
     // both exist are the old ones released (the deferred-free RD path). On any failure nothing changes and the current
     // sorter and buffers stay in use (false). The caller republishes the contract's copies of the sort RIDs (#980).

@@ -413,11 +413,18 @@ executes nothing fails.
 | A6 | Picking | `pick` returns the target whenever it is under the cursor; `partial` only for non-resident regions |
 | C1–C3 | Compositing | Character mask in front, inside and behind foliage against a depth-prepass reference |
 | L1–L3 | Lights | Each light's ROI luminance follows its intensity ramp (Pearson r ≥ 0.95); `lights_dropped == 0` |
-| S1–S4 | Shadows | `shadow_casters_rastered[light] > 0` for every shadowed light every frame; receiver ROI luminance ratio ≤ 0.6 in the three setups; `NO_CASTER_RASTERED == 0` |
+| S1–S4 | Shadows | `shadow_casters_rastered[light] > 0` on the latest draw of each shadowed light (S1 below); receiver ROI luminance ratio ≤ 0.6 in the three setups; `NO_CASTER_RASTERED == 0` |
 | B1 | Budget | Ledger sum equals the device allocation less Godot's own measured baseline within 2 % (note below), stays within budget; `silent_truncation_frames == 0` |
 | T1 | Stability | A 120-frame **frozen-scene** segment with TAA off. Every time-dependent input is frozen for the segment: the camera, object transforms and scripted paths, character animation, light intensities and positions, wind and effectors, and the scene time handed to shaders. Pass: 0 frames differ from the segment's first frame. The harness asserts that the inputs really were frozen (their per-frame digests are equal); a segment whose inputs changed is INVALID, not a pass |
 | P1–P3 | Performance | Frame-coherent p95/p99 against GR-15. Report-only until the BV calibration, but with a **hard** validity check that timing is complete for ≥ 99 % of frames |
 | V1 | Multi-view (variant job) | Split screen: A1–A4 per half |
+
+**S1 cached shadows (owner decision 2026-12-28, #1424).** The sun must draw every frame. Each omni lamp may
+keep its own last measured shadow while Godot reuses it. After the scene is ready the harness moves the four
+shadow-casting roofs 25 cm within their respective lamps' ranges for one draw, then restores them for a second draw.
+Both draws must be fresh and complete for each lamp. The restored draw starts that lamp's history for this run.
+A later drawing replaces it even if the new one fails. A missing measurement, a partial redraw or a face without
+casters or proof of emptiness fails S1. The 600 measured frames and all receiver limits stay the same.
 
 **B1 baseline (owner decision 2026-12-14).** `device_allocated_bytes` counts every device buffer, Godot's own
 included; alone they are 8 % of variant B, so the ledger could never meet 2 %. The harness therefore measures them in
@@ -1001,7 +1008,7 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
 | OD-4 | Painterly: port per-splat stylisation, or refuse it? | Refused explicitly on the one route for now; stylisation is ported only on real demand (PR-10). |
 | OD-5 | Reflection probes when the legacy composite is deleted? | Decided later, with PR-14. |
 
-- **Also decided:** the S1 omni lights (cached positional shadows) stay red for now; no gate changes.
+- **Also decided:** the S1 omni lights stayed red at that point. The later decision is in section 9.3.
 - **Decided by:** the owner, 2026-11-27, in the coordination session.
 - **Confirmation:** the PR that adds this section is opened from the owner's account (`klausi3D`), as
   every agent PR here is, so an approving review cannot be obtained. The confirmation is the one
@@ -1233,8 +1240,10 @@ no owner decision.
   - A view that fits in both directions into the grid the last view was given draws into a part of it. Nothing is allocated, no pool
     is built, and the picture is the one of a grid of its own, pixel by pixel (64-bit sort keys, up to 65,536 tiles).
   - `provision_hlod_route_frame()` alone decides this. A larger grid is given back at once when the coarsest pool fits only without
-    it. Ten seconds after the last view that filled it, it goes if the smaller one fits beside it or the view lacks pages. It stays
-    while a view of this frame or the last one fills it.
+    it. Ten seconds after the last view that filled it, it goes if the smaller one fits beside it. If it does not and the view
+    lacks pages, the pool gives way first, to its coarsest one, and the view stays lit in the larger grid. It does so once, and is
+    refined only after the view has its own grid. Only a pool that cannot give way, or that gave way without making enough room, lets
+    the grid go first. It stays while a view of this frame or the last one fills it.
   - A lowered budget is not refused because of a grid the present view does not fill. The smaller grid is allocated under the old
     budget first, and the view stays lit. Where it finds no room, the pool gives way first. **Known gap (#1870):** where that is
     not enough either, the larger grid goes before the smaller one is there, and two frames are dark (measured: 2560 x 1440, then
@@ -1285,7 +1294,8 @@ no owner decision.
     scratch and the shadow caster that are allocated after it. The CPU view reservation is never in
     the route ledger and always counts as outstanding (P-M1).
   - `R_F = max(seed at K_res, measured demand)`. The measured demand is the largest overlap request
-    of the installed world's frames (`hlod_overlap_demand_peak_records`, kept per world). An admitted
+    of the installed world's frames (`hlod_overlap_demand_peak_records`, kept per world). The target an
+    admission has priced already is asked for too, but is no measured demand (#2012). An admitted
     world's overlap storage grows at most to `R_F`; a larger request is bounded and counted
     (`hlod_overlap_rf_bound_frames`), and the next admission of the same world prices the measured
     demand (P-m6).

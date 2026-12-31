@@ -91,12 +91,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **Placed splat objects keep more detail at a distance.** The default for
-  `rendering/gaussian_splatting/lod/min_screen_size_pixels` is now automatic (`-1`). At neutral LOD bias,
-  flat, axis-aligned, evenly filled placed sheets can stay visible below the usual one-pixel cutoff.
-  Other placed objects, real scans among them, still disappear at that distance.
-  Projects without a saved override may draw more splats. Set a fixed diameter such as `1.0` or `1.5` to
-  apply the cutoff to all placed objects. Dense objects in automatic mode can also pass below the
-  default 0.3-pixel radius. Explicit radius limits, overflow protection and world HLOD selection still apply.
+  `rendering/gaussian_splatting/lod/min_screen_size_pixels` drops from 1.5 to 1.0. Projects without a saved
+  override inherit the new value and may draw more splats. Set it to 1.5 to restore the previous cutoff.
+  Smaller splats can still disappear together. The HLOD refinement limit for worlds is unchanged. (Refs #1972)
 - **Gaussian splat performance tools distinguish measured timings from missing samples.** GPU timing monitors return
   `-1` for unavailable samples. Benchmark JSON records them as `null`, and the performance overlay shows `n/a`.
   The overlay adds Cull, Projection, Pre-sort, Composite, Splat depth and Transparent order rows.
@@ -504,10 +501,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **Splat objects can reappear on the first frame back in view.** A delayed count of zero from a previous
-  pass no longer suppresses fresh GPU work in the HLOD main view. The renderer reports sampled overlap
-  records from these passes separately in `sampled_unpaired_overlap_records_total`.
-
+- **A streamed splat world gets its memory for the real window from the start.** An unused 1280 x 720 buffer took part of a tight
+  memory budget while the world loaded. Without it, a world that has to share a small budget shows more detail after loading. A
+  world whose view leaves it no room is now drawn or refused by name, not left dark without a reason (Refs #2012).
+- **A splat object swapped right after loading appears at once, also with a tight memory budget.** Before, the first picture after
+  the swap could lack the new object. The first picture of an object made of large splats could lack some of them (Refs #1975).
+- **Splat objects come back when one of two that share an asset gets another one, also with a tight memory budget.** Before, both
+  could stay invisible: buffers of the old picture blocked the new one. Both can still be missing for up to three frames
+  (Refs #1975).
+- **Splat objects that all share one asset no longer vanish when it is swapped for one of the same size with a tight memory
+  budget.** Before, they could be missing for up to three frames. An asset with a different number of splats can still leave
+  such a gap (Refs #1975).
+- **A splat asset that is reloaded shows its new content even when a new object does not fit in the memory budget in the same
+  frame.** Before, the old content could stay in the picture (Refs #1975).
+- **Two splat objects that share a large asset are both drawn completely with `enable_packed_stage_data`.** Before, one of them
+  could lose splats when the two drew more than 65,535 splats together. The setting is off by default (Refs #1975).
+- **Splats are back in the first picture after an empty view.** Before, a splat object that came back into range, or a region of
+  a world that was shown again, was missing in the first picture. `get_render_stats()` counts the overlap records of such pictures
+  separately in `sampled_unpaired_overlap_records_total` (Refs #1972, #1963).
 - **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 
 - **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget

@@ -484,6 +484,9 @@ is to relax the parser — which recreates the defect with a fresh justification
   **Making step 1 actually advisory takes two coupled changes to the runner — §4.6.1.**
 - **Step 2 (gated on step 1's numbers, and it stays in this cluster).** The parser flips to
   fail-closed, and the assertion counts measured in step 1 are pinned as a shrink-only floor.
+  *As built (2026-12-30, #891):* the floor is coarse, about half of the lowest count of recent
+  clean runs, because counts vary between clean runs (HLOD Streaming Stress 4,244 to 4,792).
+  Lowering an entry needs a recorded reason and is checked against the PR base.
   Arming against measured values is the [advisory-lane-ledger](adr-advisory-lane-ledger.md)
   pattern; arming against a hoped-for value is how a ratchet ends up pinning zero.
 
