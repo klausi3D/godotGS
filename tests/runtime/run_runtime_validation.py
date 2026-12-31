@@ -253,6 +253,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
     "Splat World Collision Jolt": RUNTIME_DIR / "test_splat_world_collision_jolt.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
+    "Quality Preset Undo": RUNTIME_DIR / "test_quality_preset_undo.gd",
     "World Export Fails Loudly": RUNTIME_DIR / "test_world_export_exit_code.gd",
     "World Import Tries Again After A Full Disk": RUNTIME_DIR / "test_world_import_retry.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
@@ -461,6 +462,10 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
         GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
+    ),
+    # The editor plugin in a disposable copy of preset_editor_project creates its own nodes.
+    "GDScript: Quality Preset Undo": ScenarioFixtureContract(
+        GDS_TESTS["Quality Preset Undo"], ()
     ),
     # Writes its worlds itself; its project is world_export_project/.
     "GDScript: World Export Fails Loudly": ScenarioFixtureContract(
@@ -2002,7 +2007,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
-            COLOR_GRADING_SCENARIO,
+            COLOR_GRADING_SCENARIO, "Quality Preset Undo",
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
             EFFECTOR_PUSH_SCENARIO, REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, NORMALS_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
             HLOD_STREAMING_STRESS_SCENARIO, FLAT_SPLAT_SCENARIO, OBJECT_REPLACEMENT_SCENARIO, EARLY_OBJECT_REPLACEMENT_SCENARIO,

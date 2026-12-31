@@ -3103,6 +3103,27 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
                          runtime_validation.GDS_TESTS["Engine Capability Sanity"].relative_to(ROOT))
 
 
+class PresetUndoWiringTests(unittest.TestCase):
+    def test_headless_ci_runs_the_editor_probe_with_all_steps(self) -> None:
+        runner = runtime_validation
+        config = runner._load_scenario_config(runner.DEFAULT_SCENARIO_CONFIG)
+        profile = config["profiles"]["headless-ci"]
+        name = "Quality Preset Undo"
+        self.assertEqual(profile["gd_tests"].count(name), 1)
+        self.assertEqual(profile["gd_mode"], "headless")
+        self.assertIs(profile["fail_on_skip"], True)
+        self.assertGreaterEqual(config["minimum_assertions"][name], 26)
+        script = runner.RUNTIME_DIR / "test_quality_preset_undo.gd"
+        self.assertTrue(script.is_file())
+        selected = runner._resolve_selected_gd_test_map([], profile["gd_tests"])
+        self.assertEqual(selected[name], script)
+        command = runner._build_godot_command(
+            runner.GodotRunConfig("godot", profile["gd_mode"], 60, (), True, (), None), selected[name])
+        self.assertIn("--headless", command)
+        self.assertEqual(command[command.index("--path") + 1], str(runner.HLOD_MAIN_VIEW_PROJECT))
+        self.assertEqual(command[command.index("--script") + 1], str(script))
+
+
 class MovingNodesScenarioTests(unittest.TestCase):
     """Source guard for the owner condition N7; only a GPU run proves the image."""
 
