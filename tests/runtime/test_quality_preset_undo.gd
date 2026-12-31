@@ -43,6 +43,9 @@ func _run() -> void:
 			report.ok()
 		else:
 			failures.append(message)
+	for error in ["Inconsistent undo history", "Inconsistent redo history"]:
+		if text.contains(error):
+			failures.append(error)
 	var metrics := {"missing": missing, "failures": failures, "editor_exit_code": code}
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(metrics)])
 	if code != 0 or not failures.is_empty() or not missing.is_empty() or text.contains("SCRIPT ERROR"):

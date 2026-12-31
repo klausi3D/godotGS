@@ -88,7 +88,9 @@ func _exercise(kind: String) -> void:
 	_check(_round_trip(node, kind + "_redo", expected), kind + " reload redo")
 	_check(history != null and history.undo() and _matches(node, ORIGINAL), kind + " undo again")
 	_check(_round_trip(node, kind + "_undo", ORIGINAL), kind + " reload undo")
-	manager.clear_history(id)
+	# The disposable project has no pending edit after undo. Bumping the
+	# version here would leave a change with no action in the cleared stack.
+	manager.clear_history(id, false)
 	inspector.edit(null)
 	inspector.free()
 	node.free()
