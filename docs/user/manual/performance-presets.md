@@ -36,6 +36,19 @@ will not restore fine detail. The renderer reserves enough splats for the
 world's coarsest complete view. It still skips an object if no complete level
 fits or if memory or tile overlap records run short.
 
+The renderer keeps dynamic assets, 2D splats, imports with LOD disabled and
+full-fidelity imports at their original resolution. Full fidelity means an
+unlimited import (Max Splats 0) at full density. Reducing the number of copies
+or raising the shared limit can restore detail. Repacking takes CPU time and
+can delay a frame. The source asset on disk and in the editor stays intact.
+
+In render stats, compare `hlod_instance_source_row_splats` with
+`hlod_instance_packed_row_splats`. Both count copies. The divisor is a target,
+so a spatial merge may produce fewer splats. `hlod_instance_reduced_rows`
+counts affected copies. `hlod_instance_unmerged_chunks` counts chunks that
+could not be reduced, for example when their labels cannot be combined.
+Check the image and the refusal counters separately.
+
 ## When to Use Custom
 
 Select **Custom** before editing **LOD Bias** or **Max Splat Count**. The other

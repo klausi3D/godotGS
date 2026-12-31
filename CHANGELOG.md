@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Automatic detail for static splat objects** is available as an opt-in project setting.
+  When copies exceed the shared splat limit, the renderer can merge nearby splats
+  across each object to keep more copies visible. The source stays intact.
+  See [Performance presets](docs/user/manual/performance-presets.md).
 - **Sphere effectors can hold splats in a pushed position.** Choose Steady Push on `SphereEffector3D` and animate its
   strength, radius or position. Splat worlds can opt in with `effectors_enabled` and a world-scope effector, without
   a semantic bake. Existing effectors use Wobble. See [Sphere Effector Workflow](docs/api/sphere_effector_workflow.md).

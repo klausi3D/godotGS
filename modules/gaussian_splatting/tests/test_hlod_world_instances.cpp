@@ -47,6 +47,90 @@ using namespace gs_hlod_bundle;
 		} \
 	} while (0)
 
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail charges per copy and restores the original level") {
+	InstanceAsset assets[1];
+	assets[0].detail_source = { 50000, 10, true };
+	gs_object_detail::Budget budget;
+	budget.rows = object_share_splats(500000, false);
+	budget.atlas = 50000;
+	CHECK(gs_object_detail::choose(assets, budget) == 1);
+	assets[0].detail_source.copies = 11;
+	CHECK(gs_object_detail::choose(assets, budget) == 2);
+	assets[0].detail_source.copies = 30;
+	CHECK(gs_object_detail::choose(assets, budget) == 4);
+	assets[0].detail_source.copies = 10;
+	CHECK(gs_object_detail::choose(assets, budget) == 1);
+	budget.rows = object_share_splats(500000, true, 1);
+	CHECK(gs_object_detail::choose(assets, budget) == 2);
+	budget.atlas = 24999;
+	CHECK(gs_object_detail::choose(assets, budget) == 4);
+	CHECK(gs_object_detail::choose(assets, {}) == 1);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail protects fixed objects and short chunks") {
+	InstanceAsset assets[2];
+	assets[0].detail_source = { 65537, 2, true };
+	assets[1].detail_source = { 100, 1, false };
+	gs_object_detail::Budget budget;
+	budget.rows = 2 * 32769 + 100;
+	CHECK(gs_object_detail::choose(assets, budget) == 2);
+	--budget.rows;
+	CHECK(gs_object_detail::choose(assets, budget) == 4);
+	budget.rows = 104;
+	CHECK(gs_object_detail::choose(assets, budget) == 65536);
+	budget.rows = 103;
+	CHECK(gs_object_detail::choose(assets, budget) == 1); // No complete level fits. Ordinary refusal applies.
+	budget.rows = UINT64_MAX;
+	budget.atlas = 101;
+	CHECK(gs_object_detail::choose(assets, budget) == 1);
+	budget.atlas = 102;
+	CHECK(gs_object_detail::choose(assets, budget) == 65536);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail preserves both ends, semantics and higher SH") {
+	LocalVector<Gaussian> points;
+	LocalVector<Vector3> sh;
+	for (int i = 0; i < 4; ++i) {
+		Gaussian g;
+		g.position = Vector3(i < 2 ? -1 : 1, 0, 0);
+		g.scale = Vector3(0.01, 0.01, 0.01);
+		g.opacity = 0.5f;
+		g.semantic = gaussian_pack_semantic(i < 2 ? 1 : 2, 0);
+		points.push_back(g);
+		sh.push_back(g.position);
+	}
+	const AABB bounds(Vector3(-2, -1, -1), Vector3(4, 2, 2));
+	CHECK(gs_object_detail::reduce(points, sh, 2, bounds, 2) == ERR_INVALID_DATA);
+	CHECK(gs_object_detail::reduce(points, sh, 1, bounds, 4) == ERR_INVALID_DATA); // Two labels cannot merge to one.
+	GS_NEED(points.size() == 4 && sh.size() == 4);
+	GS_NEED(gs_object_detail::reduce(points, sh, 1, bounds, 2) == OK);
+	GS_NEED(points.size() == 2 && sh.size() == 2);
+	CHECK(points[0].position.x * points[1].position.x < 0);
+	for (uint32_t i = 0; i < 2; ++i) {
+		CHECK(gaussian_semantic_region(points[i].semantic) == (points[i].position.x < 0 ? 1 : 2));
+		CHECK(sh[i].is_equal_approx(points[i].position));
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail cannot reuse another level at the same revision") {
+	InstanceRegion old;
+	InstanceAsset asset;
+	asset.asset_id = 11;
+	asset.data_id = 42;
+	asset.detail_source = { 4, 1, true };
+	asset.splat_count = 2;
+	old.assets.push_back(asset);
+	old.detail_divisor = 2;
+	InstanceRegion candidate = old;
+	LocalVector<uint64_t> held;
+	CHECK(can_reuse_instance_region(old, candidate, held));
+	candidate.detail_divisor = 1;
+	CHECK_FALSE(can_reuse_instance_region(old, candidate, held));
+	candidate.detail_divisor = 2;
+	candidate.assets[0].detail_source.eligible = false;
+	CHECK_FALSE(can_reuse_instance_region(old, candidate, held));
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a pool is priced again only for a real step of free room") {
 	using gs_hlod_budget::pool_room_grew;
 	static constexpr uint64_t G = 1000;

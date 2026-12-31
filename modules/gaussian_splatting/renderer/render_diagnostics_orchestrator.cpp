@@ -1758,6 +1758,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_instance_rows"] = int64_t(resource_state.hlod_instance_rows);
     stats["hlod_instance_assets"] = int64_t(resource_state.hlod_instance_region.assets.size());
     stats["hlod_instance_region_records"] = int64_t(resource_state.hlod_instance_region.records);
+    stats["hlod_instance_detail_divisor"] = int64_t(resource_state.hlod_instance_region.detail_divisor);
+    stats["hlod_instance_reduced_rows"] = int64_t(resource_state.hlod_instance_region.reduced_rows);
+    stats["hlod_instance_source_row_splats"] = int64_t(resource_state.hlod_instance_region.source_row_splats);
+    stats["hlod_instance_packed_row_splats"] = int64_t(resource_state.hlod_instance_region.row_splats);
+    stats["hlod_instance_unmerged_chunks"] = int64_t(resource_state.hlod_instance_region.detail_unmerged_chunks);
     stats["hlod_world_draw_records"] = int64_t(resource_state.hlod_world_draw_records);
     // The P0-absent mode (ADR one-route section 12.7, PR-1): the prepared bundle holds node instances only, and why a
     // submitted world draws nothing next to them (empty: no world was submitted, or the world has its cut).

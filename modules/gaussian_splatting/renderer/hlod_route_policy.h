@@ -47,9 +47,15 @@ struct Fingerprint {
 	uint64_t limit = 0; // The G setting (or its test override).
 	uint64_t view = 0; // The size the frame asks for.
 	uint64_t objects = 0;
+	uint32_t detail_cap = 0;
+	uint32_t detail_atlas_mb = 0;
+	uint32_t detail_owned_mb = 0;
+	bool detail_quantized = false;
 
 	friend constexpr bool operator==(const Fingerprint &p_a, const Fingerprint &p_b) {
-		return p_a.world == p_b.world && p_a.limit == p_b.limit && p_a.view == p_b.view && p_a.objects == p_b.objects;
+		return p_a.world == p_b.world && p_a.limit == p_b.limit && p_a.view == p_b.view && p_a.objects == p_b.objects &&
+				p_a.detail_cap == p_b.detail_cap && p_a.detail_atlas_mb == p_b.detail_atlas_mb &&
+				p_a.detail_owned_mb == p_b.detail_owned_mb && p_a.detail_quantized == p_b.detail_quantized;
 	}
 	friend constexpr bool operator!=(const Fingerprint &p_a, const Fingerprint &p_b) { return !(p_a == p_b); }
 };

@@ -511,6 +511,58 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	CHECK_MESSAGE(warnings.is_empty(), String(" | ").join(warnings));
 }
 
+// #2035: keep the original data and check a real draw after each cap transition.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: object detail restores the source after pressure") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	struct DetailSetting {
+		ProjectSettings *settings = ProjectSettings::get_singleton();
+		StringName key = "rendering/gaussian_splatting/lod/automatic_object_detail";
+		bool had = settings->has_setting(key);
+		Variant previous = had ? settings->get_setting(key) : Variant();
+		~DetailSetting() {
+			if (had) { settings->set_setting(key, previous); } else { settings->clear(key); }
+		}
+	} detail;
+	ps->set_setting(detail.key, true);
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const Ref<GaussianSplatAsset> source = object_asset(1200);
+	scene.object->set_splat_asset(source);
+	scene.object->set_quality_preset(GaussianSplatNode3D::QUALITY_CUSTOM);
+	for (int cap : { 1000, 4000, 1000 }) {
+		scene.object->set_max_splat_count(cap);
+		const bool reduced = cap == 1000;
+		const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
+			return state.hlod_frame_active && state.hlod_instance_region.detail_divisor == (reduced ? 2u : 1u) &&
+					state.hlod_instance_region.source_row_splats == 1200 && state.hlod_instance_admitted_objects == 1;
+		});
+		if (!active.ready()) { FAIL("detail change failed at ", cap, " reason ", state.hlod_reason, " ", active.describe()); return; }
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		CHECK(target.count_lit_pixels() > 0);
+		CHECK(state.hlod_instance_refused_objects == 0);
+		CHECK(state.hlod_instance_region.reduced_rows == uint32_t(reduced));
+		CHECK(state.hlod_instance_region.detail_unmerged_chunks == 0);
+		CHECK(state.hlod_instance_region.records > 0);
+		CHECK((reduced ? state.hlod_instance_region.records <= 600 : state.hlod_instance_region.records == 1200));
+		CHECK(source->get_splat_count() == 1200);
+	}
+}
+
 // #2035: a node says why it is not drawn, whose limit that is, and stops saying it once it is drawn.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: a node that the view limit or the memory budget keeps from being drawn says so") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();

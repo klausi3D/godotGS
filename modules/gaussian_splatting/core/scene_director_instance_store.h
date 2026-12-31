@@ -73,6 +73,7 @@ struct GaussianSplatSceneDirector::AssetRecord {
     // Of the asset's import metadata, read when it registers or reports a change. The render thread must not ask the asset:
     // that takes its lock, and the asset holds it while it tells its nodes about a change, which may wait for that thread.
     bool full_fidelity = false;
+    bool allows_object_detail = false; // Same world_mutex and generation as the registered payload.
 };
 
 // #610 S3: InstanceStore owns the per-scenario instance records, the
