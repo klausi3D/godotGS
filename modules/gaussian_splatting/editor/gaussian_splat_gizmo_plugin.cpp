@@ -638,6 +638,18 @@ int GaussianSplatGizmoPlugin::box_count(GaussianSplatNode3D *p_node) const {
     return asset->get_instance_id() == selection.asset && asset->get_payload_version() == selection.version ? selection.count : -1;
 }
 
+// Preview visibility is editor-only. Exclude individual instances before the ray
+// accumulates opacity, including a disabled scene root with visible descendants.
+static void collect_disabled_previews(Node *p_root, const Ref<World3D> &p_world, TypedArray<Node> &r_exclude) {
+    GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(p_root);
+    if (node && !node->is_preview_enabled() && node->is_inside_world() && node->get_world_3d() == p_world) {
+        r_exclude.push_back(node);
+    }
+    for (int i = 0; i < p_root->get_child_count(true); ++i) {
+        collect_disabled_previews(p_root->get_child(i, true), p_world, r_exclude);
+    }
+}
+
 bool GaussianSplatGizmoPlugin::pick_box(GaussianSplatNode3D *p_node, Node *p_root, const Vector3 &p_from, const Vector3 &p_to, uint32_t p_layers) {
     clear_box();
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
@@ -649,7 +661,9 @@ bool GaussianSplatGizmoPlugin::pick_box(GaussianSplatNode3D *p_node, Node *p_roo
     Ref<GaussianSplatRayQueryResult3D> hit;
     hit.instantiate();
     const Ref<World3D> world = p_node->get_world_3d();
-    if (!director->intersect_ray(world, GaussianSplatRayQueryParameters3D::create(p_from, p_to), hit) ||
+    TypedArray<Node> exclude;
+    collect_disabled_previews(p_root, world, exclude);
+    if (!director->intersect_ray(world, GaussianSplatRayQueryParameters3D::create(p_from, p_to, UINT32_MAX, exclude), hit) ||
             hit->is_partial() || hit->get_collider() != p_node || hit->get_splat_index() < 0 ||
             mesh_blocks_box(p_root, world, p_layers, p_from, hit->get_position())) {
         return false;

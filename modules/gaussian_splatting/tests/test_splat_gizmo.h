@@ -163,6 +163,37 @@ TEST_CASE("[GaussianSplatting][Editor][SceneTree] Splat Box follows only the pic
     CHECK(plugin->box_count(a) == -1);
 }
 
+TEST_CASE("[GaussianSplatting][Editor][SceneTree] Splat Box ignores a foreground instance only while its preview is disabled") {
+    using namespace TestGaussianSplatRayQuery;
+    Scene scene;
+    const Ref<GaussianSplatAsset> asset = make_asset({ make_splat(Vector3()) });
+    if (!scene.is_ready() || asset.is_null()) {
+        FAIL("The test needs a SceneTree and synthetic splats.");
+        return;
+    }
+    asset->set_asset_type(GaussianSplatAsset::ASSET_TYPE_STATIC);
+    GaussianSplatNode3D *target = scene.add(asset);
+    GaussianSplatNode3D *front = scene.add(asset, Transform3D(Basis(), Vector3(0, 0, 3)));
+    Ref<GaussianSplatGizmoPlugin> plugin;
+    plugin.instantiate();
+    const auto pick = [&]() {
+        return plugin->pick_box(target, scene.root, Vector3(0, 0, 10), Vector3(0, 0, -10), UINT32_MAX);
+    };
+    front->set_preview_enabled(false);
+    CHECK(scene.pick_z());
+    CHECK(scene.result->get_collider() == front); // The unfiltered runtime query still sees it.
+    CHECK(pick());
+    CHECK(plugin->box_count(target) == 1);
+    CHECK(plugin->box_count(front) == -1);
+
+    front->set_preview_enabled(true);
+    CHECK_FALSE(pick());
+    CHECK(plugin->box_count(target) == -1);
+    front->set_preview_enabled(false);
+    CHECK(pick());
+    CHECK(plugin->box_count(target) == 1);
+}
+
 TEST_CASE("[GaussianSplatting][Editor][SceneTree] Splat Box rejects an occluding mesh without a collider and a partial splat hit") {
     using namespace TestGaussianSplatRayQuery;
     Scene scene;
