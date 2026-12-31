@@ -227,9 +227,13 @@ This section describes the C++ contract. `copy_from()`, `capture_payload_snapsho
 
 `GaussianSplatAsset` serializes payload arrays, import metadata, preview image state, runtime cache handout, and `GaussianSplatAsset::copy_from()` hot-reload replacement with its internal `populate_mutex`. C++ code that needs a coherent view of more than one asset field should use `GaussianSplatAsset::capture_payload_snapshot()` and work from the copied `PayloadSnapshot`; this is the contract used by the node asset refresh and editor thumbnail generation paths.
 
-Packed-array setters remain import/deserialization APIs, not live runtime mutation APIs. After `GaussianSplatAsset::get_gaussian_data()` hands out runtime authority (for example when a node renders the asset), the asset is sealed and public packed setters reject mutation. `copy_from()` is the explicit hot-reload replacement boundary and is serialized against snapshot reads.
-
 Preview thumbnails are stored as `Image` data. `get_preview_texture()`, `get_thumbnail()`, and the editor's `GaussianThumbnailGenerator::generate_thumbnail()` create texture resources and must run on the main thread. Worker/import code should call `get_preview_image()`, `set_preview_image()`, or thumbnail image generation APIs only.
+
+### Changing an Asset While It Is Drawn
+
+The array setters work on a drawn asset only when its `asset_type` is `ASSET_TYPE_DYNAMIC` and its arrays were filled by setters or from a saved resource. The change shows in the next picture, in every node that draws the asset. Several setters in one frame cost one rebuild of the whole asset, and no picture shows the state between them. Call `set_positions()` first when the number of splats changes: it resizes the other arrays. A rebuild copies every splat, so its time grows with the size of the asset; to recolour a large object, use color grading.
+
+All other assets are sealed once they are drawn, and an asset filled by `load_from_file()` is sealed at once. The setters then print an error and change nothing. `save_to_file()` seals an asset too, and so does `GaussianSplatAsset::get_gaussian_data()` in C++. `copy_from()` is the explicit hot-reload replacement boundary and is serialized against snapshot reads.
 
 ### Methods
 

@@ -501,6 +501,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Changing a dynamic splat asset with its array setters shows in the next picture.** `set_positions()`, `set_sh_dc_coefficients()`
+  and the others changed the asset, but every node went on drawing the old splats, without an error. Several setters in one frame
+  cost one rebuild (Refs #2028).
 - **A streamed splat world gets its memory for the real window from the start.** An unused 1280 x 720 buffer took part of a tight
   memory budget while the world loaded. Without it, a world that has to share a small budget shows more detail after loading. A
   world whose view leaves it no room is now drawn or refused by name, not left dark without a reason (Refs #2012).
