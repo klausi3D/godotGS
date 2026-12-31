@@ -4563,49 +4563,57 @@ static Ref<GaussianSplatAsset> object_asset_of(uint32_t p_count) {
 	return asset;
 }
 
+// Two nodes of one large asset in a fresh renderer, drawn until settled: only the first view can pay for their spare space.
+struct SharedPair {
+	Scene scene{ true, true };
+	GaussianSplatNode3D *second = memnew(GaussianSplatNode3D);
+	Ref<GaussianSplatRenderer> renderer;
+	uint32_t reserved = 0;
+	String failure;
+
+	SharedPair(TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view) {
+		const Ref<GaussianSplatAsset> asset = object_asset_of(65536);
+		// 2 m wide each, side by side, and far enough away that a larger view fits the overlap storage already held.
+		int side = 0;
+		for (GaussianSplatNode3D *node : { scene.object, second }) {
+			node->set_splat_asset(asset);
+			node->set_scale(Vector3(8, 8, 8));
+			node->set_position(Vector3(side++ ? 0.1f : -2.2f, -2.3f, -11.0f));
+		}
+		scene.parent->add_child(second);
+		renderer = scene.renderer();
+		if (renderer.is_null()) { failure = "the objects did not obtain their renderer"; return; }
+		const auto &state = renderer->get_resource_state();
+		const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+			return render_frame(scene.tree, renderer, p_target, p_view).object > 0 && state.hlod_frame_active && state.hlod_route_ledger.retiring_bytes() == 0;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+		reserved = state.hlod_instance_region.reserved_records;
+		if (!settled.ready()) { failure = "the pair never drew: " + state.hlod_reason; return; }
+		if (!reserved) { failure = "premise: the pair took no spare atlas space"; }
+	}
+	~SharedPair() {
+		if (renderer.is_valid()) {
+			renderer->test_set_hlod_foreign_device_bytes(0);
+			renderer->test_set_hlod_route_limit_override(0);
+		}
+		scene.parent->remove_child(second);
+		memdelete(second);
+	}
+};
+
 // The spare atlas space of a shared pair is optional; the grid of a view is not, and the device guard does not hold it. A
 // view that grows beside the spare space while foreign bytes trip the guard gets its room from that space.
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view growing under the device guard takes the spare atlas space of a shared pair") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	settings.budget.set(256);
-	Scene scene(true, true); // A fresh renderer: only its first view can pay for the spare space.
-	const Ref<GaussianSplatAsset> asset = object_asset_of(65536);
-	struct Second {
-		GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
-		Node *parent = nullptr;
-		~Second() {
-			parent->remove_child(node);
-			memdelete(node);
-		}
-	} second;
-	second.parent = scene.parent;
-	// 2 m wide each, side by side, and far enough away that the larger view fits the overlap storage already held: only its
-	// grid needs room.
-	int side = 0;
-	for (GaussianSplatNode3D *node : { scene.object, second.node }) {
-		node->set_splat_asset(asset);
-		node->set_scale(Vector3(8, 8, 8));
-		node->set_position(Vector3(side++ ? 0.1f : -2.2f, -2.3f, -11.0f));
-	}
-	scene.parent->add_child(second.node);
-	Ref<GaussianSplatRenderer> renderer = scene.renderer();
-	if (renderer.is_null()) { FAIL("the objects did not obtain their renderer"); return; }
+	View view(target);
+	SharedPair pair(target, view);
+	if (!pair.failure.is_empty()) { FAIL(pair.failure); return; }
+	Scene &scene = pair.scene;
+	const Ref<GaussianSplatRenderer> &renderer = pair.renderer;
+	const uint32_t reserved = pair.reserved;
 	const auto &state = renderer->get_resource_state();
 	const auto &ledger = state.hlod_route_ledger;
-	View view(target);
-	const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
-		return render_frame(scene.tree, renderer, target, view).object > 0 && state.hlod_frame_active && ledger.retiring_bytes() == 0;
-	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
-	if (!settled.ready()) { FAIL("the pair never drew: ", state.hlod_reason, " ", settled.describe()); return; }
-	const uint32_t reserved = state.hlod_instance_region.reserved_records;
-	REQUIRE_MESSAGE(reserved > 0, "premise: the pair took no spare atlas space");
-	struct ClearOverrides {
-		Ref<GaussianSplatRenderer> renderer;
-		~ClearOverrides() {
-			renderer->test_set_hlod_foreign_device_bytes(0);
-			renderer->test_set_hlod_route_limit_override(0);
-		}
-	} clear{ renderer };
 	// Room for the small buffers of another view, but not for its grid.
 	const uint64_t limit = ledger.total() + gs_hlod_budget::MIB;
 	renderer->test_set_hlod_route_limit_override(int64_t(limit));
@@ -4636,6 +4644,47 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(state.hlod_device_guard_grid_resizes > resizes, "premise: no grid was resized under the guard");
 	CHECK(state.hlod_instance_region.reserved_records == 0);
 	CHECK(state.hlod_device_guard_frames > guarded + 1u);
+	CHECK_MESSAGE(ledger.peak_bytes() <= limit, "route peak ", ledger.peak_bytes(), " over ", limit);
+}
+
+// The same for the scratch of a view: amortized colours need a buffer that the pair did not have when it took the spare space.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view that needs new scratch takes the spare atlas space of a shared pair") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	struct Features {
+		PipelineFeatureSet before = g_pipeline_feature_set;
+		~Features() { g_pipeline_feature_set = before; }
+	} features;
+	g_pipeline_feature_set.enable_sh_amortization = false;
+	settings.budget.set(256);
+	View view(target);
+	SharedPair pair(target, view);
+	if (!pair.failure.is_empty()) { FAIL(pair.failure); return; }
+	const auto &state = pair.renderer->get_resource_state();
+	const auto &ledger = state.hlod_route_ledger;
+	// Less room than the colours of the whole atlas need (4 bytes per record).
+	const uint64_t limit = ledger.total() + 64u * 1024u;
+	pair.renderer->test_set_hlod_route_limit_override(int64_t(limit));
+	CHECK(render_frame(pair.scene.tree, pair.renderer, target, view).object > 0);
+	REQUIRE_MESSAGE(state.hlod_instance_region.reserved_records == pair.reserved, "premise: the lower limit alone took the spare space");
+	pair.renderer->test_reset_hlod_route_peak();
+	g_pipeline_feature_set.enable_sh_amortization = true;
+	g_pipeline_feature_set.sh_amortization_divisor = 8;
+	int dark = 0, drawn = 0;
+	String refusal;
+	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+		const bool lit = render_frame(pair.scene.tree, pair.renderer, target, view).object > 0 && state.hlod_frame_active;
+		if (!lit && dark == 0) { refusal = state.hlod_reason; }
+		drawn = lit ? drawn + 1 : 0;
+		dark += lit ? 0 : 1;
+		return drawn >= 8;
+	});
+	const int due = frames_until_due_after_retiring(rd);
+	MESSAGE("spare space and new scratch: ", dark, " frames without the pair, frame delay ", rd->get_frame_delay());
+	CHECK_MESSAGE(shown.ready(), "the pair never drew with the new scratch: ", state.hlod_reason, " ", shown.describe());
+	CHECK_MESSAGE(refusal == String("tile_capacity_warmup_or_memory_limit"), "premise: the scratch was not what lacked room: ", refusal);
+	CHECK_MESSAGE(dark <= 1 + due, "the pair was dark in ", dark, " frames: at most the refused one and ", due, " until the rebuild is due");
+	CHECK(state.hlod_instance_region.reserved_records == 0);
+	CHECK_MESSAGE(pair.renderer->get_performance_state().metrics.raster_feature_sh_amortization, "premise: the colours are not amortized");
 	CHECK_MESSAGE(ledger.peak_bytes() <= limit, "route peak ", ledger.peak_bytes(), " over ", limit);
 }
 
