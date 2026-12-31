@@ -6,6 +6,7 @@
   compare  puts two capture folders side by side, with a difference picture and numbers
   check    takes the pictures and their references and judges them
   flight   records all nine sections of the scripted flight or just one of them
+  shadow-poses  checks the moving character's shadow in the generated room
 
 The splats are generated unless --scan or GS_ROOM_SCAN names a real scan (a .ply, only ever read). Needs numpy.
 They need a display; tests/runtime/README.md says how to run them without one.
@@ -264,9 +265,11 @@ def _character(pose: str):
     return check
 
 
+def shadow(with_him, without):
+    return without.astype(np.int16).sum(axis=2) - with_him.astype(np.int16).sum(axis=2) > 0.03 * 3 * 255
+
+
 def character_shadow(s: Shots):
-    def shadow(with_him, without):
-        return without.astype(np.int16).sum(axis=2) - with_him.astype(np.int16).sum(axis=2) > 0.03 * 3 * 255
     expected = shadow(s.reference("shadow_mesh"), s.reference("shadow_mesh_without"))
     there = shadow(s.picture("character_shadow"), s.reference("shadow_without"))
     if expected.sum() < 2000:
@@ -491,8 +494,13 @@ def show(args, check: bool):
             return {}, splats, public + ". Set GS_ROOM_UPLOAD_SCAN_PICTURES to true to see the details; they can name the scan."
         plan = {"out": str(out), "worlds": [str(w) for w in worlds[:2]], "shell": str(worlds[2]), "check": check, "changes": 10 if check else 1,
                 "frames": args.frames if check else 0, "walk_size": args.walk_size if check else [0, 0]}
+        options = ()
+        poses = getattr(args, "command", "") == "shadow-poses"
+        if poses:
+            plan["shadow_poses"] = True
+            options = ("--resolution", f"{args.size[0]}x{args.size[1]}")
         (work / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
-        command = godot(args.binary, work, "--audio-driver", "Dummy", "--script", str(HERE / "gs_room_1_harness.gd"), "--", "--plan", str(work / "plan.json"))
+        command = godot(args.binary, work, *options, "--audio-driver", "Dummy", "--script", str(HERE / "gs_room_1_harness.gd"), "--", "--plan", str(work / "plan.json"))
         problem = ""
         with open(out / "godot.log", "w", encoding="utf-8") as log, gpu_state.Recorder(out / "gpu_state.json"):
             try:
@@ -510,7 +518,10 @@ def show(args, check: bool):
             problem += " There is no display; README.md, section GS-ROOM-1, says how to run without one."
         return {}, splats, f"{problem} See {out / 'godot.log'}."
     record["splats"] = splats
-    record["binary_sha256"] = hashlib.sha256(Path(args.binary).read_bytes()).hexdigest()
+    binary = Path(args.binary)
+    if poses and binary.name.endswith(".console.exe"):
+        binary = binary.with_name(binary.name.removesuffix(".console.exe") + ".exe")
+    record["binary_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
     (out / "record.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
     return record, splats, " ".join(t for t in (record["problem"], problem) if t)
 
@@ -554,6 +565,99 @@ def command_check(args) -> int:
         machine = "The state of the machine was not recorded."
     report(args.out, verdict, splats, problem, record, rows, machine)
     return exit_code(verdict)
+
+
+SHADOW_POSES = (480, 540, 600, 660)
+
+
+def shadow_measurements(folder: Path, size: list) -> list:
+    """Keep the original shadow check. Also remove the figure's own pixels to measure the receivers alone."""
+    def picture(kind, name):
+        image = read_png(folder / kind / f"{name}.png")
+        if image.shape != (size[1], size[0], 3):
+            raise Blind(f"wrong size of {kind}/{name}")
+        return image
+
+    masks = folder / "masks"
+    masks.mkdir(exist_ok=True)
+    empty = {k: picture(k, "empty") for k in ("pictures", "references")}
+    if np.array_equal(*empty.values()):
+        raise Blind("identical mesh and splat receivers")
+    rows = []
+    previous = None
+    for frame in SHADOW_POSES:
+        row = {"frame": frame}
+        raw, receivers, centers = [], [], []
+        for kind, label in (("pictures", "splat"), ("references", "mesh")):
+            on = picture(kind, f"pose_{frame}_on")
+            off = picture(kind, f"pose_{frame}_off")
+            figure = apart(off, empty[kind]) > 0.03
+            if not figure.any():
+                raise Blind(f"no visible character on {label} at {frame}")
+            raw.append(shadow(on, off))
+            mask = raw[-1] & ~figure
+            receivers.append(mask)
+            y, x = np.nonzero(mask)
+            center = [float(x.mean()), float(y.mean())] if x.size else None
+            centers.append(center)
+            row[label] = {"pixels": int(x.size), "center": center, "figure_pixels": int(figure.sum())}
+            write_png(masks / f"{label}_{frame}.png", np.repeat(mask[:, :, None], 3, axis=2).astype(np.uint8) * 255)
+        for name, (actual, expected) in (("all_distance", raw), ("receiver_distance", receivers)):
+            union = int((actual | expected).sum())
+            row[name] = 1 - int((actual & expected).sum()) / union if union else None
+        ok = row["mesh"]["pixels"] >= 2000 and all(
+            row[k] is not None and row[k] <= 0.5 for k in ("all_distance", "receiver_distance"))
+        if previous is not None:
+            # The camera looks towards +x and -z. The projected shadow travels right,
+            # right, then left. Its step must be closer to the mesh step than standing still.
+            follows = False
+            if None not in previous + centers:
+                actual, expected = np.array(centers) - np.array(previous)
+                direction = -1 if frame == 660 else 1
+                follows = bool(min(actual[0] * direction, expected[0] * direction) > 0
+                               and np.linalg.norm(actual - expected) < np.linalg.norm(expected))
+                row["steps"] = {"splat": actual.tolist(), "mesh": expected.tolist()}
+            row["follows"] = follows
+            ok = ok and follows
+        previous = centers
+        row["state"] = PASS if ok else FAIL
+        rows.append(row)
+    return rows
+
+
+def command_shadow_poses(args) -> int:
+    if args.size not in ([960, 540], [1280, 800]) or scan_path(args):
+        print("Use 960 540 or 1280 800, with GS_ROOM_SCAN unset.", file=sys.stderr)
+        return 2
+    if args.out.exists() and (not args.out.is_dir() or any(args.out.iterdir())):
+        raise ForeignFolder("shadow-poses needs an empty output folder")
+    clear(args.out)
+    record, _, problem = show(args, check=False)
+    rows, state = [], NOT_RUN
+    try:
+        if problem or record.get("complete") is not True or record.get("render_thread") is not True \
+                or not record.get("commit") or not record.get("binary_sha256") or record.get("size") != args.size \
+                or record.get("method") != "forward_plus" or record.get("exposure") != 1 or record.get("shadow_atlas", 0) <= 0:
+            raise Blind(problem or "incomplete run or wrong renderer, lighting or size")
+        if b"ERROR:" in (args.out / "godot.log").read_bytes():
+            raise Blind("Godot reported errors, see godot.log")
+        wanted = [(kind, f"pose_{frame}_{mode}", 2.35 - 0.6 * np.cos(2 * np.pi * (frame - 480) / 239))
+                  for kind in ("pictures", "references") for mode in ("on", "off") for frame in SHADOW_POSES]
+        for shot, (kind, name, z) in zip(record["shadow_poses"], wanted, strict=True):
+            if shot["folder"] != kind or shot["name"] != name or shot["parts"] != 6 or shot["energy"] != 16 \
+                    or not np.isclose(shot["z"], z):
+                raise Blind(f"wrong character or lamp at {kind}/{name}")
+        rows = shadow_measurements(args.out, args.size)
+        if [r["frame"] for r in rows] != list(SHADOW_POSES):
+            raise Blind("incomplete pose measurements")
+        state = PASS if all(r["state"] == PASS for r in rows) else FAIL
+    except (Blind, OSError, TypeError, KeyError, ValueError, struct.error, zlib.error) as error:
+        problem = str(error)
+    result = {"verdict": state, "reason": problem, "commit": record.get("commit"),
+              "binary_sha256": record.get("binary_sha256"), "size": args.size, "poses": rows}
+    (args.out / "verdict.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(f"GS-ROOM-1 shadow-poses: {state} {problem}")
+    return {PASS: 0, FAIL: 1, NOT_RUN: 3}[state]
 
 
 def command_compare(args) -> int:
@@ -784,7 +888,8 @@ def command_flight(args) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, run in (("flight", command_flight), ("play", command_play), ("capture", command_capture), ("check", command_check), ("compare", command_compare)):
+    for name, run in (("flight", command_flight), ("play", command_play), ("capture", command_capture),
+                      ("check", command_check), ("compare", command_compare), ("shadow-poses", command_shadow_poses)):
         sub = commands.add_parser(name)
         sub.set_defaults(run=run)
         if name == "compare":
@@ -792,6 +897,12 @@ def main(argv=None) -> int:
                 sub.add_argument(option, type=Path, required=True)
             continue
         sub.add_argument("--binary", required=True, help="Godot editor binary of this repository")
+        if name == "shadow-poses":
+            sub.set_defaults(scan="")
+            sub.add_argument("--out", type=Path, required=True, help="new or empty folder")
+            sub.add_argument("--size", type=int, nargs=2, default=[960, 540], metavar=("WIDTH", "HEIGHT"))
+            sub.add_argument("--timeout", type=float, default=1500)
+            continue
         sub.add_argument("--out", type=Path, required=name != "play", help="folder for the pictures" + (f"; default {PLAY_PICTURES}" if name == "play" else "; new, empty, or from an earlier run"))
         sub.add_argument("--scan", default="", help="a real scan (.ply); needs a tests=yes binary. Default: $GS_ROOM_SCAN, else a generated plant")
         sub.add_argument("--timeout", type=float, default=1500, help="seconds for Godot")

@@ -53,13 +53,16 @@ func _run() -> void:
 		_mesh = Node3D.new()
 		_mesh.visible = false
 		_room.add_child(_mesh)
-		await _pictures()
-		if _plan["check"] and _record["problem"].is_empty():
-			await _references()
-		if _plan["check"] and _record["problem"].is_empty():
-			await _walk()
-		if _record["problem"].is_empty():
-			await _level_changes()
+		if _plan.get("shadow_poses", false):
+			await _shadow_poses()
+		else:
+			await _pictures()
+			if _plan["check"] and _record["problem"].is_empty():
+				await _references()
+			if _plan["check"] and _record["problem"].is_empty():
+				await _walk()
+			if _record["problem"].is_empty():
+				await _level_changes()
 	_stop_if(not _room.problem.is_empty(), _room.problem)
 	_record["complete"] = _record["problem"].is_empty()
 	_write()
@@ -118,11 +121,11 @@ func _picture() -> Image:
 		equal += 1
 		last = bytes
 		var now := Time.get_ticks_msec()
-		if equal >= SETTLE_FRAMES and now - since >= SETTLE_MSEC:
-			_record["worst_wait_msec"] = maxi(_record["worst_wait_msec"], now - started)
-			break
 		if now - started > DEADLINE_MSEC:
 			_stop("a picture did not stand still in %d s" % (DEADLINE_MSEC / 1000))
+			break
+		if equal >= SETTLE_FRAMES and now - since >= SETTLE_MSEC:
+			_record["worst_wait_msec"] = maxi(_record["worst_wait_msec"], now - started)
 			break
 	return image
 
@@ -230,6 +233,57 @@ func _shadow_view() -> void:
 	_look(Vector3(0.6, 1.7, 3.6), -60.0, -28.0)
 
 
+func _shadow_receivers() -> void:
+	_stand_in([[Vector3(0, -0.02, 0), Vector3(6, 0.04, 8), Color(0.49, 0.36, 0.24)], [Vector3(3.02, 1.4, 0), Vector3(0.04, 2.8, 8), Color(0.62, 0.58, 0.50)]])
+
+
+func _shadow_poses() -> void:
+	const LightShadow := preload("res://flight/light_shadow.gd")
+	_hide_extras()
+	_shadow_view()
+	var camera := _room.camera.transform
+	var atlas := root.positional_shadow_atlas_size
+	_record["shadow_atlas"] = atlas
+	_record["exposure"] = _room.environment.tonemap_exposure
+	_record["method"] = RenderingServer.get_current_rendering_method()
+	_record["shadow_poses"] = []
+	for folder in ["pictures", "references"]:
+		var splats := folder == "pictures"
+		_room.world.visible = splats
+		if not splats:
+			_shadow_receivers()
+		_room.character.visible = true
+		# Move the caster without ever switching shadows off between poses. Toggling for
+		# every pair could itself refresh a shadow that otherwise did not follow him.
+		for casting in [true, false]:
+			_cast(casting)
+			for frame in [480, 540, 600, 660]:
+				LightShadow.shadow_pose(_room, frame)
+				var name := "pose_%d_%s" % [frame, "on" if casting else "off"]
+				await _save(folder, name)
+				if not _record["problem"].is_empty():
+					return
+				var lamp := _room.lamps[1]
+				var parts := _room.character.find_children("*", "MeshInstance3D", true, false)
+				var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casting else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				for part in parts:
+					if not part.is_visible_in_tree() or part.mesh == null or part.cast_shadow != mode:
+						_stop("Missing body part or wrong shadow mode in " + name)
+						return
+				if not (_room.camera.current and _room.camera.transform == camera and lamp.is_visible_in_tree()
+						and lamp.position == Room.LAMPS[1] and lamp.light_energy == 16.0 and lamp.shadow_enabled
+						and not _room.lamps[0].visible and _room.environment.tonemap_exposure == _record["exposure"]
+						and root.positional_shadow_atlas_size == atlas and _mesh.is_visible_in_tree() != splats
+						and _room.world.is_visible_in_tree() == splats and (not splats or _drawn_splats() > 0)):
+					_stop("Shadow view changed in " + name)
+					return
+				_record["shadow_poses"].append({"folder": folder, "name": name, "parts": parts.size(),
+						"z": _room.character.position.z, "energy": lamp.light_energy})
+		# Removing the non-casting figure identifies his own pixels, including self-shadow.
+		_room.character.visible = false
+		await _save(folder, "empty")
+
+
 # ---- The references ----
 
 
@@ -322,7 +376,7 @@ func _references() -> void:
 		await _save("references", "character_mesh_" + name)
 
 	# His shadow on splats against his shadow on meshes in the same place.
-	_stand_in([[Vector3(0, -0.02, 0), Vector3(6, 0.04, 8), Color(0.49, 0.36, 0.24)], [Vector3(3.02, 1.4, 0), Vector3(0.04, 2.8, 8), Color(0.62, 0.58, 0.50)]])
+	_shadow_receivers()
 	_shadow_view()
 	await _save("references", "shadow_mesh")
 	_cast(false)
