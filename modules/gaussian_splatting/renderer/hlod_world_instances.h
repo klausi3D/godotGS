@@ -344,6 +344,21 @@ inline uint32_t splat_reserve(uint64_t p_need, uint64_t p_view_cap) {
 	const uint64_t padded = grown > (uint64_t(1) << 31) ? grown : uint64_t(GaussianSplatting::get_sort_padding(uint32_t(grown)).padded_elements);
 	return uint32_t(MAX(need, MIN(padded, MAX<uint64_t>(p_view_cap, need))));
 }
+// The sorter a renderer starts with, before any bundle exists (#2045). Objects without a world get room for a small scene,
+// not for the whole splat limit: the bundle of the scene grows the sorter to what its objects need, in the steps of
+// splat_reserve(). A world (`p_world_view_cap`, 0 without one) starts with max_splats, as before.
+constexpr uint32_t FIRST_OBJECT_SORT_SPLATS = 500000;
+inline uint32_t first_sort_capacity(int p_max_splats, int p_world_view_cap) {
+	const uint32_t limit = uint32_t(MAX(0, p_max_splats));
+	return p_world_view_cap > 0 ? limit : MIN(limit, FIRST_OBJECT_SORT_SPLATS);
+}
+// K_res of a bundle. Objects without a world that fit the first sorter reserve no more than it holds: the padding would
+// replace a sorter that is large enough.
+inline uint32_t route_splat_reserve(uint64_t p_need, uint64_t p_view_cap, bool p_world_present) {
+	const bool fits_first = !p_world_present && p_need <= FIRST_OBJECT_SORT_SPLATS;
+	return splat_reserve(p_need, fits_first ? MIN<uint64_t>(p_view_cap, FIRST_OBJECT_SORT_SPLATS) : p_view_cap);
+}
+
 // The need K_res is sized from: the world's drawn budget plus the region's object splats (relative_capacity). The
 // streamed world's reserved tail is NOT counted: the tail is placed from the capacity (the page budget prices the sort and
 // scratch of the capacity), so counting it would make the capacity depend on itself. Objects the tail takes later fit the
@@ -529,6 +544,41 @@ inline void admit_objects(const ObjectDemand *p_demands, uint32_t p_count, const
 	std::sort(r_admission.admitted.ptr(), r_admission.admitted.ptr() + r_admission.admitted.size(),
 			[&](uint32_t a, uint32_t b) { return p_demands[a].row < p_demands[b].row; });
 }
+
+// Why the last main view did not draw a splat object, for the warning of its node.
+struct UndrawnObject {
+	enum Cause { DRAWN, VIEW_SPLATS, VIEW_RECORDS, MEMORY };
+	Cause cause = DRAWN;
+	uint64_t needed = 0; // VIEW_SPLATS: the splats of all objects in the view.
+	uint64_t limit = 0; // VIEW_SPLATS: in splats. MEMORY: in bytes.
+};
+
+struct UndrawnObjects {
+	LocalVector<uint64_t> over_view; // Instance keys the view's admission refused, ascending.
+	LocalVector<uint64_t> over_memory; // Instance keys refused before any view, ascending.
+	bool all_over_memory = false; // No bundle of the objects fits, so none is drawn.
+	uint64_t refused_splats = 0;
+	uint64_t view_splats = 0;
+	uint64_t splat_limit = 0;
+	uint64_t memory_limit = 0;
+
+	// view_splats alone is no change: it moves with the camera.
+	bool same_as(const UndrawnObjects &p_other) const {
+		const auto equal = [](const LocalVector<uint64_t> &p_a, const LocalVector<uint64_t> &p_b) {
+			return p_a.size() == p_b.size() && std::equal(p_a.ptr(), p_a.ptr() + p_a.size(), p_b.ptr());
+		};
+		return equal(over_view, p_other.over_view) && equal(over_memory, p_other.over_memory) && all_over_memory == p_other.all_over_memory &&
+				refused_splats == p_other.refused_splats && splat_limit == p_other.splat_limit && memory_limit == p_other.memory_limit;
+	}
+	UndrawnObject find(uint64_t p_key) const {
+		const auto has = [p_key](const LocalVector<uint64_t> &p_keys) {
+			return std::binary_search(p_keys.ptr(), p_keys.ptr() + p_keys.size(), p_key);
+		};
+		if (all_over_memory || has(over_memory)) { return { UndrawnObject::MEMORY, 0, memory_limit }; }
+		if (!has(over_view)) { return {}; }
+		return { view_splats > splat_limit ? UndrawnObject::VIEW_SPLATS : UndrawnObject::VIEW_RECORDS, view_splats, splat_limit };
+	}
+};
 
 // The world cut's caps after the objects reserved theirs (ADR 4.5): splats min(W, C - R), where W = min(leaf_count, S) is
 // the world's need and C the view cap (a streamed atlas caps it further); records: the overlap storage minus the objects'

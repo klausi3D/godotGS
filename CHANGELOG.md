@@ -90,6 +90,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Splat objects no longer disappear at 500,000 splats.** The Balanced and Quality presets of `GaussianSplatNode3D` now allow
+  4,000,000 object splats in a view, before 500,000 and 1,000,000. An object above the limit, or the objects beyond it, are
+  still left out whole. A scene without a splat world may use the video memory that the renderer has for splats (60 % of the
+  card), not only 512 MiB, unless the project sets `rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb`. A node
+  that is not drawn shows a warning in the scene tree with the numbers and what to do, and the Output panel names it once.
+  The video memory for sorting follows the objects of the scene, so a small scene needs no more than before. Scenes with
+  more objects in view than before take longer to draw, because the missing ones are there now. Set Custom and a lower
+  `quality/max_splat_count` to go back.
 - **Placed splat objects keep more detail at a distance.** The default for
   `rendering/gaussian_splatting/lod/min_screen_size_pixels` drops from 1.5 to 1.0. Projects without a saved
   override inherit the new value and may draw more splats. Set it to 1.5 to restore the previous cutoff.

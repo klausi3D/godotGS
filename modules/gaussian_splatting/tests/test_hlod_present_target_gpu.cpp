@@ -445,6 +445,212 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	}
 }
 
+// #2035: the bundle of this object is larger than the 512 MiB from which a world's tree streams. Objects have no tree, so that
+// budget took every object of the scene away. It is also over the 500,000 splats a default node used to allow.
+// Mutation: hlod_owned_cap_for(false, route_limit) in try_publish_hlod_objects_only_contract(). Red: hlod_candidate_memory_limit.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: a default node draws an object that is larger than the budget of a whole world tree") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	{
+		// Four splats to see, the others as small as dust.
+		static constexpr int COUNT = 3100000;
+		Ref<GaussianSplatAsset> asset;
+		asset.instantiate();
+		asset->set_splat_count(COUNT);
+		PackedFloat32Array positions, scales, rotations, dc, opacity;
+		positions.resize(COUNT * 3);
+		scales.resize(COUNT * 3);
+		rotations.resize(COUNT * 4);
+		dc.resize(COUNT * 3);
+		opacity.resize(COUNT);
+		positions.fill(0.0f);
+		scales.fill(0.0005f);
+		rotations.fill(0.0f);
+		dc.fill(1.0f);
+		opacity.fill(6.0f);
+		float *position = positions.ptrw(), *rotation = rotations.ptrw(), *scale = scales.ptrw();
+		for (int i = 0; i < COUNT; ++i) {
+			position[i * 3] = 0.0005f * float(i % 2000);
+			position[i * 3 + 1] = 0.0005f * float(i / 2000);
+			rotation[i * 4 + 3] = 1.0f;
+		}
+		for (int i = 0; i < 12; ++i) { scale[i] = 0.05f; }
+		asset->set_positions(positions);
+		asset->set_scales(scales);
+		asset->set_rotations(rotations);
+		asset->set_sh_dc_coefficients(dc);
+		asset->set_opacity_logits(opacity);
+		scene.object->set_splat_asset(asset);
+	}
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		return state.hlod_frame_active && state.hlod_relative.bytes > GaussianSplatHlodRuntimeData::WHOLE_TREE_GPU_BYTE_BUDGET;
+	});
+	if (!active.ready()) { FAIL("the large object is not drawn (reason ", state.hlod_reason, ", bundle ", state.hlod_relative.bytes, " bytes) ", active.describe()); return; }
+	if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+	renderer->render_scene_instance(&view.render);
+	end_frame(renderer);
+	CHECK(target.count_lit_pixels() > 0);
+	CHECK(state.hlod_objects_only);
+	CHECK(state.hlod_instance_refused_objects == 0);
+	CHECK(state.hlod_instance_admitted_objects == 1);
+	scene.object->process_gaussian_render();
+	const PackedStringArray warnings = scene.object->get_configuration_warnings();
+	CHECK_MESSAGE(warnings.is_empty(), String(" | ").join(warnings));
+}
+
+// #2045: the sorter follows the objects of the scene, not the 4,000,000 splats a default node allows (109 MiB alone).
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: a small scene of a default node draws under a small memory budget and grows without a dark frame") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	static const char *BUDGET_KEY = "rendering/gaussian_splatting/hlod/route_vram_budget_mb";
+	struct RouteBudget {
+		ProjectSettings *ps = ProjectSettings::get_singleton();
+		bool had = ps->has_setting(BUDGET_KEY);
+		Variant previous = had ? ps->get_setting(BUDGET_KEY) : Variant();
+		~RouteBudget() {
+			if (had) { ps->set_setting(BUDGET_KEY, previous); } else { ps->clear(BUDGET_KEY); }
+		}
+	} route_budget;
+	ps->set_setting(BUDGET_KEY, 100);
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	CHECK(scene.object->get_max_splat_count() == 4000000);
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL("under 100 MiB: ", failure); return; }
+	if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+	renderer->render_scene_instance(&view.render);
+	end_frame(renderer);
+	CHECK(target.count_lit_pixels() > 0);
+	const auto &sorter = renderer->get_subsystem_state().sorting_pipeline;
+	const uint32_t first = sorter->get_buffer_handles().capacity;
+	CHECK_MESSAGE(first <= 524288u, "the sorter holds ", first, " splats for a scene of four");
+
+	// The scene outgrows the first sorter. Every frame of that draws objects.
+	ps->set_setting(BUDGET_KEY, 0);
+	GaussianSplatNode3D *second = memnew(GaussianSplatNode3D);
+	second->set_splat_asset(object_asset(600000));
+	scene.tree->get_root()->add_child(second);
+	int frames = 0, dark = 0;
+	const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		++frames;
+		dark += state.hlod_frame_active && state.hlod_instance_draw_records > 0 ? 0 : 1;
+		return state.hlod_instance_admitted_objects == 2;
+	});
+	CHECK_MESSAGE(grown.ready(), "the second object was never drawn (reason ", state.hlod_reason, ") ", grown.describe());
+	CHECK_MESSAGE(dark == 0, dark, " of ", frames, " frames drew nothing");
+	CHECK(sorter->get_buffer_handles().capacity >= 600004u);
+	scene.tree->get_root()->remove_child(second);
+	memdelete(second);
+}
+
+// #2035: a node says why it is not drawn, whose limit that is, and stops saying it once it is drawn.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: a node that the view limit or the memory budget keeps from being drawn says so") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	struct NotDrawnMessages : public ErrorHandlerList {
+		int count = 0;
+		String last;
+		static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool, ErrorHandlerType p_type) {
+			const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
+			if (p_type != ERR_HANDLER_WARNING || !text.contains("Not drawn:")) { return; }
+			++static_cast<NotDrawnMessages *>(p_userdata)->count;
+			static_cast<NotDrawnMessages *>(p_userdata)->last = text;
+		}
+		NotDrawnMessages() {
+			errfunc = capture;
+			userdata = this;
+			add_error_handler(this);
+		}
+		~NotDrawnMessages() { remove_error_handler(this); }
+	} messages;
+	static const char *BUDGET_KEY = "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb";
+	struct ObjectsBudget {
+		ProjectSettings *ps = ProjectSettings::get_singleton();
+		bool had = ps->has_setting(BUDGET_KEY);
+		Variant previous = had ? ps->get_setting(BUDGET_KEY) : Variant();
+		~ObjectsBudget() {
+			if (had) { ps->set_setting(BUDGET_KEY, previous); } else { ps->clear(BUDGET_KEY); }
+		}
+	} objects_budget;
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	scene.object->set_name("Statue");
+	const auto frames = [&](int p_count) {
+		for (int i = 0; i < p_count; ++i) {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
+			scene.object->process_gaussian_render();
+		}
+		return String(" | ").join(scene.object->get_configuration_warnings());
+	};
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	CHECK(frames(2).is_empty());
+
+	// The view limit. The least a node may set is 1000.
+	scene.object->set_splat_asset(object_asset(1200));
+	scene.object->set_quality_preset(GaussianSplatNode3D::QUALITY_CUSTOM);
+	scene.object->set_max_splat_count(1000);
+	const auto refused = TestGaussianSplatting::gs_pump_until([&]() { return !frames(1).is_empty(); });
+	if (!refused.ready()) { FAIL("the node over the limit never warned (reason ", state.hlod_reason, ", refused ", state.hlod_instance_refused_objects, ") ", refused.describe()); return; }
+	const String limit_warning = frames(5);
+	CHECK_MESSAGE(limit_warning.contains("need 1200 splats, and the limit is 1000"), limit_warning);
+	CHECK_MESSAGE(limit_warning.contains("The limit is that of \"Statue\""), limit_warning);
+	CHECK_MESSAGE(messages.count == 1, messages.count, " messages in all frames");
+	CHECK_MESSAGE(messages.last.contains("\"Statue\": Not drawn:"), messages.last);
+	scene.object->set_max_splat_count(4000);
+	const auto drawn = TestGaussianSplatting::gs_pump_until([&]() { return frames(1).is_empty() && state.hlod_instance_draw_records > 0; });
+	CHECK_MESSAGE(drawn.ready(), "the node under the limit still warns: ", frames(1), " ", drawn.describe());
+
+	// The memory budget: a project that sets one keeps it for its objects, too.
+	ps->set_setting(BUDGET_KEY, 1);
+	scene.object->set_max_splat_count(100000);
+	scene.object->set_splat_asset(object_asset(8000));
+	const auto dark = TestGaussianSplatting::gs_pump_until([&]() { return !frames(1).is_empty(); });
+	if (!dark.ready()) { FAIL("the node over the memory budget never warned (reason ", state.hlod_reason, ") ", dark.describe()); return; }
+	const String memory_warning = frames(5);
+	CHECK_MESSAGE(memory_warning.contains("the 1 MiB of video memory"), memory_warning);
+	CHECK_MESSAGE(messages.count == 1, "a second message for the same node: ", messages.last);
+	ps->set_setting(BUDGET_KEY, 0);
+	const auto back = TestGaussianSplatting::gs_pump_until([&]() { return frames(1).is_empty() && state.hlod_instance_draw_records > 0; });
+	CHECK_MESSAGE(back.ready(), "the node within the budget still warns: ", frames(1), " ", back.describe());
+}
+
 // PR-11a-3b-1: frame 0 of a fresh scene, exactly one frame, no pump. The route must draw it: active with its own contract
 // bound, the expected sorted count, lit pixels on the target (a synchronous readback) and no entry into path (b). Not
 // has_rendered_content(): it follows the asynchronous visible count, so it cannot judge one frame.
@@ -3990,7 +4196,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 }
 
 // Lane F (reef diagnosis A1): a world owns its renderer's renderer-wide settings. An object GaussianSplatNode3D with the
-// default quality preset Balanced (max_splat_count 500000) next to a paged V4 world claimed the settings lease, because
+// default quality preset Balanced next to a paged V4 world claimed the settings lease, because
 // can_apply_renderer_settings() inferred the owner from the renderer's resident GaussianData and a paged world has none.
 // The object then wrote max_splats, LOD bias and distance, frustum culling and async upload over the world's contract on
 // every frame: the 209 M reef drew 0.47 M splats under its world's 4 M cap. The world here sets every one of those values
@@ -4021,8 +4227,8 @@ struct RendererWideSettings {
 	}
 };
 
-static constexpr int OWNER_WORLD_MAX_SPLATS = 4000000;
-static constexpr int BALANCED_MAX_SPLATS = 500000;
+static constexpr int OWNER_WORLD_MAX_SPLATS = 6000000; // Not the value of a preset.
+static constexpr int BALANCED_MAX_SPLATS = 4000000;
 
 // The object's asset with its import metadata's optimize_for_gpu: the node's only route to the renderer's async upload.
 static Ref<GaussianSplatAsset> object_asset_optimized_for_gpu(bool p_optimize_for_gpu) {

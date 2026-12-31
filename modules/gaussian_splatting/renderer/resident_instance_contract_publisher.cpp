@@ -284,6 +284,14 @@ uint64_t hlod_owned_cap_for(bool p_streaming, uint64_t p_ledger_limit) {
             p_ledger_limit);
 }
 
+// The same cap for a bundle of splat objects without a world: there is no tree that could stream instead, so without an
+// explicit setting it is the whole route limit, not the budget from which a world's tree streams.
+uint64_t hlod_objects_only_cap_for(uint64_t p_ledger_limit) {
+    const uint32_t budget_mb = gs::settings::get_uint(ProjectSettings::get_singleton(),
+            "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb", 0u);
+    return ResidentAtlasBudget::hlod_owned_cap_bytes(false, budget_mb, p_ledger_limit, p_ledger_limit);
+}
+
 // BV-17: the atlas limit of a streamed HLOD world, a share of the ledger limit (DeviceVramLedger::streamed_atlas_limit_for_device).
 // The frame reserve is the overlap storage at its configured cap and the sort at `p_sort_capacity`, priced with the ledger's
 // own charges. Without a tile renderer nothing can be priced: everything is reserved (no share, refused with a named reason).
@@ -2556,7 +2564,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
                     // The same for the textures of the transparent order, which a view waits for.
                     (state.hlod_frame_over_budget_repricing ? state.hlod_frame_over_budget_growth_bytes : 0u) +
                             (streaming ? state.hlod_transparent_order.yield_bytes : 0u)), limit,
-                    hlod_owned_cap_for(streaming, limit));
+                    state.hlod_objects_only ? hlod_objects_only_cap_for(limit) : hlod_owned_cap_for(streaming, limit));
     if (!held && !fits) { return resources_changed("memory_fit"); }
     if (change.prepared_asset_generation != change.asset_generation) {
 #ifdef TESTS_ENABLED
@@ -2940,7 +2948,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         const uint64_t admission_override = state.hlod_test_object_admission_limit_override.load(std::memory_order_acquire);
         if (admission_override != 0) { admission_in.limit = MIN(admission_in.limit, admission_override); }
 #endif
-        admission_in.owned_cap = hlod_owned_cap_for(!standalone, admission_in.limit);
+        admission_in.owned_cap = standalone ? hlod_objects_only_cap_for(admission_in.limit) : hlod_owned_cap_for(true, admission_in.limit);
         admission_in.candidate_bundle_bytes = hlod_bundle_bytes(world, true, quantized, capacity, rows.count(), payload.region,
                 state.hlod_stream_atlas_records);
         admission_in.retained_atlas_bytes = uint64_t(state.hlod_relative.buffers.atlas_gaussian_count) * record_stride;
@@ -3003,7 +3011,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     DeviceVramLedger &ledger = hlod_route_ledger(state, rd);
     uint64_t live_bytes = 0;
     if (full_bytes < atlas_bytes || !get_hlod_owned_byte_upper_bound(live_bytes) ||
-            full_bytes > hlod_owned_cap_for(!standalone, ledger.limit())) { return refresh_failed(); }
+            full_bytes > (standalone ? hlod_objects_only_cap_for(ledger.limit()) : hlod_owned_cap_for(true, ledger.limit()))) { return refresh_failed(); }
     ledger.observe_device_bytes(live_bytes);
     DeviceVramLedger::ScopedReservation reservation(ledger, DeviceVramLedger::VIEW);
     if (!reservation.acquire(full_bytes - atlas_bytes + sort_growth_bytes)) { return refresh_failed(); }
@@ -3304,6 +3312,24 @@ String GaussianSplatRenderer::get_hlod_instance_refusal(uint64_t p_instance_key)
         if (key == p_instance_key) { return String(gs_hlod_bundle::INSTANCE_REFUSAL_REASON); }
     }
     return String();
+}
+
+gs_hlod_bundle::UndrawnObject GaussianSplatRenderer::get_hlod_undrawn_object(uint64_t p_instance_key) const {
+    const auto &state = get_resource_state();
+    MutexLock lock(state.hlod_instance_refusal_mutex);
+    return state.hlod_undrawn_objects.find(p_instance_key);
+}
+
+uint64_t GaussianSplatRenderer::get_hlod_undrawn_serial() const {
+    return get_resource_state().hlod_undrawn_serial.load(std::memory_order_acquire);
+}
+
+// Needs hlod_instance_refusal_mutex. Render thread.
+static void hlod_set_undrawn_objects(GaussianRenderFacadeState::ResourceState &p_state, const gs_hlod_bundle::UndrawnObjects &p_undrawn) {
+    if (p_state.hlod_undrawn_objects.same_as(p_undrawn)) { return; }
+    static std::atomic<uint64_t> last_serial{ 0 };
+    p_state.hlod_undrawn_objects = p_undrawn;
+    p_state.hlod_undrawn_serial.store(++last_serial, std::memory_order_release);
 }
 
 // Reasons of a view that waits for its own content (a loading cut, a staged edit's replacement): counted like every
@@ -4355,7 +4381,7 @@ uint32_t GaussianSplatRenderer::hlod_splat_capacity(uint32_t p_leaf_count, uint6
     if (state.hlod_route_splat_reserve != 0 && state.hlod_route_splat_reserve_key == p_world_key && need <= state.hlod_route_splat_reserve) {
         return state.hlod_route_splat_reserve; // Inside the reserve: the bundle and the sort stay as they are.
     }
-    return gs_hlod_bundle::splat_reserve(need, view_cap); // What the admission of this world fixes.
+    return gs_hlod_bundle::route_splat_reserve(need, view_cap, p_world_present); // What the admission of this world fixes.
 }
 
 void GaussianSplatRenderer::hlod_latch_splat_reserve(uint32_t p_reserve, uint64_t p_world_key) {
@@ -4568,7 +4594,7 @@ uint32_t GaussianSplatRenderer::hlod_reserve_need_for(int p_count, bool p_lod_en
     r_world_min = world_present ? hlod_world_min_for(p_lod_enabled, hlod_prepared_reserve_key()) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
     const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
             state.hlod_instance_region, world_present, r_world_min);
-    r_new_reserve = gs_hlod_bundle::splat_reserve(need, view_cap);
+    r_new_reserve = gs_hlod_bundle::route_splat_reserve(need, view_cap, world_present);
     return need;
 }
 
@@ -4617,7 +4643,7 @@ bool GaussianSplatRenderer::hlod_admit_contract_max_splats(const Ref<GaussianSpl
     const uint64_t world_min = world_present ? hlod_world_min_for(p_lod_enabled, hlod_prepared_reserve_key()) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
     const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
             state.hlod_instance_region, world_present, world_min);
-    if (need <= reserve || hlod_reserve_growth_fits(gs_hlod_bundle::splat_reserve(need, view_cap))) { return true; }
+    if (need <= reserve || hlod_reserve_growth_fits(gs_hlod_bundle::route_splat_reserve(need, view_cap, world_present))) { return true; }
     r_reason = gs_hlod_budget::max_splats_refusal_reason(gs_hlod_budget::MaxSplatsRefusal::ABOVE_ROUTE_RESERVE);
     return false;
 }
@@ -7454,7 +7480,23 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::hlod_emergency_
         action = BrakeAction::EMPTY;
     }
     // Owner decision 16: a brake that draws nothing although the scene has objects darkens them; counted per publication.
-    state.hlod_objects_dark_frames += director && director->get_instance_count_for_renderer(this) > 0 ? 1u : 0u;
+    const bool objects_dark = director && director->get_instance_count_for_renderer(this) > 0;
+    state.hlod_objects_dark_frames += objects_dark ? 1u : 0u;
+    // The nodes warn only when it lasts: freed memory comes back a few frames later, and the objects with it.
+    static constexpr uint32_t DARK_STREAK_TO_WARN = 30;
+    RenderingDevice *rd = get_device_state().rd;
+    if (objects_dark && rd && (p_cause == BrakeCause::CANDIDATE_MEMORY_LIMIT || p_cause == BrakeCause::EXISTING_ATLAS_LIMIT) &&
+            ++state.hlod_objects_dark_streak >= DARK_STREAK_TO_WARN) {
+        gs_hlod_bundle::UndrawnObjects undrawn;
+        undrawn.all_over_memory = true;
+        undrawn.memory_limit = hlod_objects_only_cap_for(hlod_route_limit_of(state, rd));
+        if (p_cause == BrakeCause::EXISTING_ATLAS_LIMIT) {
+            const uint32_t atlas_override = gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u);
+            undrawn.memory_limit = MIN(undrawn.memory_limit, hlod_route_ledger(state, rd).atlas_limit(atlas_override));
+        }
+        MutexLock lock(state.hlod_instance_refusal_mutex);
+        hlod_set_undrawn_objects(state, undrawn);
+    }
     state.hlod_active = state.hlod_frame_active = false;
     state.hlod_reason = concrete;
     state.hlod_emergency_brake_action = gs_hlod_route_exit::brake_action_name(BrakeAction::EMPTY);
@@ -7646,7 +7688,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     // The reservation is made against the bytes the candidate is priced with; the full measurement is observed again after it.
     ledger.observe_device_bytes(priced_bytes);
     DeviceVramLedger::ScopedReservation candidate_reservation(ledger, DeviceVramLedger::POOL);
-    const bool candidate_fits = ResidentAtlasBudget::hlod_candidate_fits(candidate_bytes, priced_bytes, route_limit, hlod_owned_cap_for(false, route_limit)) &&
+    const bool candidate_fits = ResidentAtlasBudget::hlod_candidate_fits(candidate_bytes, priced_bytes, route_limit, hlod_objects_only_cap_for(route_limit)) &&
             candidate_reservation.acquire(candidate_bytes);
     ledger.observe_device_bytes(device_bytes);
     const auto identity_has_changed = [&]() {
@@ -7669,7 +7711,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
                 get_incoming_world_state() == IncomingWorldState::NONE && !hlod_shadow_rows_latched() && !hlod_shadow_colour_refused() &&
                 !state.hlod_frame_over_budget_repricing && !state.hlod_frame_over_budget_held && tile.is_valid() &&
                 tile->get_active_device() == rd && !identity_has_changed() && bound && records <= UINT32_MAX &&
-                !ledger.snapshot().pending_bytes && candidate_bytes <= hlod_owned_cap_for(false, route_limit) && candidate_bytes <= route_limit &&
+                !ledger.snapshot().pending_bytes && candidate_bytes <= hlod_objects_only_cap_for(route_limit) &&
                 tile->retire_blocking_hlod_projection(hlod_scratch_request(pipeline_features_effective, bound, uint32_t(records), region),
                         route_ledger.live_bytes(), route_limit - candidate_bytes)) {
             if (!get_hlod_owned_byte_upper_bound(device_bytes)) {
@@ -8817,12 +8859,14 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // so it never refuses an object. Without node instances the caps are exactly what they were.
     const uint32_t world_nodes = world.nodes();
     gs_hlod_bundle::Admission admission;
+    uint64_t object_splat_limit = 0;
     {
         const gs_hlod_bundle::InstanceRegion &region = state.hlod_instance_region;
         gs_hlod_bundle::ObjectShare share;
         // PR-11a-3c2 (C-M5): the world keeps its coarsest cut under this budget (the validation's), the objects get the rest.
         state.hlod_world_min_frame = world_present ? hlod_world_min_splats() : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
         share.splats = gs_hlod_bundle::object_share_splats(splat_cap, world_present, state.hlod_world_min_frame);
+        object_splat_limit = share.splats;
         share.nodes = region.row_chunks;
         share.records = gs_hlod_bundle::object_share_records(double(tile->clamp_hlod_overlap_records(UINT32_MAX)), double(records),
                 world_record_need, world_present);
@@ -8839,16 +8883,24 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     state.hlod_instance_reserve_splats = admission.splats;
     state.hlod_instance_reserve_records = admission.records;
     state.hlod_instance_view_frame = gs_hlod_route_clock::RendererFrame(get_frame_state().frame_counter);
-    if (!admission.refused.is_empty()) {
-        ++state.hlod_instance_reserve_refusal_frames;
-        WARN_PRINT_ONCE(vformat("[GaussianSplatRenderer] HLOD route: %d object(s) refused (%s): their reserve exceeds the object share "
-                                "of the view caps; the world keeps its floor. See hlod_instance_refused_objects.",
-                admission.refused.size(), gs_hlod_bundle::INSTANCE_REFUSAL_REASON));
-    }
+    state.hlod_instance_reserve_refusal_frames += admission.refused.is_empty() ? 0u : 1u;
+    state.hlod_objects_dark_streak = 0;
     {
+        gs_hlod_bundle::UndrawnObjects undrawn; // Each node warns about itself (GaussianSplatNode3D).
+        for (const gs_hlod_bundle::ObjectDemand &demand : demands) { undrawn.view_splats += demand.splats; }
         MutexLock refusal_lock(state.hlod_instance_refusal_mutex);
         state.hlod_instance_refused_keys.clear();
-        for (uint32_t index : admission.refused) { state.hlod_instance_refused_keys.push_back(demands[index].instance_key); }
+        for (uint32_t index : admission.refused) {
+            state.hlod_instance_refused_keys.push_back(demands[index].instance_key);
+            undrawn.refused_splats += demands[index].splats;
+        }
+        undrawn.over_view = state.hlod_instance_refused_keys;
+        undrawn.over_view.sort();
+        undrawn.over_memory = state.hlod_instance_admission_refused_keys;
+        undrawn.over_memory.sort();
+        if (!undrawn.over_view.is_empty()) { undrawn.splat_limit = object_splat_limit; }
+        if (!undrawn.over_memory.is_empty()) { undrawn.memory_limit = state.hlod_objects_only ? hlod_objects_only_cap_for(route_limit) : route_limit; }
+        hlod_set_undrawn_objects(state, undrawn);
     }
     gs_hlod_bundle::world_view_caps(world.leaves(), max_splats, splat_cap, state.hlod_streaming, state.hlod_stream_atlas_records, double(records),
             admission, spec.caps.splat_budget, spec.caps.record_budget);

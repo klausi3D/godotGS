@@ -138,7 +138,7 @@
 			<return type="void" />
 			<param index="0" name="count" type="int" />
 			<description>
-				Sets the maximum number of splats to render per frame. Excess splats are culled by importance.
+				Sets [member quality/max_splat_count].
 			</description>
 		</method>
 		<method name="get_max_splat_count">
@@ -658,8 +658,8 @@
 		<member name="quality/max_render_distance" type="float" setter="set_max_render_distance" getter="get_max_render_distance" default="1000.0">
 			Maximum rendering distance in meters. At runtime the node checks its bounds against this distance. With LOD enabled, the renderer also checks each object splat against the distance divided by [member quality/lod_bias]. A value of [code]0[/code] disables the distance limit. When a [GaussianSplatWorld3D] supplies the shared renderer's settings, the per-splat test uses the world's distance and bias.
 		</member>
-		<member name="quality/max_splat_count" type="int" setter="set_max_splat_count" getter="get_max_splat_count" default="1000000">
-			Maximum number of splats to render per frame. The limit is renderer-wide, so it applies only while this node owns its shared renderer's settings. While a [GaussianSplatWorld3D] on the same renderer has a renderable submission (in-memory, file-backed or paged data), the world's [member GaussianSplatWorld3D.quality/max_splat_count] applies instead, together with the world's LOD, frustum culling and async upload settings. When that submission ends, for example because the world is removed, the node takes the settings back on its next update.
+		<member name="quality/max_splat_count" type="int" setter="set_max_splat_count" getter="get_max_splat_count" default="4000000">
+			Maximum number of object splats in one view. All splat objects in the view share it. An object is drawn whole or not at all: from the largest on screen to the smallest, each one that no longer fits is left out, and its node shows a warning in the editor. The presets Balanced and Quality set 4,000,000, Performance sets 200,000. A higher limit costs nothing by itself: the video memory for sorting follows the objects in the scene, and the frame time follows the splats that are drawn. The limit is renderer-wide, so it applies only while this node owns its shared renderer's settings. While a [GaussianSplatWorld3D] on the same renderer has a renderable submission (in-memory, file-backed or paged data), the world's [member GaussianSplatWorld3D.quality/max_splat_count] applies instead, together with the world's LOD, frustum culling and async upload settings. When that submission ends, for example because the world is removed, the node takes the settings back on its next update.
 		</member>
 		<member name="painterly/enabled" type="bool" setter="set_enable_painterly" getter="is_painterly_enabled" default="false" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			Requests painterly. The image does not change: the node warns once, and the renderer refuses painterly with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the node as without it.
