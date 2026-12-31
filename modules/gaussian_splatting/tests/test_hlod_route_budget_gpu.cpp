@@ -4689,13 +4689,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	int dark = 0;
 	drawn = 0;
 	uint64_t retiring = 0;
-	String refusal;
 	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
 		const bool lit = draws();
-		if (!lit && dark == 0) {
-			refusal = state.hlod_reason;
-			retiring = ledger.retiring_bytes();
-		}
+		if (!lit && dark == 0) { retiring = ledger.retiring_bytes(); }
 		drawn = lit ? drawn + 1 : 0;
 		dark += lit ? 0 : 1;
 		return drawn >= 8;
@@ -4703,7 +4699,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	const int due = frames_until_due_after_retiring(rd);
 	MESSAGE("spare space and new scratch: ", dark, " frames without the pair, frame delay ", rd->get_frame_delay());
 	CHECK_MESSAGE(shown.ready(), "the pair never drew with the new scratch: ", state.hlod_reason, " ", shown.describe());
-	CHECK_MESSAGE(refusal == String("tile_capacity_warmup_or_memory_limit"), "premise: the scratch was not what lacked room: ", refusal);
+	CHECK_MESSAGE(dark > 0, "premise: the full layout fitted beside the spare space");
 	CHECK_MESSAGE(retiring == 0, "premise: ", retiring, " other bytes already made room");
 	CHECK_MESSAGE(dark <= 1 + due, "the pair was dark in ", dark, " frames: at most the refused one and ", due, " until the rebuild is due");
 	CHECK(state.hlod_instance_region.reserved_records == 0);

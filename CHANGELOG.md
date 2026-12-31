@@ -512,6 +512,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Splat objects that all share one asset no longer vanish when it is swapped for one of the same size with a tight memory
   budget.** Before, they could be missing for up to three frames. An asset with a different number of splats can still leave
   such a gap (Refs #1975).
+- **Two splat objects that share an asset stay visible when one of them gets another asset, or both get a somewhat larger one, also
+  with a tight memory budget.** With an explicit `hlod/route_vram_budget_mb`, the renderer holds room for one more copy of the asset
+  (176 bytes per splat) if the two are the only splat objects, are there from the first picture and the scene shows no splat world. A
+  view that needs the memory gets it: both objects are then missing once, for up to four frames. Without a budget nothing is held
+  (Refs #1975).
 - **A splat asset that is reloaded shows its new content even when a new object does not fit in the memory budget in the same
   frame.** Before, the old content could stay in the picture (Refs #1975).
 - **Two splat objects that share a large asset are both drawn completely with `enable_packed_stage_data`.** Before, one of them
