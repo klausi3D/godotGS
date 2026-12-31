@@ -187,6 +187,20 @@ TEST_CASE("[GaussianSplatting][Editor][SceneTree] Splat Box rejects an occluding
     scene.root->add_child(mesh);
     scene.nodes.push_back(mesh->get_instance_id());
     CHECK(pick());
+    mesh->set_transform(Transform3D(Basis::from_scale(Vector3(0, 1, 1)), Vector3(20, 0, 3)));
+    CHECK(pick()); // A collapsed box far away cannot block every pick in the scene.
+    mesh->set_transform(Transform3D(Basis(), Vector3(0, 0, 3)));
+    Ref<ArrayMesh> wire;
+    wire.instantiate();
+    Array arrays;
+    arrays.resize(Mesh::ARRAY_MAX);
+    arrays[Mesh::ARRAY_VERTEX] = PackedVector3Array{ Vector3(-1, -1, 0), Vector3(1, -1, 0), Vector3(1, 1, 0),
+        Vector3(-1, 1, 0), Vector3(-1, -1, 0) };
+    wire->add_surface_from_arrays(Mesh::PRIMITIVE_LINE_STRIP, arrays);
+    mesh->set_mesh(wire);
+    CHECK(mesh->get_aabb().intersects_segment(Vector3(0, 0, 7), Vector3(0, 0, -3)));
+    CHECK(pick()); // The ray crosses the empty centre of a wire rectangle.
+    mesh->set_mesh(box);
     mesh->set_position(Vector3(0.15, 0, 3));
     CHECK_FALSE(pick());
     CHECK(plugin->box_count(target) == -1);

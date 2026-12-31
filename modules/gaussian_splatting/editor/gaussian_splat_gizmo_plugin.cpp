@@ -558,6 +558,22 @@ void GaussianSplatGizmoPlugin::draw_splat_preview(EditorNode3DGizmo *p_gizmo, Ga
     }
 }
 
+// A null triangle cache is normal for points and wires. Keep the conservative fallback
+// for a surface that does contain faces but could not provide its triangle data.
+static bool mesh_has_box_faces(const Ref<Mesh> &p_mesh) {
+    for (int i = 0; i < p_mesh->get_surface_count(); ++i) {
+        const Mesh::PrimitiveType type = p_mesh->surface_get_primitive_type(i);
+        if (type == Mesh::PRIMITIVE_TRIANGLES || type == Mesh::PRIMITIVE_TRIANGLE_STRIP) {
+            const int count = (p_mesh->surface_get_format(i) & Mesh::ARRAY_FORMAT_INDEX) ?
+                    p_mesh->surface_get_array_index_len(i) : p_mesh->surface_get_array_len(i);
+            if (count >= 3) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // SceneDirector tests splats only. Editor meshes often have no physics body. Test the actual
 // triangles on the finite segment up to the hit, including meshes whose bounds enclose the eye.
 static bool mesh_blocks_box(Node *p_root, const Ref<World3D> &p_world, uint32_t p_layers, const Vector3 &p_from, const Vector3 &p_to) {
@@ -565,17 +581,21 @@ static bool mesh_blocks_box(Node *p_root, const Ref<World3D> &p_world, uint32_t 
     if (instance && instance->is_visible_in_tree() && instance->get_world_3d() == p_world &&
             (instance->get_layer_mask() & p_layers) && instance->get_mesh().is_valid()) {
         const Transform3D transform = instance->get_global_transform();
-        if (!transform.is_finite() || transform.basis.determinant() == 0) {
-            return true;
-        }
-        const Transform3D inverse = transform.affine_inverse();
-        const Vector3 from = inverse.xform(p_from);
-        const Vector3 to = inverse.xform(p_to);
-        if (instance->get_aabb().intersects_segment(from, to)) {
-            const Ref<TriangleMesh> triangles = instance->get_mesh()->generate_triangle_mesh();
-            Vector3 point, normal;
-            if (triangles.is_null() || triangles->intersect_segment(from, to, point, normal)) {
+        const AABB bounds = instance->get_aabb();
+        if ((!transform.is_finite() || transform.xform(bounds).intersects_segment(p_from, p_to)) &&
+                mesh_has_box_faces(instance->get_mesh())) {
+            if (!transform.is_finite() || transform.basis.determinant() == 0) {
                 return true;
+            }
+            const Transform3D inverse = transform.affine_inverse();
+            const Vector3 from = inverse.xform(p_from);
+            const Vector3 to = inverse.xform(p_to);
+            if (bounds.intersects_segment(from, to)) {
+                const Ref<TriangleMesh> triangles = instance->get_mesh()->generate_triangle_mesh();
+                Vector3 point, normal;
+                if (triangles.is_null() || triangles->intersect_segment(from, to, point, normal)) {
+                    return true;
+                }
             }
         }
     }
