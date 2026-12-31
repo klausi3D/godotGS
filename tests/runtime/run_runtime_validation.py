@@ -1677,7 +1677,9 @@ def _prepare_combined_artifacts(variant: str, source: Optional[Path] = None, *, 
 
 def _run_gs_combined_1(name: str, command: List[str], *, timeout: int) -> TestResult:
     """One variant with the state of the machine recorded beside it (#1835)."""
-    output = GS_COMBINED_1_OUTPUT / GS_COMBINED_1_SCENARIOS[name] / "gpu_state.json"
+    # Also called directly. The recorder must always start with a clean slot,
+    # even when the outer command builder did not prepare the variant.
+    output = _prepare_combined_artifacts(GS_COMBINED_1_SCENARIOS[name], start=True) / "gpu_state.json"
     with _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE).Recorder(output):
         return run_command(name, command, cwd=ROOT, timeout=timeout)
 
