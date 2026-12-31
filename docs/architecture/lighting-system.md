@@ -201,7 +201,9 @@ shadow-casting omni lights reaching each splat after cluster and layer checks, t
 times attenuation and shadow opacity wins. The other lights keep their centre contributions. Each of the 5×5 samples
 projects onto the splat plane and reads the corresponding hemisphere of the shadow atlas. The grid interpolates
 visibility with the attenuation and unshadowed direct lighting of the centre. If a sample lies beyond the lamp's
-reach, the splat retains its centre sample so the unlit point cannot turn into a bright edge. Objects, unsuitable
+reach, the splat retains its centre sample so the unlit point cannot turn into a bright edge. It also keeps the
+centre sample if another shadow removes some captured colour but less than the selected lamp can remove in full
+shadow. Interpolating the two colours would then make partial shadows too dark. Objects, unsuitable
 projections and exhausted grid space also retain the centre sample. The separate `shadow-poses` command of
 GS-ROOM-1 compares a moving mesh caster against mesh receivers in the same places.
 

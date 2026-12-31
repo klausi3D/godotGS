@@ -854,7 +854,8 @@ class CapturedLightShareNumerics(unittest.TestCase):
                      binning.index("grid_ready = grid_dark != grid_lit"), binning.index("gs_receiver_grid(receiver_shape,")]
             self.assertEqual(order, sorted(order))
         self.assertEqual(binning.count("gs_receiver_shape("), 2, "one definition and one call")
-        self.assertRegex(binning, r"grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints\(grid_dark, grid_lit\) &&\s+gs_receiver_grid\(")
+        self.assertRegex(binning, r"grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints\(grid_dark, grid_lit\) &&\s+"
+                         r"\(!select_omni \|\| lit_weight == 0\.0 \|\| lit_weight == dark_weight\) &&\s+gs_receiver_grid\(")
         self.assertEqual(binning.count("gs_receiver_grid("), 2, "one definition and one call")
         self.assertRegex(binning, r"ellipse_sigma2,\s+select_omni, receiver\.index,\s+selected.level == 0u, 1\.0 - shadow_occlusion, grid_samples\)")
 
@@ -927,6 +928,29 @@ class CapturedLightShareNumerics(unittest.TestCase):
                                                                 (-1.0, 0.0, 0.15, 0.5, 16.0)):
             got = weight(vec2(visibility, attenuation), vec3(energy * math.pi))
             self.assertAlmostEqual(float(got), min(1.0, attenuation) * self.share(energy), places=6)
+
+    def test_omni_grid_only_interpolates_when_the_strongest_shadow_is_linear(self):
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        weights = re.search(r"float lit_weight = [^;]+;\s*float dark_weight = [^;]+;", binning)
+        # Assume distinct, encodable endpoints and a valid grid. Run the actual condition between those checks.
+        gate = re.search(r"grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints\(grid_dark, grid_lit\) &&\s+"
+                         r"([^;]*?)gs_receiver_grid\(", binning)
+        self.assertIsNotNone(weights)
+        self.assertIsNotNone(gate)
+        self.assertIn("if (grid_ready && counted) {", binning)
+        program = glsl.GlslProgram("bool eligible(bool select_omni, float shadow_strength, float other_occlusion, float source_share) { "
+                                   + weights.group(0) + " return " + gate.group(1) + "true; }\n")
+        eligible = program.fn("eligible")
+        # At visibility 0.6 a second shadow of 0.5 wins over 0.4. Mixing the endpoints removes 0.7 instead.
+        for strength, share, other in itertools.product((1.0, 0.5), (1.0, 0.5, 0.0), (0.5, 0.25, 1e-6, 0.0, 1.0)):
+            with self.subTest(strength=strength, share=share, other=other):
+                self.assertTrue(eligible(False, strength, other, share), "a lamp must never switch off the sun grid")
+                use_grid = eligible(True, strength, other, share)
+                for visibility in (0.6, 0.25, 0.5, 0.75):
+                    centre = strength * max(other, (1.0 - visibility) * share)
+                    mixed = strength * ((1.0 - visibility) * max(other, share) + visibility * other)
+                    self.assertEqual(use_grid, math.isclose(mixed, centre),
+                                     f"visibility {visibility}: endpoint mix removes {mixed}, centre removes {centre}")
 
     def test_per_pixel_shadow_joins_sun_and_lamps_like_the_whole_splat(self):
         """The two ends of either per-pixel shadow, against the rule for a whole splat."""

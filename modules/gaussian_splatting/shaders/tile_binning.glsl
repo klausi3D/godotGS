@@ -1991,8 +1991,11 @@ void main() {
                 float dark_weight = max(lit_weight, shadow_strength * source_share);
                 grid_dark = base + captured * (1.0 - dark_weight) + ambient * ((1.0 - indirect) + indirect * dark_weight);
                 grid_lit = base + captured * (1.0 - lit_weight) + direct_open + ambient * ((1.0 - indirect) + indirect * lit_weight);
-                // Skip the 24 additional samples where a shadow changes nothing.
+                // For an omni the raster can interpolate max(other, (1 - visibility) * share)
+                // only if the other shadow is zero or always wins. Otherwise keep the
+                // centre colour to avoid over-darkening partial shadows.
                 grid_ready = grid_dark != grid_lit && gs_shadow_grid_endpoints(grid_dark, grid_lit) &&
+                        (!select_omni || lit_weight == 0.0 || lit_weight == dark_weight) &&
                         gs_receiver_grid(receiver_shape, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
                                 select_omni, receiver.index,
                                 selected.level == 0u, 1.0 - shadow_occlusion, grid_samples);
