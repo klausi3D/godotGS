@@ -47,7 +47,8 @@ In render stats, compare `hlod_instance_source_row_splats` with
 `hlod_instance_packed_row_splats`. Both count copies. The divisor
 `hlod_instance_detail_divisor` is the same for all objects: the smallest power
 of two that fits, from 2 up to 65,536. Objects look soft from about 8 on and
-lose their shape at much higher values, so check it. It is a target:
+lose their shape at much higher values, so check it. An object scanned together
+with wide surroundings in one file loses most of its detail already at 2. It is a target:
 a spatial merge may produce fewer splats. `hlod_instance_reduced_rows`
 counts affected copies. `hlod_instance_unmerged_chunks` counts chunks that
 could not be reduced, for example when their labels cannot be combined.

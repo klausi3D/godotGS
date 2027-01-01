@@ -48,7 +48,6 @@
 #include <cstring>
 #include <cstdint>
 #include <cmath>
-#include <functional>
 #include <iterator>
 #include <memory>
 #ifdef TESTS_ENABLED
@@ -1764,30 +1763,19 @@ static bool object_chunks(const Ref<GaussianData> &p_data, bool p_merge, LocalVe
     asset.data = p_data;
     if (!_append_chunk_descriptors_for_asset(asset, r_chunks) || r_chunks.is_empty()) { return false; }
     if (!p_merge || r_chunks.size() == 1) { return true; }
-    LocalVector<Vector3> positions;
-    LocalVector<uint32_t> order;
+    Vector<Vector3> positions;
+    Vector<uint32_t> order;
+    uint32_t count = 0;
+    if (!gs_resize_or_fail(positions, int64_t(p_data->get_count()), "HLOD instance merge positions")) { return false; }
     for (const ResidentChunkDescriptor &chunk : r_chunks) {
         LocalVector<Gaussian> points;
         LocalVector<Vector3> sh;
         uint32_t first = 0, high = 0;
-        if (!capture_object_chunk(p_data, chunk, points, sh, first, high)) { return false; }
-        for (const Gaussian &g : points) { order.push_back(positions.size()); positions.push_back(g.position); }
+        if (!capture_object_chunk(p_data, chunk, points, sh, first, high) || points.size() > uint32_t(positions.size()) - count) { return false; }
+        Vector3 *to = positions.ptrw();
+        for (const Gaussian &g : points) { to[count++] = g.position; }
     }
-    const std::function<void(uint32_t, uint32_t)> split = [&](uint32_t p_chunk, uint32_t p_chunks) {
-        if (p_chunks == 1) { return; }
-        const uint32_t from = p_chunk * gs_chunk::CHUNK_SIZE;
-        const uint32_t to = MIN<uint32_t>(from + p_chunks * gs_chunk::CHUNK_SIZE, order.size());
-        const uint32_t middle = from + p_chunks / 2 * gs_chunk::CHUNK_SIZE;
-        AABB box(positions[order[from]], Vector3());
-        for (uint32_t i = from; i < to; ++i) { box.expand_to(positions[order[i]]); }
-        const int axis = box.size.max_axis_index();
-        std::nth_element(order.ptr() + from, order.ptr() + middle, order.ptr() + to, [&](uint32_t a, uint32_t b) {
-            return positions[a][axis] < positions[b][axis] || (positions[a][axis] == positions[b][axis] && a < b);
-        });
-        split(p_chunk, p_chunks / 2);
-        split(p_chunk + p_chunks / 2, p_chunks - p_chunks / 2);
-    };
-    split(0, r_chunks.size());
+    if (count != uint32_t(positions.size()) || !gs_object_detail::order_by_place(positions, order)) { return false; }
     for (ResidentChunkDescriptor &chunk : r_chunks) {
         if (!gs_resize_or_fail(chunk.source_indices, int64_t(chunk.count), "HLOD instance merge order")) { return false; }
         memcpy(chunk.source_indices.ptrw(), order.ptr() + chunk.start_idx, size_t(chunk.count) * sizeof(uint32_t));
