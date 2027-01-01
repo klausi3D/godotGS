@@ -189,9 +189,9 @@ $(function(){initNavTree('hlod__bundle__rows_8h_source.html','',''); });
 <div class="line"><a id="l00084" name="l00084"></a><span class="lineno">   84</span>}</div>
 </div>
 <div class="line"><a id="l00085" name="l00085"></a><span class="lineno">   85</span> </div>
-<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span><span class="comment">// Host bytes that creating one bundle buffer of `p_bytes` stages (hlod_create_buffer). A buffer with a host payload is</span></div>
-<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span><span class="comment">// created from a host vector of its size, and RenderingDevice copies that vector through a transfer staging buffer of at</span></div>
-<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span><span class="comment">// least the same size, so the host holds the bytes twice until both are released. A buffer without a payload is created</span></div>
+<div class="line"><a id="l00086" name="l00086"></a><span class="lineno">   86</span><span class="comment">// Host bytes that creating one bundle buffer of `p_bytes` stages (hlod_create_buffer). RenderingDevice copies a</span></div>
+<div class="line"><a id="l00087" name="l00087"></a><span class="lineno">   87</span><span class="comment">// host payload through a transfer staging buffer of at least the same size, so the host holds the bytes twice until that</span></div>
+<div class="line"><a id="l00088" name="l00088"></a><span class="lineno">   88</span><span class="comment">// buffer is released. A buffer without a payload is created</span></div>
 <div class="line"><a id="l00089" name="l00089"></a><span class="lineno">   89</span><span class="comment">// empty and zeroed on the device (RD::buffer_clear), which stages nothing. #1466: the streamed atlas has no payload at</span></div>
 <div class="line"><a id="l00090" name="l00090"></a><span class="lineno">   90</span><span class="comment">// creation (the node streamer pages it in), yet it was created from a zero-filled vector of its full size: 925.6 MB on T0,</span></div>
 <div class="line"><a id="l00091" name="l00091"></a><span class="lineno">   91</span><span class="comment">// about 1.85 GB of host memory for a buffer that is all zero.</span></div>

@@ -1,5 +1,8 @@
 var NAVTREEINDEX59 =
 {
+"structTileRendererDebugStats.html#a10617d37edfaa800e2b960444b0ce999":[1,0,293,56],
+"structTileRendererDebugStats.html#a16a27ecc7b8c5a9afacb2b71589a194c":[1,0,293,13],
+"structTileRendererDebugStats.html#a1f4d2b35e05a3453fd1133ed5964d4e8":[1,0,293,36],
 "structTileRendererDebugStats.html#a275039aace7b29779833c6e648e32d1d":[1,0,293,24],
 "structTileRendererDebugStats.html#a2d1b28849a72bdf6ef74d4c3dd4a9e88":[1,0,293,43],
 "structTileRendererDebugStats.html#a3045f8ceb1a851b12f3e288df473013f":[1,0,293,51],
@@ -246,8 +249,5 @@ var NAVTREEINDEX59 =
 "structgs__collision_1_1Splat.html#a63403d0c96fa6bc851a0d6a8b7b58556":[0,0,17,4,0],
 "structgs__collision_1_1Splat.html#a63403d0c96fa6bc851a0d6a8b7b58556":[1,0,11,4,0],
 "structgs__collision_1_1Splat.html#ab7d89e81a7faa8dfe8cd376f5de8c302":[0,0,17,4,2],
-"structgs__collision_1_1Splat.html#ab7d89e81a7faa8dfe8cd376f5de8c302":[1,0,11,4,2],
-"structgs__collision_1_1SurfaceMesh.html":[0,0,17,6],
-"structgs__collision_1_1SurfaceMesh.html":[1,0,11,6],
-"structgs__collision_1_1SurfaceMesh.html#a1fda3f34f87adf226ef179d6ab4ca7db":[0,0,17,6,5]
+"structgs__collision_1_1Splat.html#ab7d89e81a7faa8dfe8cd376f5de8c302":[1,0,11,4,2]
 };

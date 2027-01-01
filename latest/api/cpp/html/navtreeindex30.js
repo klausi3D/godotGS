@@ -1,5 +1,8 @@
 var NAVTREEINDEX30 =
 {
+"render__instancing__orchestrator_8h_source.html":[2,0,0,0,11,81],
+"render__output__orchestrator_8cpp.html":[2,0,0,0,11,82],
+"render__output__orchestrator_8h.html":[2,0,0,0,11,83],
 "render__output__orchestrator_8h_source.html":[2,0,0,0,11,83],
 "render__performance__types_8h.html":[2,0,0,0,11,0,4],
 "render__performance__types_8h_source.html":[2,0,0,0,11,0,4],
@@ -246,8 +249,5 @@ var NAVTREEINDEX30 =
 "structChunkQuantizationInfo.html#a5986889bfe707b9d5b0d345217ba6814":[1,0,65,8],
 "structChunkQuantizationInfo.html#a6cb7ed02284c7174a556ffb5a6dff7a1":[1,0,65,5],
 "structChunkQuantizationInfo.html#a77c08c7b76301a8f63e1e75b89713eb5":[1,0,65,15],
-"structChunkQuantizationInfo.html#a7e8937bb22250df4b9b590461370d541":[1,0,65,13],
-"structChunkQuantizationInfo.html#a85852e0b73a0b5b033f3f0e77ef5fffe":[1,0,65,12],
-"structChunkQuantizationInfo.html#a872be014dc05a8a950c8ad269cde8973":[1,0,65,1],
-"structChunkQuantizationInfo.html#aa207c04f54324f07a7ac13fd9ebe7d8b":[1,0,65,14]
+"structChunkQuantizationInfo.html#a7e8937bb22250df4b9b590461370d541":[1,0,65,13]
 };

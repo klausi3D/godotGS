@@ -1,5 +1,8 @@
 var NAVTREEINDEX32 =
 {
+"structGPUCuller_1_1CullingState.html#af5220a258df14d3c8a5fe4144d925c36":[1,0,146,1,14],
+"structGPUCuller_1_1CullingSummary.html":[1,0,146,4],
+"structGPUCuller_1_1CullingSummary.html#a17d52c2e14d07c699c583cbe3e387f97":[1,0,146,4,2],
 "structGPUCuller_1_1CullingSummary.html#a2b62f817ad9e8dfc3ec796dbc4bfbf2c":[1,0,146,4,3],
 "structGPUCuller_1_1CullingSummary.html#a71d5f63378f65511ad612a3ebec0309f":[1,0,146,4,10],
 "structGPUCuller_1_1CullingSummary.html#a7fe6cf2cd551aaa6a6991325130fabed":[1,0,146,4,7],
@@ -246,8 +249,5 @@ var NAVTREEINDEX32 =
 "structGaussianRenderConfig_1_1StateUniformData.html#a4333d45ab940603bcf3271494e0d1b91":[0,0,2,3,2],
 "structGaussianRenderConfig_1_1StateUniformData.html#a4333d45ab940603bcf3271494e0d1b91":[1,0,1,3,2],
 "structGaussianRenderConfig_1_1StateUniformData.html#aa3456d6c79fb2a7b8a2232e5807b3f0b":[0,0,2,3,3],
-"structGaussianRenderConfig_1_1StateUniformData.html#aa3456d6c79fb2a7b8a2232e5807b3f0b":[1,0,1,3,3],
-"structGaussianRenderConfig_1_1StateUniformData.html#acc5c995917be92564cf917b9ee7cb950":[0,0,2,3,4],
-"structGaussianRenderConfig_1_1StateUniformData.html#acc5c995917be92564cf917b9ee7cb950":[1,0,1,3,4],
-"structGaussianRenderConfig_1_1StateUniformData.html#ae20190842191ddbb3519caab668ab339":[0,0,2,3,1]
+"structGaussianRenderConfig_1_1StateUniformData.html#aa3456d6c79fb2a7b8a2232e5807b3f0b":[1,0,1,3,3]
 };

@@ -121,7 +121,8 @@ var NAVTREEINDEX22 =
 "globals_u.html":[2,1,0,13],
 "globals_v.html":[2,1,0,14],
 "globals_vars.html":[2,1,2],
-"globals_z.html":[2,1,0,15],
+"globals_x.html":[2,1,0,15],
+"globals_z.html":[2,1,0,16],
 "gpu__buffer__raii_8h.html":[2,0,0,0,11,12],
 "gpu__buffer__raii_8h_source.html":[2,0,0,0,11,12],
 "gpu__culler_8cpp.html":[2,0,0,0,4,5],
@@ -248,6 +249,5 @@ var NAVTREEINDEX22 =
 "gs__logger_8h.html#a02be93de014dfcbec62e9e24d5cf2b33":[2,0,0,0,7,3,33],
 "gs__logger_8h.html#a0b62960701f59f983a7528a794423ced":[2,0,0,0,7,3,17],
 "gs__logger_8h.html#a0e2ad30ebdfdb080bd009d92fd1ce668":[2,0,0,0,7,3,11],
-"gs__logger_8h.html#a1601fa76dfb2c6facacd67a3e51eb75b":[2,0,0,0,7,3,12],
-"gs__logger_8h.html#a1c79355f4cd1fa0240a0302aff7f5899":[2,0,0,0,7,3,35]
+"gs__logger_8h.html#a1601fa76dfb2c6facacd67a3e51eb75b":[2,0,0,0,7,3,12]
 };

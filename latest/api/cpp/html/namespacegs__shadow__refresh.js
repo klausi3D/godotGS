@@ -11,6 +11,7 @@ var namespacegs__shadow__refresh =
     [ "enclosing_bounds", "namespacegs__shadow__refresh.html#a13531ac4f562e668bdd43fd0d0cacb87", null ],
     [ "enclosing_merge", "namespacegs__shadow__refresh.html#aa6beb24e5e7f77c65d57e8b90fe2332a", null ],
     [ "hash_bytes", "namespacegs__shadow__refresh.html#a324b90b1760b9457bf3092054412b37a", null ],
+    [ "hash_payload", "namespacegs__shadow__refresh.html#a934b940f89be9cdefb9b267c72d767cd", null ],
     [ "hash_value", "namespacegs__shadow__refresh.html#a8a7f8f781a598589e8a7302e2a19dc68", null ],
     [ "needs_refresh", "namespacegs__shadow__refresh.html#a69b81067e93a6c1ab4d9be692d18fd19", null ],
     [ "positional_sphere_radius", "namespacegs__shadow__refresh.html#a17bf96ef93ac99cc5f5be90cd9e4d72d", null ],

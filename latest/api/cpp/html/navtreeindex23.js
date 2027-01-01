@@ -1,5 +1,6 @@
 var NAVTREEINDEX23 =
 {
+"gs__logger_8h.html#a1c79355f4cd1fa0240a0302aff7f5899":[2,0,0,0,7,3,35],
 "gs__logger_8h.html#a1dd15cb03de72dd26aa5b5715dd1daa5":[2,0,0,0,7,3,22],
 "gs__logger_8h.html#a1dd8a533cbeed1f71672fa0d53fba054":[2,0,0,0,7,3,23],
 "gs__logger_8h.html#a1ede0f496f6f4ed17b26abb5fc4dceee":[2,0,0,0,7,3,36],
@@ -162,6 +163,7 @@ var NAVTREEINDEX23 =
 "hlod__shadow__light__view_8h.html":[2,0,0,0,11,50],
 "hlod__shadow__light__view_8h_source.html":[2,0,0,0,11,50],
 "hlod__shadow__refresh_8h.html":[2,0,0,0,11,51],
+"hlod__shadow__refresh_8h.html#a5a61b869708b770ad75e3e063a2f9273":[2,0,0,0,11,51,9],
 "hlod__shadow__refresh_8h_source.html":[2,0,0,0,11,51],
 "hlod__source__counters_8h.html":[2,0,0,0,11,52],
 "hlod__source__counters_8h_source.html":[2,0,0,0,11,52],
@@ -247,7 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceFloat16Utils.html":[0,0,0],
 "namespaceFloat16Utils.html#a2662edde3993fe67adeb26a85e486197":[0,0,0,10],
 "namespaceFloat16Utils.html#a3054e8ab5d6aa0f4347164cf1ebc9f78":[0,0,0,15],
-"namespaceFloat16Utils.html#a57d01e5641a06ca2bd680141fc62825c":[0,0,0,9],
-"namespaceFloat16Utils.html#a5b897818faa0b17c580be0dccf1a3e48":[0,0,0,3],
-"namespaceFloat16Utils.html#a5d3905fa0a00fa4f7890f062567343c8":[0,0,0,13]
+"namespaceFloat16Utils.html#a57d01e5641a06ca2bd680141fc62825c":[0,0,0,9]
 };

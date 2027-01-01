@@ -1,5 +1,8 @@
 var NAVTREEINDEX75 =
 {
+"structspz_1_1SpzExtensionBase.html#a2029c7bb727af2934dfe3a995cb4e308":[0,0,69,8,8],
+"structspz_1_1SpzExtensionBase.html#a2029c7bb727af2934dfe3a995cb4e308":[1,0,50,8,8],
+"structspz_1_1SpzExtensionBase.html#a532d04467aba43fd638906d93044f54c":[0,0,69,8,0],
 "structspz_1_1SpzExtensionBase.html#a532d04467aba43fd638906d93044f54c":[1,0,50,8,0],
 "structspz_1_1SpzExtensionBase.html#a66fbbd60ff8243d3495f0530f9ac12c7":[0,0,69,8,1],
 "structspz_1_1SpzExtensionBase.html#a66fbbd60ff8243d3495f0530f9ac12c7":[1,0,50,8,1],

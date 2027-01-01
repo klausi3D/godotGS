@@ -94,6 +94,7 @@ $(function(){initNavTree('hlod__shadow__refresh_8h.html','',''); });
 <div class="textblock"><code>#include &quot;<a class="el" href="hlod__shadow__caster__plan_8h_source.html">hlod_shadow_caster_plan.h</a>&quot;</code><br />
 <code>#include &quot;core/math/aabb.h&quot;</code><br />
 <code>#include &quot;core/math/math_funcs.h&quot;</code><br />
+<code>#include &quot;thirdparty/zstd/common/xxhash.h&quot;</code><br />
 <code>#include &lt;algorithm&gt;</code><br />
 <code>#include &lt;cstring&gt;</code><br />
 <code>#include &lt;functional&gt;</code><br />
@@ -128,11 +129,16 @@ Classes</h2></td></tr>
 Namespaces</h2></td></tr>
 <tr class="memitem:gs_5Fshadow_5Frefresh" id="r_gs_5Fshadow_5Frefresh"><td class="memItemLeft" align="right" valign="top">namespace &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html">gs_shadow_refresh</a></td></tr>
 </table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-define-members" class="groupheader"><a id="define-members" name="define-members"></a>
+Macros</h2></td></tr>
+<tr class="memitem:a5a61b869708b770ad75e3e063a2f9273" id="r_a5a61b869708b770ad75e3e063a2f9273"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5a61b869708b770ad75e3e063a2f9273">XXH_INLINE_ALL</a></td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
 <tr class="memitem:a324b90b1760b9457bf3092054412b37a" id="r_a324b90b1760b9457bf3092054412b37a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html#a324b90b1760b9457bf3092054412b37a">gs_shadow_refresh::hash_bytes</a> (uint64_t p_hash, const void *p_data, size_t p_size)</td></tr>
 <tr class="memitem:a8a7f8f781a598589e8a7302e2a19dc68" id="r_a8a7f8f781a598589e8a7302e2a19dc68"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
 <tr class="memitem:a8a7f8f781a598589e8a7302e2a19dc68 template"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html#a8a7f8f781a598589e8a7302e2a19dc68">gs_shadow_refresh::hash_value</a> (uint64_t p_hash, const T &amp;p_value)</td></tr>
+<tr class="memitem:a934b940f89be9cdefb9b267c72d767cd" id="r_a934b940f89be9cdefb9b267c72d767cd"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html#a934b940f89be9cdefb9b267c72d767cd">gs_shadow_refresh::hash_payload</a> (uint64_t p_hash, const void *p_data, size_t p_size)</td></tr>
 <tr class="memitem:a13531ac4f562e668bdd43fd0d0cacb87" id="r_a13531ac4f562e668bdd43fd0d0cacb87"><td class="memItemLeft" align="right" valign="top">AABB&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html#a13531ac4f562e668bdd43fd0d0cacb87">gs_shadow_refresh::enclosing_bounds</a> (const Vector3 &amp;p_lower, const Vector3 &amp;p_upper)</td></tr>
 <tr class="memitem:aa6beb24e5e7f77c65d57e8b90fe2332a" id="r_aa6beb24e5e7f77c65d57e8b90fe2332a"><td class="memItemLeft" align="right" valign="top">AABB&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html#aa6beb24e5e7f77c65d57e8b90fe2332a">gs_shadow_refresh::enclosing_merge</a> (const AABB &amp;p_a, const AABB &amp;p_b)</td></tr>
 <tr class="memitem:af564fc22475b5ca351843f9ded8bf9b3" id="r_af564fc22475b5ca351843f9ded8bf9b3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html#af564fc22475b5ca351843f9ded8bf9b3">gs_shadow_refresh::stage_resize_draws</a> (const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">gs_shadow_caster::FrameRecord</a> &amp;p_record, const <a class="el" href="structgs__shadow__refresh_1_1PublishedContent.html">PublishedContent</a> &amp;p_content, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">gs_hlod_bundle::InstanceRegion</a> &amp;p_region, const LocalVector&lt; <a class="el" href="structgs__shadow__refresh_1_1Geometry.html">Geometry</a> &gt; &amp;p_geometry, uint32_t p_world_nodes, uint32_t p_root_splats, uint32_t p_capacity, Vector&lt; <a class="el" href="structDrawnNodeGPU.html">DrawnNodeGPU</a> &gt; &amp;r_entries)</td></tr>
@@ -146,6 +152,21 @@ Functions</h2></td></tr>
 <tr class="memitem:a8c3268e656017cdb349b86cd22b79e08" id="r_a8c3268e656017cdb349b86cd22b79e08"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html#a8c3268e656017cdb349b86cd22b79e08">gs_shadow_refresh::effectors_active_on_casting_row</a> (const <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &amp;p_row, bool p_casts, const float(&amp;p_meta)[4], const float(&amp;p_spheres)[GS_MAX_SPHERE_EFFECTORS][4], const float(&amp;p_configs)[GS_MAX_SPHERE_EFFECTORS][4], const float(&amp;p_opacity)[GS_MAX_SPHERE_EFFECTORS][4])</td></tr>
 <tr class="memitem:a1ef7911a754a0a2915224a8b1e55ee07" id="r_a1ef7911a754a0a2915224a8b1e55ee07"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__refresh_1_1LightUpdate.html">LightUpdate</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__shadow__refresh.html#a1ef7911a754a0a2915224a8b1e55ee07">gs_shadow_refresh::prepare_light</a> (const LocalVector&lt; <a class="el" href="structgs__shadow__refresh_1_1Owner.html">Owner</a> &gt; &amp;p_owners, const Vector3 &amp;p_center, real_t p_radius, const <a class="el" href="structgs__shadow__refresh_1_1LightState.html">LightState</a> &amp;p_state)</td></tr>
 </table>
+<a name="doc-define-members" id="doc-define-members"></a><h2 id="header-doc-define-members" class="groupheader">Macro Definition Documentation</h2>
+<a id="a5a61b869708b770ad75e3e063a2f9273" name="a5a61b869708b770ad75e3e063a2f9273"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5a61b869708b770ad75e3e063a2f9273">&#9670;&#160;</a></span>XXH_INLINE_ALL</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define XXH_INLINE_ALL</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">

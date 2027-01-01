@@ -1,5 +1,8 @@
 var NAVTREEINDEX53 =
 {
+"structGaussianSplatting_1_1TileUniformBuffers.html#a5751151cee7845dc3f902db01d642bab":[0,0,12,60,5],
+"structGaussianSplatting_1_1TileUniformBuffers.html#a5751151cee7845dc3f902db01d642bab":[1,0,9,59,5],
+"structGaussianSplatting_1_1TileUniformBuffers.html#a5757a987a78462784ba0abc99dea21fe":[0,0,12,60,7],
 "structGaussianSplatting_1_1TileUniformBuffers.html#a5757a987a78462784ba0abc99dea21fe":[1,0,9,59,7],
 "structGaussianSplatting_1_1TileUniformBuffers.html#a7f513dd4d9160062dc0579530ae1dbfa":[0,0,12,60,9],
 "structGaussianSplatting_1_1TileUniformBuffers.html#a7f513dd4d9160062dc0579530ae1dbfa":[1,0,9,59,9],
@@ -246,8 +249,5 @@ var NAVTREEINDEX53 =
 "structHlodViewIdentity.html":[1,0,169],
 "structHlodViewIdentity.html#a04cc40c38c3a02dd91291204da130062":[1,0,169,0],
 "structHlodViewIdentity.html#a3b3435269fd1dc8f79a4927b7ad5e0f3":[1,0,169,3],
-"structHlodViewIdentity.html#a515150872e5a6c56125e3c88e925bbc3":[1,0,169,2],
-"structHlodViewIdentity.html#ac54a305af0abfa97bc78c8d10ad8e2ec":[1,0,169,1],
-"structHlodViewOutcome.html":[1,0,170],
-"structHlodViewOutcome.html#a0d9af98bc59930d2b6709f4a2cf66af0":[1,0,170,6]
+"structHlodViewIdentity.html#a515150872e5a6c56125e3c88e925bbc3":[1,0,169,2]
 };
