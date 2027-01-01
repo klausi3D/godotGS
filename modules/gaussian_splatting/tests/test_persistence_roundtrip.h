@@ -4571,8 +4571,13 @@ bool _write_scene_with_variant_chunks(const String &p_path, const Dictionary &p_
     return writer.save_scene(p_path, _make_seeded_gaussian_data(3).ptr(), animation.ptr(), p_metadata) == OK;
 }
 
-// One-entry delta file around the given payload.
-bool _write_delta_with_payload(const String &p_path, const PackedByteArray &p_payload) {
+struct DeltaSlice {
+    uint32_t offset;
+    uint32_t size;
+};
+
+// Delta file with one metadata change per slice of the given payload section.
+bool _write_delta_with_slices(const String &p_path, const Vector<DeltaSlice> &p_slices, const PackedByteArray &p_payload) {
     Ref<FileAccess> file = _open_persistence_fixture(p_path, FileAccess::WRITE);
     if (file.is_null()) {
         return false;
@@ -4583,12 +4588,19 @@ bool _write_delta_with_payload(const String &p_path, const PackedByteArray &p_pa
     file->store_64(1); // change timestamp
     file->store_64(0); // baseline timestamp
     file->store_32(0); // baseline splat count
-    file->store_32(1); // change_count
-    file->store_8((uint8_t)GaussianSplatting::ChangeType::METADATA_MODIFIED);
-    file->store_32(0); // data_offset
-    file->store_32(uint32_t(p_payload.size()));
-    file->store_64(1); // timestamp
+    file->store_32(uint32_t(p_slices.size())); // change_count
+    for (const DeltaSlice &slice : p_slices) {
+        file->store_8((uint8_t)GaussianSplatting::ChangeType::METADATA_MODIFIED);
+        file->store_32(slice.offset); // data_offset
+        file->store_32(slice.size); // data_size
+        file->store_64(1); // timestamp
+    }
     return file->store_buffer(p_payload);
+}
+
+// One-entry delta file around the given payload.
+bool _write_delta_with_payload(const String &p_path, const PackedByteArray &p_payload) {
+    return _write_delta_with_slices(p_path, { { 0u, uint32_t(p_payload.size()) } }, p_payload);
 }
 
 Dictionary _make_basic_value_metadata() {
@@ -4699,6 +4711,96 @@ TEST_CASE("[GaussianSplatting][Persistence][MalformedCorpus] Incremental files t
     CHECK_MESSAGE(int(saver.get_change_statistics()["metadata_changes"]) == 0, "A refused delta must not reach the saver");
     CHECK_MESSAGE(_GSSceneFileObjectProbe::created == before, "No object may be created from a delta");
     _remove_persistence_fixture(path);
+}
+
+TEST_CASE("[GaussianSplatting][Persistence][MalformedCorpus] Incremental files whose changes share payload bytes are refused") {
+    Dictionary first;
+    first["key"] = "a";
+    first["old"] = Variant();
+    first["new"] = 1;
+    Dictionary second = first.duplicate();
+    second["key"] = "b";
+    const PackedByteArray first_bytes = _encode_full_variant(first);
+    PackedByteArray payload = first_bytes;
+    payload.append_array(_encode_full_variant(second));
+    const uint32_t n = uint32_t(first_bytes.size());
+    if (n == 0u || uint32_t(payload.size()) != 2u * n) {
+        FAIL("Both changes must encode to the same non-zero size, got ", n, " and ", payload.size());
+        return;
+    }
+    PackedByteArray gapped = first_bytes;
+    gapped.push_back(0);
+    gapped.append_array(_encode_full_variant(second));
+
+    // The decoder ignores bytes after a value, so every slice here decodes on its own:
+    // the sum of the sizes is the only reason to refuse a file.
+    struct Case {
+        const char *name;
+        Vector<DeltaSlice> slices;
+        PackedByteArray payload;
+        Error expected;
+        int changes;
+    };
+    const Case cases[] = {
+        { "one byte below the payload section", { { 0u, n }, { n + 1u, n } }, gapped, OK, 2 },
+        { "exactly the payload section", { { 0u, n }, { n, n } }, payload, OK, 2 },
+        { "one byte above the payload section", { { 0u, n + 1u }, { n, n } }, payload, ERR_FILE_CORRUPT, 0 },
+        { "all changes on one range", { { 0u, n }, { 0u, n }, { 0u, n }, { 0u, n } }, first_bytes, ERR_FILE_CORRUPT, 0 },
+    };
+    for (const Case &c : cases) {
+        const String path = _make_persistence_fixture_path("test_shared_delta_payload", ".gsif");
+        if (!_write_delta_with_slices(path, c.slices, c.payload)) {
+            _remove_persistence_fixture(path);
+            FAIL("Fixture unavailable: ", c.name);
+            continue;
+        }
+        GaussianSplatting::GaussianIncrementalSaver saver;
+        CHECK_MESSAGE(saver.validate_incremental_file(path) == c.expected, c.name);
+        CHECK_MESSAGE(saver.load_and_apply_changes(path, nullptr, nullptr) == c.expected, c.name);
+        CHECK_MESSAGE(int(saver.get_change_statistics()["metadata_changes"]) == c.changes, c.name);
+        _remove_persistence_fixture(path);
+    }
+}
+
+TEST_CASE("[GaussianSplatting][Persistence] A saved delta with equal changes of every kind loads again") {
+    const String baseline_path = _make_persistence_fixture_path("test_delta_kinds_baseline");
+    const String delta_path = _make_persistence_fixture_path("test_delta_kinds", ".gsif");
+    if (!_ensure_persistence_fixture_dir(baseline_path)) {
+        FAIL("Fixture directory unavailable");
+        return;
+    }
+    Ref<GaussianData> data = _make_seeded_gaussian_data(3);
+    GaussianSplatting::GaussianIncrementalSaver saver;
+    saver.start_tracking(baseline_path);
+    CHECK(saver.create_baseline(baseline_path, data.ptr()) == OK);
+
+    for (uint32_t i = 0; i < 3; i++) {
+        const Gaussian before = data->get_gaussian(i);
+        Gaussian after = before;
+        after.position = Vector3(7, 8, 9);
+        saver.record_splat_change(i, before, after);
+    }
+    Dictionary clip;
+    clip["name"] = "clip";
+    // Identical on purpose: the writer stores equal payloads twice, it never shares them.
+    saver.record_animation_change(0, GaussianSplatting::ANIMATION_PROPERTY_POSITION, Dictionary(), clip);
+    saver.record_animation_change(0, GaussianSplatting::ANIMATION_PROPERTY_POSITION, Dictionary(), clip);
+    saver.record_metadata_change("a", Variant(), 1);
+    saver.record_metadata_change("b", Variant(), 1);
+    CHECK(saver.save_changes(delta_path) == OK);
+
+    GaussianSplatting::GaussianIncrementalSaver loader;
+    CHECK(loader.validate_incremental_file(delta_path) == OK);
+    CHECK(loader.load_and_apply_changes(delta_path, data.ptr(), nullptr) == OK);
+    const Dictionary statistics = loader.get_change_statistics();
+    CHECK(int(statistics["splat_changes"]) == 3);
+    CHECK(int(statistics["animation_changes"]) == 2);
+    CHECK(int(statistics["metadata_changes"]) == 2);
+    for (uint32_t i = 0; i < 3; i++) {
+        CHECK(data->get_gaussian(i).position.is_equal_approx(Vector3(7, 8, 9)));
+    }
+    _remove_persistence_fixture(baseline_path);
+    _remove_persistence_fixture(delta_path);
 }
 
 TEST_CASE("[GaussianSplatting][Persistence] Existing scene and incremental files with basic values still load") {

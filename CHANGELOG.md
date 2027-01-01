@@ -522,6 +522,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Splat objects next to a large splat world that is held in memory no longer slow down every frame.** Each object read all splats
   of the world three times per frame, so the time grew with the size of the world and the number of objects. Worlds loaded as a
   paged file, which is what an import gives, were not affected (Refs #2049).
+- **Small files can no longer claim a huge amount of memory on load.** A `.gsif` file whose changes share payload bytes, or a
+  `.gsplatworld` file whose chunks share index lists, is refused with `ERR_FILE_CORRUPT` and a message that names the file. The
+  engine has never written such files, so saved files load as before.
 - **Scene files with objects inside are refused.** `.gsf` and `.gsif` files hold plain values only. A file whose clips, metadata
   or asset references contain an `Object` is no longer loaded or validated and returns `ERR_UNAUTHORIZED`, because objects from
   a file can run code. Saving such a value fails with the same error and keeps the previous file. Files with plain values load
