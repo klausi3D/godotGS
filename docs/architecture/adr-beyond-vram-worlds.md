@@ -1548,8 +1548,9 @@ removed it cannot be measured again.
 - **HLOD route, Tier A**: run 51250662616 on `82f040c955b1e45e7f3912fd49191a5f81506c89` (2026-12-23). **One
   run, without a spread.** Its workflow conclusion is "failure" because ten entries had no HLOD evaluation yet; the
   seven that were judged passed.
-- **HLOD route, game lane** (GS-GAME-1, 8 GB ledger cap): run 51250794976 on the same commit: P1 p95 11.9 ms,
-  p99 12.6 ms, worst spawn frame 13.3 ms. The chunk route has no counterpart to this lane.
+- **HLOD route, game lane** (GS-GAME-1): run 51250794976 on the same commit: P1 p95 11.9 ms,
+  p99 12.6 ms, worst spawn frame 13.3 ms. The chunk route has no counterpart to this lane. Its "8 GB ledger cap" limited
+  nothing: the lane only checked that the limit of the card (60 % of its 10 GiB) was not above 8 GB (#2051).
 
 Moving frames, both repetitions as "first / second". The chunk column gives the median of three runs with the
 lowest and highest run in brackets. Frame times are per frame and without the measuring harness (`game_frame`,

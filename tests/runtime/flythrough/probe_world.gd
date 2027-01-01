@@ -577,6 +577,10 @@ func _sample_and_write() -> void:
 				_shared_layers_peaks[key] = max(int(_shared_layers_peaks.get(key, stats[key])), int(stats[key]))
 		# HLOD collection only. Null/negative/absent observations cannot become zero.
 		if stats.get("hlod_active") == true:
+			# #2051: every distinct limit and its origin, null where the stat is absent (probe_summary.route_budget_record).
+			var budget := [stats.get("hlod_budget_g_bytes"), stats.get("hlod_budget_g_source")]
+			if budget not in _shared_layers_peaks.get_or_add("route_budgets", []):
+				_shared_layers_peaks["route_budgets"].append(budget)
 			for key in ["hlod_route_owned_bytes", "hlod_bundle_device_bytes"]:
 				var value = stats.get(key)
 				if (value is int or value is float) and value >= 0:

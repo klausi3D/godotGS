@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE / "flythrough"))
 import dispatch_lane as dispatch
+import probe_summary
 import world_cache as cache
 import shared_layers_t0 as shared_layers
 import gs_combined_1_gpu_state as gpu_state
@@ -188,6 +189,7 @@ def run_arm(binary, project, plan, output, name):
         return {"rows": {}, "producer_exit": rc, "reason": "producer raw JSON absent"}
     raw = json.loads((run / "raw.json").read_text(encoding="utf-8"))
     raw["producer_exit"] = rc
+    raw["route_budget"] = probe_summary.route_budget_record(plan.get("route_vram_budget_mb", 0), raw.get("route_budgets"))
     error = producer_error(raw, plan, name, rc)
     if error:
         raw["rejected_rows"] = raw.pop("rows", {})
@@ -230,6 +232,8 @@ def producer_error(raw, plan, name, rc):
                           ("tests_enabled", True), ("ledger_cap_verified", True)):
         if raw.get(key) != expected:
             return f"INVALID: producer {key} provenance mismatch"
+    if plan.get("route_vram_budget_mb") and raw["route_budget"]["status"] != probe_summary.OK:
+        return f"{raw['route_budget']['status']}: {raw['route_budget']['reason']}"
     return ""
 
 
@@ -251,7 +255,7 @@ def execute(args):
     out.mkdir(parents=True, exist_ok=True)
     raw = {"schema": "gs-game-1/raw/v1", "job_id": args.job_id,
            "subject_run": "subject", "hardware": "NOT_RUN", "approximation": verdict.O6_LABEL,
-           "ledger_cap_bytes": 8_000_000_000, "rows": {}}
+           "ledger_cap_bytes": 8_000_000_000, "route_vram_budget_mb": args.route_vram_budget_mb, "rows": {}}
     # Write a NOT_RUN report before any external process, including a cache miss.
     save(out / "raw.json", raw)
     verdict.write_report(raw, out)
@@ -267,6 +271,7 @@ def execute(args):
             shutil.copyfile(HERE / "gs_game_1_project/project.godot", project / "project.godot")
             plan = {"world": str(world), "control": "none", "dynamics": True,
                     "job_id": args.job_id, "samples": 1200, "ledger_cap_bytes": 8_000_000_000,
+                    "route_vram_budget_mb": args.route_vram_budget_mb,
                     "tree_pages": shared_layers.tree_page_count(world),
                     "atlas_mb": int(.35 * shared_layers.tree_page_count(world) * 1024 * 176) // (1024 ** 2)}
             # Opt-in plate PNGs (CLN-PT05-0, L3): the subject arm only; no other arm or row changes.
@@ -316,7 +321,11 @@ def main():
     parser.add_argument("--finalize-postflight", choices=("success", "failure", "cancelled", "skipped"))
     parser.add_argument("--png-dir", type=Path,
                         help="also write the subject arm's readback images there as PNGs (painterly plates)")
+    parser.add_argument("--route-vram-budget-mb", type=int, default=0, metavar="MIB",
+                        help=f"{probe_summary.ROUTE_BUDGET_SETTING} for every arm (0 = not set, the limit of the device)")
     args = parser.parse_args()
+    if args.route_vram_budget_mb < 0:
+        parser.error("--route-vram-budget-mb must be >= 0")
     if args.finalize_postflight:
         return finalize(args.out, args.finalize_postflight)
     if not args.godot_binary or not args.cache_root or not args.job_id:

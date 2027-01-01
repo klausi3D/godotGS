@@ -107,6 +107,11 @@ on:
         required: false
         default: "8"
         type: string
+      route_vram_budget_mb:
+        description: "flythrough_hlod only: memory budget of the splat route in MiB (hlod/route_vram_budget_mb), e.g. 4915 for an 8 GB card; 0 = the limit of the card. The run fails if it did not take effect"
+        required: false
+        default: "0"
+        type: string
       scan_dir:
         description: "Runner scan directory (empty: $GS_TESTDATA/3dgs-szenen for real_scan and codec probe; codec probe retains $GS_REAL_SCAN_DIR fallback if GS_TESTDATA is unset)"
         required: false
@@ -656,6 +661,7 @@ jobs:
       NODEVICE_SELECT: '1'
       BVW_TIER: A
       BVW_DISK_PROBE_GIB: ${{ inputs.disk_probe_gib || '8' }}
+      BVW_ROUTE_BUDGET_MB: ${{ inputs.route_vram_budget_mb || '0' }}
     defaults:
       run:
         working-directory: repo
@@ -776,7 +782,7 @@ jobs:
         if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' }}
         timeout-minutes: 105
         run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py probe --tier A --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --world-root "$BVW_WORLD_ROOT" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
+          python3 tests/runtime/flythrough/dispatch_lane.py probe --tier A --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --world-root "$BVW_WORLD_ROOT" --cache-worlds "$BVW_OUT/cache_worlds.json" --route-vram-budget-mb "$BVW_ROUTE_BUDGET_MB" --out "$BVW_OUT"
 
       # The route draws nothing, detail stays missing, nothing is evicted, a setting changes, the tree is warm: each must turn its entry red
       # (flythrough_controls.HLOD_CONTROLS), or the lane is INVALID. After the cold probe, one repetition each.
@@ -784,7 +790,7 @@ jobs:
         if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' }}
         timeout-minutes: 60
         run: |
-          python3 tests/runtime/flythrough/dispatch_lane.py controls --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --cache-worlds "$BVW_OUT/cache_worlds.json" --out "$BVW_OUT"
+          python3 tests/runtime/flythrough/dispatch_lane.py controls --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --godot-binary "${{ steps.godot_bin.outputs.path }}" --cache-worlds "$BVW_OUT/cache_worlds.json" --route-vram-budget-mb "$BVW_ROUTE_BUDGET_MB" --out "$BVW_OUT"
 
       # #875 -- exits 75 (not 1) when the run is void. Its outcome feeds the
       # lane verdict below (failure -> VOID).

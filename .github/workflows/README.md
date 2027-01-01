@@ -214,8 +214,10 @@ contract-source ADR.
 | `beyond_vram_flythrough.yml` | `shared_layers_variant` | `unconstrained` (default, the unchanged run) or `pressure` (#1471); used only in `mode=shared_layers_t0`, with `shared_layers_control=none`. Pressure caps the HLOD atlas to 20-25 % of the tree's pages and the drawn budget to 250k on every arm, and is UNUSABLE with a named reason without observed evictions, budget-bound frames and a teleport settle that streamed. |
 | `beyond_vram_flythrough.yml` | `tier` | `mode=prime_world_cache` only: `T0` (default, 4.19M splats) or `A` (201M splats; also `T0`) |
 | `beyond_vram_flythrough.yml` | `disk_probe_gib` | integer string `1`-`64` (default `8`), size of the O_DIRECT disk-probe file |
+| `beyond_vram_flythrough.yml` | `route_vram_budget_mb` | `mode=flythrough_hlod` only: integer string (default `0`, the limit of the card). Another value sets `rendering/gaussian_splatting/hlod/route_vram_budget_mb` for the flight and its controls. The renderer's own limit is read back in every drawn frame: another limit is FAIL, a missing one or one that the card has anyway is INVALID (`hlod.diagnostics.route_budget` in `probe/summary.json`, #2051) |
 | `beyond_vram_flythrough.yml` | `scan_dir` | explicit runner scan directory for the codec probe and D2 identity. Empty defaults to `$GS_TESTDATA/3dgs-szenen` for `real_scan` and the codec probe; if `GS_TESTDATA` is unset, the codec probe retains its `$GS_REAL_SCAN_DIR` fallback. Identity reads `bicycle-30k.ply`, keeps every seventh vertex (875,994 splats for the 6,131,954-vertex scan), and records missing data as `NOT_RUN` (exit 3). Codec absence is `MISSING`. |
 | `beyond_vram_flythrough.yml` | `watchdog_include_dispatch` | boolean (default `false`), `mode=watchdog` only: also count `workflow_dispatch` runs, not only scheduled ones |
+| `gs_game_1.yml` | `route_vram_budget_mb` | the same budget for every arm of GS-GAME-1 (default `0`); the report names the limit that the renderer used |
 | `baseline_qa.yml` | `run_gpu_lane` | `true`, `false` (run the production evidence collector on a dispatch) |
 | `baseline_qa.yml` | `enforce_gpu_readiness` | `true` (default), `false` (manual diagnostic run only; pull_request, merge_group and schedule always enforce, #1164). Enforced: `897_907_ready`, `900_ready`, `815_ready`; `943_ready`, `871_ready`, `902_ready` are reported, not enforced, until #1241 (maintainer decision 2026-10-13; the report-only set may only shrink) |
 | `baseline_qa.yml` | `runtime_loops` | integer string |
@@ -244,6 +246,12 @@ same tree (ADR 8.5): the route draws nothing, detail stays missing, nothing is e
 the tree is warm. Each must turn its entry red, or the run is INVALID.
 
 Every `flythrough_hlod` run also writes `open_world_proof.json`, the release gate's `open_world_proof` artifact.
+
+The same flight with the splat budget of an 8 GB card (60 % of 8 GiB):
+
+```bash
+gh workflow run beyond_vram_flythrough.yml --ref <branch> -f mode=flythrough_hlod -f route_vram_budget_mb=4915
+```
 
 `mode=real_scan` needs no cached worlds. Dispatch it on the branch under review:
 
@@ -1053,4 +1061,5 @@ gh workflow run gs_game_1.yml --ref dyn-format-pr2 -f prime_world_cache=true
 ```
 
 Every GS-GAME-1 report identifies **APPROXIMATION: RTX 3080 with an 8 GB ledger cap; not the mid-range result**.
-The lane never establishes game alpha. P1 always reports the 16.7 ms target beside the 25 / 33.3 ms hard gate.
+That label limits nothing: the lane checks that the limit of the card is not above 8 GB. To limit the splat route, add
+`-f route_vram_budget_mb=<MiB>` (#2051). The lane never establishes game alpha. P1 always reports the 16.7 ms target beside the 25 / 33.3 ms hard gate.

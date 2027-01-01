@@ -58,6 +58,7 @@ STATE_WARMUP = 4
 OK = "OK"
 MISSING = "MISSING"
 INVALID = "INVALID"
+FAIL = "FAIL"
 NOT_APPLICABLE = "NOT_APPLICABLE"
 
 #: ADR G15 / G14 frame-interval bounds, used here only to count frames (report-only).
@@ -92,6 +93,40 @@ def metric(value, status: str = OK, reason: str = "", unit: str = "") -> Dict[st
 
 def missing(reason: str, unit: str = "") -> Dict[str, object]:
     return metric(None, MISSING, reason, unit)
+
+
+ROUTE_BUDGET_SETTING = "rendering/gaussian_splatting/hlod/route_vram_budget_mb"
+#: gs_hlod_budget::budget_source_name (renderer/hlod_budget_classes.h).
+ROUTE_BUDGET_SOURCES = ("setting", "device_limit")
+
+
+def route_budget_record(requested_mb: int, observed: object) -> Dict[str, object]:
+    """#2051: the memory limit that the HLOD route had, and whether a requested one took effect.
+
+    ``requested_mb`` 0 leaves the limit to the device. ``observed`` holds every distinct pair of the render stats
+    `hlod_budget_g_bytes` and `hlod_budget_g_source` that the run saw; the setting itself is no evidence.
+
+    FAIL: another limit than the requested one was in force. MISSING: a frame without the two stats, or no frame at
+    all; a measured limit of 0 is a value. INVALID: the limit moved, or it is the requested one but the device would
+    have chosen it too, so the run does not prove that the input works.
+    """
+    pairs = observed if isinstance(observed, list) else []
+    seen = [p for p in pairs if isinstance(p, list) and len(p) == 2
+            and type(p[0]) is int and p[0] >= 0 and p[1] in ROUTE_BUDGET_SOURCES]
+    rec: Dict[str, object] = {"requested_mb": requested_mb, "effective_bytes": None, "source": None, "observed": observed}
+    if len(pairs) == len(seen) == 1:
+        rec["effective_bytes"], rec["source"] = seen[0]
+    if requested_mb and any(p[0] != requested_mb * 1024**2 for p in seen):
+        rec.update(status=FAIL, reason=f"the requested budget of {requested_mb} MiB did not take effect: {seen}")
+    elif not seen or len(seen) != len(pairs):
+        rec.update(status=MISSING, reason="a frame without hlod_budget_g_bytes and hlod_budget_g_source, or no frame")
+    elif requested_mb and any(p[1] != "setting" for p in seen):
+        rec.update(status=INVALID, reason=f"no proof of the input: the device limit is {requested_mb} MiB too, request less")
+    elif len(seen) != 1:
+        rec.update(status=INVALID, reason=f"the limit moved during the run: {seen}")
+    else:
+        rec["status"] = OK
+    return rec
 
 
 def checkpoint_evidence(checkpoint: dict, *, route: Optional[str] = None,

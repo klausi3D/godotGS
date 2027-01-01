@@ -166,6 +166,30 @@ class VerdictTests(unittest.TestCase):
             expected = V.MEASURED if row in ("R2", "S1") else "PASS"
             self.assertEqual(result["rows"][row]["state"], expected, row)
 
+    def test_a_requested_route_budget_decides_the_report_state(self):
+        def report(requested, status, effective=4915 * 1024 ** 2, **other):
+            r = record()
+            arm = {"route_budget": {"requested_mb": requested, "status": status, "effective_bytes": effective, "source": "setting"}}
+            r.update(route_vram_budget_mb=requested, subject=arm, dynamics_off=arm,
+                     p2_repeats={name: arm for name, _ in V.P2_RUNS[2:]}, controls={row: arm for row in V.CONTROLLED}, **other)
+            return self.evaluate(r)
+        baseline = self.evaluate()
+        self.assertNotIn(baseline["state"], ("FAIL", "INVALID"))
+        self.assertIn("none requested; the renderer used: not known.", V.markdown(baseline))
+        for status, state in (("OK", baseline["state"]), ("FAIL", "FAIL"), ("INVALID", "INVALID"), ("MISSING", "NOT_RUN")):
+            result = report(4915, status)
+            self.assertEqual(result["state"], state, status)
+            self.assertEqual(result["rows"], baseline["rows"])
+        self.assertIn("4915 MiB requested, **OK**; the renderer used: 4915.0 MiB (setting).", V.markdown(report(4915, "OK")))
+        self.assertIn("used: 0.0 MiB (setting)", V.markdown(report(4915, "FAIL", 0)))
+        self.assertIn("used: not known", V.markdown(report(4915, "MISSING", None)))
+        # Without a request nothing is judged; an arm that flew without the request proves nothing.
+        self.assertEqual(report(0, "MISSING")["state"], baseline["state"])
+        flown = {"route_budget": {"requested_mb": 0, "status": "OK"}}
+        lost = record() | {"route_vram_budget_mb": 4915, "subject": flown, "dynamics_off": flown,
+                           "p2_repeats": {name: flown for name, _ in V.P2_RUNS[2:]}, "controls": {row: flown for row in V.CONTROLLED}}
+        self.assertEqual(self.evaluate(lost)["route_budget"]["state"], "NOT_RUN")
+
     def test_each_controlled_row_needs_its_own_red_same_job_control(self):
         for row in V.CONTROLLED:
             for mutation in ("missing", "green", "other_job", "same_run", "unobserved"):

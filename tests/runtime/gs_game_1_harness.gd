@@ -1808,6 +1808,7 @@ func _sample_frames() -> void:
 	var ledger_peak = null
 	var ledger_verified = 0
 	var ledger_limits: Array = []
+	var route_budgets: Array = [] # #2051: every distinct limit and its origin; null where the stat is absent.
 	# The GS-pass GPU time (gpu_frame_ms) excludes Godot's own passes, shadow maps
 	# included. The viewport's whole measured GPU and CPU times are reported beside
 	# it as separate fields; P1's state does not read them.
@@ -1865,6 +1866,9 @@ func _sample_frames() -> void:
 			target["gpu_frame"] = int(timing_frame)
 			target["gpu_frame_ms"] = timing.get("gpu_coherent_total_ms")
 			target["gpu_frame_valid"] = timing.get("gs_game_1_coherent_valid") == true
+		var budget = [stats.get("hlod_budget_g_bytes"), stats.get("hlod_budget_g_source")]
+		if budget not in route_budgets:
+			route_budgets.append(budget)
 		var ledger = stats.get("device_vram_ledger", {})
 		if ledger.has("limit_bytes"):
 			ledger_limits.append(ledger["limit_bytes"])
@@ -1906,6 +1910,7 @@ func _sample_frames() -> void:
 			_stall_results.merge(await _render(func(): return _stall_on_rd("poll")), true)
 	_raw["ledger_cap_verified"] = ledger_verified == frames.size()
 	_raw["observed_ledger_limits"] = ledger_limits
+	_raw["route_budgets"] = route_budgets
 	_raw["frames"] = frames
 	# When the samples were taken, to match them with the GPU clock the lane records (#1835). Worked out here, after them.
 	var ticks_began = Time.get_unix_time_from_system() - float(Time.get_ticks_usec()) / 1000000.0
@@ -1972,6 +1977,8 @@ func _run() -> void:
 		WIND + "wind_direction_x": 1.0, WIND + "wind_direction_y": 0.0, WIND + "wind_direction_z": 0.0,
 		"rendering/gaussian_splatting/compression/per_chunk_quantization": 0,
 		"rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb": int(_plan["atlas_mb"])}
+	if int(_plan["route_vram_budget_mb"]) > 0:
+		settings["rendering/gaussian_splatting/hlod/route_vram_budget_mb"] = int(_plan["route_vram_budget_mb"])
 	for key in settings:
 		_setting(key, settings[key])
 	_raw["settings"] = settings
