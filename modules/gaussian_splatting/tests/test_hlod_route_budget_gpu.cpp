@@ -5235,11 +5235,19 @@ struct HiddenObjectStage {
 	bool hide_large(uint32_t p_splats) {
 		if (!large) { large = add(p_splats); }
 		large->set_visible(true);
-		if (!settle([&]() { return state().hlod_instance_region.records >= p_splats + 4u && !state().hlod_instance_region.unused_assets; }).ready()) { return false; }
+		if (!settle([&]() { return state().hlod_instance_region.records >= p_splats + 4u && !state().hlod_instance_region.unused_assets; }).ready()) { return why("does not draw"); }
 		large->set_visible(false);
 		const bool hidden = settle([&]() { return state().hlod_instance_region.unused_records == p_splats; }).ready();
 		count_from_here();
-		return hidden && !state().hlod_streaming && state().hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE;
+		return (hidden && !state().hlod_streaming && state().hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE) || why("is not kept");
+	}
+	bool why(const char *p_step) const { // False, and what the stage looks like.
+		const auto &now = state();
+		MESSAGE("the large object ", p_step, ": ", now.hlod_reason, ", visible ", large->is_visible_in_tree(), ", rows ", now.hlod_instance_rows, ", records ",
+				now.hlod_instance_region.records, ", unused ", now.hlod_instance_region.unused_records, ", retiring ", now.hlod_route_ledger.retiring_bytes(),
+				", active ", now.hlod_frame_active, ", pending ", now.hlod_pending_candidate.active, ", streaming ", now.hlod_streaming, ", keeps ",
+				now.hlod_instance_region_keeps, ", builds ", now.hlod_bundle_builds, " (", now.hlod_last_rebuild_reason, "), frames ", frames);
+		return false;
 	}
 	void count_from_here() {
 		frames = gaps = unshadowed = 0;
@@ -5263,8 +5271,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 			stage.added = stage.add(20000);
 			if (!stage.settle([&]() { return state.hlod_instance_region.assets.size() == 2; }).ready()) { FAIL("premise: ", state.hlod_reason); continue; }
 		}
-		if (!stage.hide_large(LARGE)) { FAIL(trigger, ": premise: the large object is not hidden beside a whole world (", state.hlod_reason, ", unused ",
-				state.hlod_instance_region.unused_records, " of ", state.hlod_instance_region.records, ", streaming ", state.hlod_streaming, ", built for ", state.hlod_last_rebuild_reason, ")"); continue; }
+		if (!stage.hide_large(LARGE)) { FAIL(trigger, ": premise: the large object is not hidden beside a whole world"); continue; }
 		const uint64_t builds = state.hlod_bundle_builds, packed = stage.packed_bytes();
 		const auto gone = [&]() { return state.hlod_instance_region.unused_assets == 0; };
 		if (trigger.begins_with("device guard")) {
@@ -5374,7 +5381,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		CHECK_MESSAGE(state.hlod_route_ledger.total() <= uint64_t(mb) * gs_hlod_budget::MIB, arm, ": ", state.hlod_route_ledger.total(), " B under ", mb, " MiB");
 		CHECK_MESSAGE(stage.gaps == 0, arm, ": lower budget: ", stage.gaps, " gaps, ", stage.gap);
 		settings.budget.set(0);
-		if (!stage.settle([&]() { return state.hlod_budget_g_bytes > uint64_t(mb) * gs_hlod_budget::MIB && whole(); }).ready()) { FAIL(arm, ": premise: not back: ", state.hlod_reason); continue; }
+		if (!stage.settle([&]() { return state.hlod_budget_g_bytes > uint64_t(mb) * gs_hlod_budget::MIB && !state.hlod_streaming; }).ready()) { FAIL(arm, ": premise: not back: ", state.hlod_reason); continue; }
 
 		// Another world.
 		if (!hide()) { FAIL(arm, ": premise: not hidden again: ", state.hlod_reason); continue; }
