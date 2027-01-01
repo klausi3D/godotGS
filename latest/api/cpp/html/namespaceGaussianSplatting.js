@@ -93,6 +93,7 @@ var namespaceGaussianSplatting =
     [ "TileFrameState", "structGaussianSplatting_1_1TileFrameState.html", "structGaussianSplatting_1_1TileFrameState" ],
     [ "TileRenderParams", "structGaussianSplatting_1_1TileRenderParams.html", "structGaussianSplatting_1_1TileRenderParams" ],
     [ "TileSceneLightingInputs", "structGaussianSplatting_1_1TileSceneLightingInputs.html", "structGaussianSplatting_1_1TileSceneLightingInputs" ],
+    [ "TileLargeSplatHeaderGPU", "structGaussianSplatting_1_1TileLargeSplatHeaderGPU.html", "structGaussianSplatting_1_1TileLargeSplatHeaderGPU" ],
     [ "BufferOwnership", "structGaussianSplatting_1_1BufferOwnership.html", "structGaussianSplatting_1_1BufferOwnership" ],
     [ "Frustum", "namespaceGaussianSplatting.html#aa4b5852cf559fa16780ec95b99409b66", null ],
     [ "TileSHCacheResizePlan", "namespaceGaussianSplatting.html#a1559a7b50f472064a9961d6dd38c58ca", null ],

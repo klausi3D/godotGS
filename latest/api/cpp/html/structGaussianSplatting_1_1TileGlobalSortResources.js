@@ -22,6 +22,8 @@ var structGaussianSplatting_1_1TileGlobalSortResources =
     [ "key_config", "structGaussianSplatting_1_1TileGlobalSortResources.html#a5ac34572cdcbc047a26a0fa234a675d0", null ],
     [ "keys_buffer", "structGaussianSplatting_1_1TileGlobalSortResources.html#a956c45e5183e38da3579f863358cbbe0", null ],
     [ "keys_bytes_live", "structGaussianSplatting_1_1TileGlobalSortResources.html#a1b7da2621758e7cbd6b7d4f8bd0c1d20", null ],
+    [ "large_splat_indirect_buffer", "structGaussianSplatting_1_1TileGlobalSortResources.html#af18594f334d0af65060f981d829af4bc", null ],
+    [ "large_splat_list_buffer", "structGaussianSplatting_1_1TileGlobalSortResources.html#add3739e4d7fcd71f596afa6979ded71d", null ],
     [ "last_observed_demand", "structGaussianSplatting_1_1TileGlobalSortResources.html#a8dd09fd9918f0fbf2660a6916a7ffbfe", null ],
     [ "last_shrink_failure_request", "structGaussianSplatting_1_1TileGlobalSortResources.html#afd243a63c162c6e63734e11745f35807", null ],
     [ "last_sorter_grow_failure_frame", "structGaussianSplatting_1_1TileGlobalSortResources.html#ae63686a583b05a91eec2fbd3c131aae8", null ],

@@ -7,6 +7,7 @@ var structTileBinningStage =
     [ "acquire_binning_param_uniform_set", "structTileBinningStage.html#a63f75f183dc9f03385584cdc8e4f850d", null ],
     [ "clear_tile_counts", "structTileBinningStage.html#a494f9afa3bc274c441477c2d0dc72abd", null ],
     [ "create_binning_lighting_uniform_set", "structTileBinningStage.html#a59ab51cb7f4595f482aab4be17ec8360", null ],
+    [ "dispatch_large_splat_walk", "structTileBinningStage.html#aca6e33c2be9c3886ec4975ae40803ec4", null ],
     [ "dispatch_tile_binning", "structTileBinningStage.html#ac3ea31b1dc1beebd4c577e5d05582e0e", null ],
     [ "dispatch_tile_binning_count", "structTileBinningStage.html#abeaa8221a62a5436fa11f0f8702fa58c", null ],
     [ "prepare_count_uniform_sets", "structTileBinningStage.html#a212f931e82d4b91aeb0eea5c148599c7", null ],

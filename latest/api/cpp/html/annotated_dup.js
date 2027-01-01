@@ -171,6 +171,7 @@ var annotated_dup =
       [ "TileFrameState", "structGaussianSplatting_1_1TileFrameState.html", "structGaussianSplatting_1_1TileFrameState" ],
       [ "TileRenderParams", "structGaussianSplatting_1_1TileRenderParams.html", "structGaussianSplatting_1_1TileRenderParams" ],
       [ "TileSceneLightingInputs", "structGaussianSplatting_1_1TileSceneLightingInputs.html", "structGaussianSplatting_1_1TileSceneLightingInputs" ],
+      [ "TileLargeSplatHeaderGPU", "structGaussianSplatting_1_1TileLargeSplatHeaderGPU.html", "structGaussianSplatting_1_1TileLargeSplatHeaderGPU" ],
       [ "BufferOwnership", "structGaussianSplatting_1_1BufferOwnership.html", "structGaussianSplatting_1_1BufferOwnership" ]
     ] ],
     [ "gs", "namespacegs.html", [

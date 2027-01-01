@@ -115,6 +115,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a59ab51cb7f4595f482aab4be17ec8360" id="r_a59ab51cb7f4595f482aab4be17ec8360"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a59ab51cb7f4595f482aab4be17ec8360">create_binning_lighting_uniform_set</a> (RenderingDevice *p_device, const RenderParams &amp;p_params)</td></tr>
 <tr class="memitem:ac3ea31b1dc1beebd4c577e5d05582e0e" id="r_ac3ea31b1dc1beebd4c577e5d05582e0e"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac3ea31b1dc1beebd4c577e5d05582e0e">dispatch_tile_binning</a> (uint32_t p_gaussian_count, RID p_buffer_uniform_set, RID p_param_uniform_set, RID p_lighting_uniform_set, RenderingDevice *p_submission_device, bool p_requires_sync)</td></tr>
 <tr class="memitem:abeaa8221a62a5436fa11f0f8702fa58c" id="r_abeaa8221a62a5436fa11f0f8702fa58c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abeaa8221a62a5436fa11f0f8702fa58c">dispatch_tile_binning_count</a> (uint32_t p_gaussian_count, RID p_buffer_uniform_set, RID p_param_uniform_set, RID p_lighting_uniform_set, RenderingDevice *p_submission_device, bool p_requires_sync)</td></tr>
+<tr class="memitem:aca6e33c2be9c3886ec4975ae40803ec4" id="r_aca6e33c2be9c3886ec4975ae40803ec4"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aca6e33c2be9c3886ec4975ae40803ec4">dispatch_large_splat_walk</a> (RenderingDevice *p_device, RID p_pipeline, RID p_buffer_uniform_set, RID p_param_uniform_set, RID p_lighting_uniform_set)</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
@@ -265,6 +266,42 @@ Public Attributes</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const RenderParams &amp;</td>          <td class="paramname"><span class="paramname"><em>p_params</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aca6e33c2be9c3886ec4975ae40803ec4" name="aca6e33c2be9c3886ec4975ae40803ec4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aca6e33c2be9c3886ec4975ae40803ec4">&#9670;&#160;</a></span>dispatch_large_splat_walk()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void TileBinningStage::dispatch_large_splat_walk </td>
+          <td>(</td>
+          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_device</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_pipeline</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_buffer_uniform_set</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_param_uniform_set</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_lighting_uniform_set</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

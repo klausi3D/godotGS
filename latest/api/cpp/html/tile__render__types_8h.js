@@ -22,6 +22,7 @@ var tile__render__types_8h =
     [ "GaussianSplatting::TileFrameState", "structGaussianSplatting_1_1TileFrameState.html", "structGaussianSplatting_1_1TileFrameState" ],
     [ "GaussianSplatting::TileRenderParams", "structGaussianSplatting_1_1TileRenderParams.html", "structGaussianSplatting_1_1TileRenderParams" ],
     [ "GaussianSplatting::TileSceneLightingInputs", "structGaussianSplatting_1_1TileSceneLightingInputs.html", "structGaussianSplatting_1_1TileSceneLightingInputs" ],
+    [ "GaussianSplatting::TileLargeSplatHeaderGPU", "structGaussianSplatting_1_1TileLargeSplatHeaderGPU.html", "structGaussianSplatting_1_1TileLargeSplatHeaderGPU" ],
     [ "GaussianSplatting::BufferOwnership", "structGaussianSplatting_1_1BufferOwnership.html", "structGaussianSplatting_1_1BufferOwnership" ],
     [ "GaussianSplatting::ComputeRasterPolicy", "namespaceGaussianSplatting.html#a2fde404be00a5f2432c11126268c6e47", [
       [ "GaussianSplatting::ComputeRasterPolicy::Default", "namespaceGaussianSplatting.html#a2fde404be00a5f2432c11126268c6e47a7a1920d61156abc05a60135aefe8bc67", null ],

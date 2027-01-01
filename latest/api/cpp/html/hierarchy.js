@@ -813,6 +813,7 @@ var hierarchy =
     [ "GaussianSplatting::TileFrameState", "structGaussianSplatting_1_1TileFrameState.html", null ],
     [ "GaussianSplatting::TileGlobalSortResources", "structGaussianSplatting_1_1TileGlobalSortResources.html", null ],
     [ "GaussianSplatting::TileGridState", "structGaussianSplatting_1_1TileGridState.html", null ],
+    [ "GaussianSplatting::TileLargeSplatHeaderGPU", "structGaussianSplatting_1_1TileLargeSplatHeaderGPU.html", null ],
     [ "GaussianSplatting::TileLightingClusterABIConfig", "structGaussianSplatting_1_1TileLightingClusterABIConfig.html", null ],
     [ "GaussianSplatting::TileLightingSetABI", "structGaussianSplatting_1_1TileLightingSetABI.html", null ],
     [ "GaussianSplatting::TileOrderControlGPU", "structGaussianSplatting_1_1TileOrderControlGPU.html", null ],
