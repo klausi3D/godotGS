@@ -1069,5 +1069,5 @@ under §8 a doc asserting behaviour the code no longer has is itself a defect.
   `renderer/sh_config.h:33` documents SH band 3 as "16 coefficients = 48 values"
   while `PackedSphericalHarmonics::MAX_ENCODED_COEFFICIENTS` is 12
   (`renderer/gaussian_gpu_layout.h:239`), so three band-3 coefficients are
-  silently dropped even at full quality. A sweep for further instances is itself
+  silently dropped even at full quality. (Later: both are fixed.) A sweep for further instances is itself
   a work item.

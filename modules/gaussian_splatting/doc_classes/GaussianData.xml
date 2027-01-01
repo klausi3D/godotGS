@@ -4,7 +4,7 @@
 		Resource that stores Gaussian splat datasets for runtime and editor workflows.
 	</brief_description>
 	<description>
-		GaussianData is the canonical data container for the Gaussian Splatting module. It stores the per-splat payload, tracks metadata required by rendering and streaming systems, and exposes import/export-compatible data to other module components. Supports PLY and SPZ file formats, spherical harmonics up to degree 3, runtime modification overlays, brush stroke painting, animation, and octree-based spatial queries.
+		GaussianData is the canonical data container for the Gaussian Splatting module. It stores the per-splat payload, tracks metadata required by rendering and streaming systems, and exposes import/export-compatible data to other module components. Supports PLY and SPZ file formats, spherical harmonics up to degree 4, runtime modification overlays, brush stroke painting, animation, and octree-based spatial queries.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -67,7 +67,7 @@
 		<method name="get_sh_degree">
 			<return type="int" />
 			<description>
-				Returns the current spherical harmonics degree (0-3) computed from the stored coefficient count.
+				Returns the current spherical harmonics degree (0-4) computed from the stored coefficient count.
 			</description>
 		</method>
 		<method name="set_palette_ids">
@@ -150,7 +150,7 @@
 			<param index="1" name="include_painterly_fields" type="bool" default="false" />
 			<description>
 				Saves the current Gaussian splat data to a binary PLY file at the given [param path]. Returns [constant OK] on success.
-				The default output is the canonical 3D Gaussian Splatting layout: positions, normals (2D mode only), [code]f_dc_0..2[/code], [code]f_rest_0..44[/code] in channel-major order when any band 1-3 spherical harmonics are stored, opacity, scale and rotation. The DC term is written as [code]sh_dc / SH_C0[/code], which restores the source coefficients; splats tagged [code]legacy_bias[/code] are written the same way and a warning is logged because this engine displays them through a different transfer.
+				The default output is the canonical 3D Gaussian Splatting layout: positions, normals (2D mode only), [code]f_dc_0..2[/code], [code]f_rest_0..44[/code] in channel-major order when any band 1-3 spherical harmonics are stored ([code]f_rest_0..71[/code] when band 4 is stored), opacity, scale and rotation. The DC term is written as [code]sh_dc / SH_C0[/code], which restores the source coefficients; splats tagged [code]legacy_bias[/code] are written the same way and a warning is logged because this engine displays them through a different transfer.
 				Set [param include_painterly_fields] to [code]true[/code] to also write the GodotGS-only [code]palette_id[/code], [code]brush_override_id[/code], [code]brush_axis_u[/code], [code]brush_axis_v[/code] and [code]stroke_age[/code] columns.
 			</description>
 		</method>

@@ -28,7 +28,7 @@ On an optimized build with an RTX 3090, a 10,000-splat test scene runs at about 
 
 ## Do splats work with Godot's lights and shadows?
 
-Splats react to scene lights, and a mesh between a directional light and the splats shadows them. Splats do not cast shadows yet. [Lighting Behavior](lighting-behavior.md) covers the controls; [Known Public Alpha Limitations](../../development/known-public-alpha-limitations.md) has the details and a mesh-proxy workaround.
+Splats react to scene lights, and a mesh between a directional light and the splats shadows them. Splats also cast shadows when Cast Shadow is on for the node; it is off by default. [Lighting Behavior](lighting-behavior.md) covers the controls; [Known Public Alpha Limitations](../../development/known-public-alpha-limitations.md#rendering) lists the gaps.
 
 ## Is the API stable?
 
