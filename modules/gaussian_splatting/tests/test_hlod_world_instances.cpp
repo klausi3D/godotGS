@@ -332,6 +332,32 @@ TEST_CASE("[GaussianSplatting][HLOD] standalone scratch covers every row without
 	CHECK(draw_splat_bound(0u, true, 1u) == 0u);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] the first sorter of objects without a world does not follow the splat limit (#2045)") {
+	CHECK(first_sort_capacity(4000000, 0) == FIRST_OBJECT_SORT_SPLATS);
+	CHECK(first_sort_capacity(200000, 0) == 200000u); // Never above the limit.
+	CHECK(first_sort_capacity(0, 0) == 0u);
+	CHECK(first_sort_capacity(4000000, 1000000) == 4000000u); // A world starts with max_splats.
+	// What the bundles of a growing scene ask for: few steps, never above the limit.
+	uint32_t held = FIRST_OBJECT_SORT_SPLATS, steps = 0;
+	for (uint64_t splats = 50000; splats <= 5000000; splats += 50000) {
+		const uint64_t need = MIN(splats, uint64_t(4000000));
+		const uint32_t capacity = route_splat_reserve(need, 4000000u, false);
+		CHECK(capacity >= need);
+		CHECK(capacity <= 4000000u);
+		if (capacity > held) {
+			held = capacity;
+			++steps;
+		}
+	}
+	CHECK(steps == 3);
+	// A scene the first sorter holds asks for no other one. Beside a world nothing changes.
+	CHECK(route_splat_reserve(220000u, 4000000u, false) == FIRST_OBJECT_SORT_SPLATS);
+	CHECK(route_splat_reserve(500000u, 4000000u, false) == FIRST_OBJECT_SORT_SPLATS);
+	CHECK(route_splat_reserve(50000u, 4000000u, false) == 65536u);
+	CHECK(route_splat_reserve(1200u, 1000u, false) == 1200u);
+	CHECK(route_splat_reserve(220000u, 4000000u, true) == splat_reserve(220000u, 4000000u));
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] first standalone object overlap uses only funded slack (#1227)") {
 	// First view of test_flat_splat_projection.gd: both halves in one asset,
 	// bounds expanded by three sigma. EMIT measured 124776 records.

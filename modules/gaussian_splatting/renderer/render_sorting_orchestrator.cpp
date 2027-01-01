@@ -4,6 +4,7 @@
 #include "../core/module_string_names.h"
 #include "gaussian_splat_renderer.h"
 #include "hlod_drawn_node.h"
+#include "hlod_world_instances.h"
 #include "render_debug_state_orchestrator.h"
 #include "core/error/error_macros.h"
 #include "core/math/math_funcs.h"
@@ -393,9 +394,11 @@ void RenderSortingOrchestrator::refresh_gpu_sorter(const char *p_context) {
 	const SortBufferHandles sort_handles_before = sorting_pipeline ? sorting_pipeline->get_buffer_handles() : SortBufferHandles();
 
 	// PR-11a-3c2 (plan section 2.2, P-M3): on the HLOD route the sort is sized from the route's splat reserve K_res, not from
-	// max_splats, so a cap change inside the reserve never reaches a rebuild through this funnel. Off the route, unchanged.
+	// max_splats, so a cap change inside the reserve never reaches a rebuild through this funnel. Before the first bundle: first_sort_capacity().
 	const uint32_t route_reserve = renderer ? renderer->hlod_route_splat_reserve() : 0u;
-	uint32_t capacity = MAX<uint32_t>(route_reserve > 0 ? route_reserve : uint32_t(MAX(0, local_performance_settings.max_splats)),
+	const int world_view_cap = renderer ? renderer->get_resource_state().hlod_view_splat_cap : 0;
+	uint32_t capacity = MAX<uint32_t>(route_reserve > 0 ? route_reserve
+														: gs_hlod_bundle::first_sort_capacity(local_performance_settings.max_splats, world_view_cap),
 			local_test_data_state.positions.size());
 	// #984 review: the instance route's capacity is the PUBLISHED requirement (instances x
 	// dispatch chunks x max chunk splats, resident_instance_contract_publisher.cpp), which the

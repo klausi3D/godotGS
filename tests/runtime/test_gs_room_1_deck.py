@@ -1,4 +1,4 @@
-"""Small deterministic timing models and CLI tests. No Godot process or hardware needed."""
+"""Timing arithmetic and negative controls. The real CLI round trip is in gs_room_1_deck_integration.py."""
 
 import contextlib
 import importlib.util
@@ -20,11 +20,13 @@ deck = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(deck)
 
 
-def model():
+def model(stall_frame=-1):
     """Model exact boundaries, fixed scene time and delayed measurements with one gap."""
     phases = deck.flight.PHASES
     times = [33.333] * 5520
     times[17], times[4800] = 33.334, 81
+    if stall_frame >= 0:
+        times[stall_frame] = 80
     rows = samples(times)
     gpu = [4.0] * len(rows)
     gpu[0], gpu[1300] = 1000 / 30, 55
@@ -49,13 +51,124 @@ def model():
               "submission_before": 899, "timing_cooldown": cooldown, "keep_world_node": True,
               "start_usec": 100_000, "end_usec": rows[-1]["boundary_usec"], "size": [1280, 800],
               "fps_cap": 30, "deck_preset": True, "preset_before": True, "preset_after": True}
-    record["phases"]["outdoor"].update(copies=100, max_admitted=100, max_refused=0)
+    # One main pass per draw. Submission serials have an independent origin.
+    pairs = [dict(local_frame=row["local_frame"], submission=row["submission"], main_view=501 + i,
+                  camera_frame=500 + i, view_frame=500 + i, active=True,
+                  visible=60 if i == 0 else 100, admitted=60 if i == 0 else 100, refused=0)
+             for i, row in enumerate(rows[4800:5160])]
+    record["phases"]["outdoor"].update(copies=100, max_admitted=100, max_refused=0,
+                                        spawn_local_frame=480, main_before_spawn=500, admission_samples=pairs)
     record["drop_tail"] = {key: rows[-1][key] for key in deck.flight.DROP_COUNTERS}
     record["drop_tail"]["drop_signal_samples"] += 2
+    if stall_frame >= 0:
+        boundary = rows[stall_frame]["boundary_usec"]
+        record.update(stall_frame=stall_frame, stall_start_usec=boundary - 80_000, stall_end_usec=boundary)
     return record
 
 
 class DeckProbe(unittest.TestCase):
+    def test_control_cannot_be_replayed_as_a_normal_run_or_on_a_different_draw(self):
+        record = model(stall_frame=0)
+        with self.assertRaises(ValueError):
+            deck.analyze(record)
+        with self.assertRaises(ValueError):
+            deck.analyze(record, stall_frame=4800)
+
+    def test_a_long_interval_alone_does_not_prove_the_requested_delay(self):
+        record = model(stall_frame=4800)
+        start, end = record["stall_start_usec"], record["stall_end_usec"]
+        for change in ({"stall_start_usec": None}, {"stall_end_usec": False},
+                       {"stall_end_usec": end - 1},
+                       {"stall_start_usec": start - 1, "stall_end_usec": end - 1},
+                       {"stall_start_usec": start + 1, "stall_end_usec": end + 1},
+                       {"preset_before": False}):
+            with self.subTest(change=change):
+                result = deck.analyze(dict(record, **change), stall_frame=4800)
+                self.assertEqual(result["status"], "INCOMPLETE")
+        # A regular run cannot silently include the control.
+        with self.assertRaises(ValueError):
+            deck.analyze(dict(record, stall_frame=-1))
+        record["frames"][4800]["frame_ms"] = 81
+        with self.assertRaises(ValueError):
+            deck.analyze(record, stall_frame=4800)
+
+    def test_control_does_not_invent_the_last_gpu_sample(self):
+        control = deck._stall_control(model(stall_frame=5519), 5519, [])
+        self.assertIsNone(control["gs_gpu_ms"])
+        self.assertEqual(control["process_post_draw_ms"], 80)
+
+    def test_control_outside_flight_cannot_launch_or_disable_itself(self):
+        with tempfile.TemporaryDirectory() as output, patch.object(deck, "_capture") as capture, \
+                contextlib.redirect_stderr(io.StringIO()):
+            for frame in ("-1", "5520"):
+                with self.assertRaises(SystemExit) as error:
+                    deck.main(["--binary", sys.executable, "--out", output, "--stall-frame", frame])
+                self.assertEqual(error.exception.code, 2)
+            capture.assert_not_called()
+
+    def test_outdoor_gap_despite_unchanged_peaks(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        missing = outdoor["admission_samples"].pop(180)
+        for capture in (None, {"complete": True}):
+            report = deck.analyze(record, capture=capture)
+            self.assertEqual(report["status"], "INCOMPLETE")
+            self.assertEqual((report["outdoor_pairs"], report["outdoor_expected_pairs"]), (359, 360))
+        outdoor["admission_samples"].insert(180, missing)
+        report = deck.analyze(record)
+        self.assertEqual(report["status"], "ANALYZED")
+        self.assertEqual(report["outdoor_pairs"], 360)
+
+    def test_pairs_belong_to_active_views_from_spawn_through_the_last_draw(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        samples = outdoor["admission_samples"]
+        for index, change in ((0, {"submission": samples[0]["submission"] - 1}),
+                              (-1, {"local_frame": 838}), (83, {"active": False}),
+                              (92, {"view_frame": samples[91]["view_frame"]}),
+                              (82, {"view_frame": samples[81]["view_frame"], "camera_frame": samples[81]["camera_frame"]}),
+                              (91, {"main_view": samples[90]["main_view"]}),
+                              (22, {"admitted": None}), (73, {"refused": False}),
+                              (76, {"refused": -1}), (95, {"refused": 1})):
+            with self.subTest(index=index, change=change):
+                original = samples[index]
+                samples[index] = dict(original, **change)
+                self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+                samples[index] = original
+        for key in ("spawn_local_frame", "main_before_spawn", "admission_samples"):
+            original = outdoor.pop(key)
+            self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+            outdoor[key] = original
+        samples.append(samples[-1])
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        samples.pop()
+        outdoor["spawn_local_frame"] += 1
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        outdoor["spawn_local_frame"] -= 1
+        for sample in samples:
+            sample["submission"] += 1
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+
+    def test_matching_camera_and_view_ids_must_belong_to_the_completed_main_view(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        samples = outdoor["admission_samples"]
+        self.assertEqual(deck.analyze(record)["status"], "ANALYZED")
+        for offset in (-1, 1, 1_000_000):
+            with self.subTest(offset=offset):
+                for sample in samples:
+                    prior = sample["main_view"] - 1
+                    sample.update(camera_frame=prior + offset, view_frame=prior + offset)
+                self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        for before in (500, 0, 2**32 - len(samples)):
+            with self.subTest(before=before):
+                outdoor["main_before_spawn"] = before
+                for prior, sample in enumerate(samples, before):
+                    sample.update(main_view=prior + 1, camera_frame=prior, view_frame=prior)
+                if before == 500:
+                    samples[0].update(camera_frame=0, view_frame=0)
+                self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+
     def test_strict_budget_and_clock_identity(self):
         report = deck.analyze(model())
         self.assertEqual(report["status"], "ANALYZED")
@@ -81,11 +194,36 @@ class DeckProbe(unittest.TestCase):
                           report["outdoor_max_refused"]), (100, 100, 0))
         # One frame can admit all 100 while a different frame refuses two.
         outdoor["max_refused"] = 2
+        outdoor["admission_samples"][0]["visible"] = 62
+        outdoor["admission_samples"][0]["refused"] = 2
         for capture in (None, {"complete": True}):
             report = deck.analyze(record, capture=capture)
             self.assertEqual(report["status"], "INCOMPLETE")
             self.assertEqual((report["outdoor_max_admitted"], report["outdoor_max_refused"]), (100, 2))
             self.assertIn("outdoor object refusal observed", report["errors"])
+
+    def test_one_partial_frame_distinguishes_candidate_count_from_refusal(self):
+        record = model()
+        outdoor = record["phases"]["outdoor"]
+        report = deck.analyze(record)
+        self.assertEqual(report["status"], "ANALYZED")
+        self.assertEqual(report["outdoor_partial_frames"], [
+            {"frame": 4800, "visible": 60, "admitted": 60, "refused": 0}])
+        self.assertEqual(report["outdoor_refusal_frames"], 0)
+        self.assertEqual(report["outdoor_fewer_candidate_frames"], 1)
+        outdoor["admission_samples"][0].update(visible=100, admitted=99, refused=1)
+        # A stale zero peak cannot hide a real refusal in an otherwise valid row.
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
+        outdoor["max_refused"] = 1
+        report = deck.analyze(record)
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertEqual(report["outdoor_pairs"], 360)
+        self.assertEqual(report["outdoor_refusal_frames"], 1)
+        self.assertEqual(report["outdoor_fewer_candidate_frames"], 0)
+        self.assertEqual(report["outdoor_partial_frames"][0]["refused"], 1)
+        outdoor["admission_samples"][0].update(visible=99, admitted=100, refused=0)
+        outdoor["max_refused"] = 0
+        self.assertEqual(deck.analyze(record)["status"], "INCOMPLETE")
 
     def test_a_lighter_scene_is_not_the_preset(self):
         record = model()
@@ -126,10 +264,12 @@ class DeckProbe(unittest.TestCase):
         record = model()
         del record["preset_before"], record["preset_after"]
         record.update(deck_preset=False, size=[1280, 720], fps_cap=60)
+        del record["phases"]["outdoor"]["admission_samples"]
         for admitted, refused, status in ((120, 0, "ANALYZED"), (111, 4, "INCOMPLETE")):
             record["phases"]["outdoor"].update(copies=120, max_admitted=admitted, max_refused=refused)
             report = deck.analyze(record)
             self.assertEqual(report["status"], status)
+            self.assertIsNone(report["outdoor_pairs"])
             self.assertEqual(report["preset_readback"], "UNVERIFIED")
 
     def test_requested_preset_is_not_a_readback(self):
@@ -165,6 +305,7 @@ class DeckProbe(unittest.TestCase):
         def inspect(command, **_kwargs):
             plan = json.loads(Path(command[command.index("--plan") + 1]).read_bytes())
             self.assertEqual(plan.get("deck_probe", False), probe)
+            self.assertEqual(plan["stall_frame"], stall)
             self.assertEqual(command[command.index("--resolution") + 1], "1280x800" if probe else "1280x720")
             self.assertEqual("--rendering-driver" in command, probe)
             if probe:
@@ -177,30 +318,49 @@ class DeckProbe(unittest.TestCase):
                 patch.object(room, "flight_object"), patch.object(room.subprocess, "run", side_effect=inspect), \
                 patch.dict(os.environ, GS_ROOM_SCAN=""), tempfile.TemporaryDirectory() as output:
             probe = True
-            with self.assertRaises(StopBeforeGodot):
-                deck._capture(sys.executable, False)
+            for stall in (4800, -1):
+                with self.assertRaises(StopBeforeGodot):
+                    deck._capture(sys.executable, False, stall)
             probe = False
             with self.assertRaises(StopBeforeGodot):
                 room.main(["flight", "--binary", sys.executable, "--out", output])
 
-    def test_capture_is_generated_and_reanalysis_is_offline(self):
+    def test_complete_capture_survives_the_filter_offline(self):
+        # Covers the filter and the exit code only. The record format of the real flight is
+        # checked by gs_room_1_deck_integration.py, which needs an editor and a display.
+        for stall in (-1, 4800):
+            def fake(options, work, raw, scan, *, deck_probe):
+                (raw / "flight.json").write_text(json.dumps(model(stall_frame=stall)))
+                return {"complete": True}
+
+            flag = [] if stall < 0 else ["--stall-frame", str(stall)]
+            with self.subTest(stall=stall), tempfile.TemporaryDirectory() as folder, \
+                    patch.object(room, "_fly", side_effect=fake), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(deck.main(["--binary", sys.executable, "--out", folder, *flag]), 0)
+                self.assertEqual(deck.main(["--record", str(Path(folder) / "flight.json"), *flag]), 0)
+
+    def test_incomplete_capture_is_filtered_and_stays_incomplete_offline(self):
         def fake_flight(options, work, raw, scan, *, deck_probe):
             self.assertTrue(deck_probe and options.deck and options.free)
             self.assertFalse(scan or options.section or options.inspect)
             record = model()
             record.update(fps_cap=0, adapter="sensitive", commit="sensitive", diagnostic="sensitive")
             record["drop_tail"]["diagnostic"] = "sensitive"
+            record["phases"]["outdoor"]["admission_samples"][0]["diagnostic"] = "sensitive"
+            del record["phases"]["outdoor"]["admission_samples"][180]["refused"]
             (raw / "flight.json").write_text(json.dumps(record))
             (raw / "godot.log").write_text("sensitive")
             return {"complete": True}
 
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, GS_ROOM_SCAN="sensitive"), \
                 patch.object(room, "_fly", side_effect=fake_flight) as run, contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(deck.main(["--binary", sys.executable, "--out", folder, "--free"]), 0)
+            self.assertEqual(deck.main(["--binary", sys.executable, "--out", folder, "--free"]), 1)
             self.assertEqual({p.name for p in Path(folder).iterdir()}, {"flight.json", "summary.json"})
             path = Path(folder) / "flight.json"
             self.assertNotIn("sensitive", path.read_text())
-            self.assertEqual(deck.main(["--record", str(path)]), 0)
+            self.assertEqual(json.loads((path.parent / "summary.json").read_bytes())["status"], "INCOMPLETE")
+            self.assertNotIn("refused", json.loads(path.read_bytes())["phases"]["outdoor"]["admission_samples"][180])
+            self.assertEqual(deck.main(["--record", str(path)]), 1)
             self.assertEqual(deck.main(["--record", str(path.parent / "sensitive")]), 1)
             self.assertNotIn("sensitive", out.getvalue())
             self.assertNotIn(str(path), out.getvalue())

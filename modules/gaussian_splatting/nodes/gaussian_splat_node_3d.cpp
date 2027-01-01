@@ -2725,7 +2725,10 @@ void GaussianSplatNode3D::_sync_gaussian_storage() {
     }
 
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-	storage->gaussian_set_renderer(gaussian_base, renderer);
+	// Only a change: it asks the renderer for bounds, which reads every splat of the world, and the node sets its own below.
+	if (storage->gaussian_get_renderer(gaussian_base) != renderer) {
+		storage->gaussian_set_renderer(gaussian_base, renderer);
+	}
 #endif
 	// Local bounds for the scene cull, which applies the instance transform; world bounds for
 	// the HLOD shadow refresh, which holds only the slot (#1548).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused synthetic tests for the optional panel CLI. Run with NumPy and Pillow."""
+"""Synthetic PNG tests for the V1 window check and its CLI. Run with NumPy and Pillow."""
 
 from __future__ import annotations
 
@@ -13,11 +13,13 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image
 
-from test_gs_combined_1_verdict import _with_split
+import run_runtime_validation as runner
+from test_gs_combined_1_verdict import CLEAN_LOG, EXPECTATIONS_PATH, _with_split, passing_record
 
 HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("gs_combined_1_panels", HERE / "gs_combined_1_panels.py")
@@ -27,17 +29,24 @@ _spec.loader.exec_module(P)
 
 def _fixture(folder):
     """Patterned images and constructed timestamps for the oracle, independent of GPU output."""
-    folder.mkdir()
     record = _with_split({"variant": "A", "scenario": "GS-COMBINED-1 Variant A",
                           "schema": P.verdict.SCHEMA, "frames_requested": 600,
                           "frames": [{"stats": {"object_drawn_splats": []}}] * 600})
     del record["frames"]
     split = record["split_screen"]
+    for view in split["views"]:
+        view["frames"] = [f if f["frame"] in P.SAMPLES else None for f in view["frames"]]
+    write_panels(record, folder)
+    return record
+
+
+def write_panels(record, folder):
+    folder.mkdir()
+    split = record["split_screen"]
     left, right = split["views"]
     for capture in (split, left, right):
         capture["screenshots"] = {}
-    for view in (left, right):
-        view["frames"] = [f if f["frame"] in P.SAMPLES else None for f in view["frames"]]
+    source = f"C:/sample/gs_combined_1/{record['variant']}/"
     for i in P.SAMPLES:
         window = Image.new("RGB", (1280, 720))
         for side, view in enumerate((left, right)):
@@ -47,15 +56,105 @@ def _fixture(folder):
             eye.paste((50, 20, 90, 255), (0, 0, 80, 120))
             view["frames"][i]["frame_digest"] = hashlib.sha256(eye.tobytes()).hexdigest()
             name = f"split_{view['viewport_id']}_{i:03}.png"
-            view["screenshots"][str(i)] = "C:/sample/gs_combined_1/A/" + name
+            view["screenshots"][str(i)] = source + name
             eye.save(folder / name, compress_level=1)
             x = 640 * side
             window.paste(rgb, (x, 180, x + 640, 540))
             window.paste((50, 20, 90), (x, 180, x + 40, 240))
         name = f"split_root_{i:03}.png"
-        split["screenshots"][str(i)] = "C:\\sample\\gs_combined_1\\A\\" + name
+        split["screenshots"][str(i)] = source.replace("/", "\\") + name
         window.save(folder / name, compress_level=1)
-    return record
+
+
+class PanelGateTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.folder = Path(scratch.name) / "B"
+        self.record = _with_split(passing_record("B"))
+        write_panels(self.record, self.folder)
+        self.path = self.folder / "record.json"
+        self.path.write_text(json.dumps(self.record), encoding="utf-8")
+
+    def test_runtime_classifier_requires_the_actual_window(self):
+        output = self.folder.parent / "output"
+        module = runner._load_gs_combined_1_verdict_module()
+
+        # Isolate the classifier from the unrelated controls and host monitoring.
+        def classify(expected):
+            result = runner.TestResult(self.record["scenario"], [], 0.0, 0, runner.METRICS_MARKER, "",
+                                       status="passed", metrics={"record_path": str(self.path)})
+            with mock.patch.object(runner, "GS_COMBINED_1_OUTPUT", output), \
+                    mock.patch.object(runner, "_gs_combined_1_machine_state", return_value=""), \
+                    mock.patch.object(runner, "_load_gs_combined_1_verdict_module", return_value=module), \
+                    mock.patch.object(module, "run_controls", return_value={}):
+                runner._classify_gs_combined_1(result)
+            self.assertEqual(result.status, expected, result.reasons)
+            verdict = json.loads((output / "B" / "verdict.json").read_text(encoding="utf-8"))
+            self.assertEqual(verdict["regressions"], [] if expected == "passed" else ["V1"])
+            self.assertEqual(verdict["gate_met"], expected == "passed")
+            return verdict["assertions"]["V1"]
+
+        classify("passed")
+        # Replay the copied record too. A previous run populated all three images.
+        artifact = output / "B"
+        log = output / "run.log"
+        log.write_text(CLEAN_LOG, encoding="utf-8")
+        unrelated = artifact / "unrelated.png"
+        unrelated.write_bytes(b"keep")
+        args = ["--record", str(artifact / "record.json"), "--log", str(log),
+                "--expectations", str(EXPECTATIONS_PATH)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(P.verdict._main(args), 0)
+        for label in ("root", "101", "102"):
+            path = self.folder / f"split_{label}_000.png"
+            original = path.read_bytes()
+            path.unlink()
+            row = classify("failed")
+            self.assertEqual(row["codes"], ["invalid:split_panels"])
+            self.assertIn(path.name, row["detail"]["panel_error"])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(P.verdict._main(args), 1)
+            self.assertFalse((artifact / path.name).exists())
+            self.assertEqual(unrelated.read_bytes(), b"keep")
+            path.write_bytes(original)
+
+        with mock.patch.object(runner, "GS_COMBINED_1_OUTPUT", output):
+            aborted = runner.TestResult(self.record["scenario"], [], 0.0, 1, "", "")
+            self.assertEqual(runner._classify_gs_combined_1(aborted).status, "failed")
+            for name in ("record.json", "verdict.json", "verdict.md"):
+                self.assertFalse((artifact / name).exists())
+            self.assertEqual(unrelated.read_bytes(), b"keep")
+
+    def test_verdict_cli_rejects_each_bad_half(self):
+        log, out = self.folder / "run.log", self.folder / "verdict.json"
+        log.write_text(CLEAN_LOG, encoding="utf-8")
+        args = ["--record", str(self.path), "--log", str(log), "--expectations", str(EXPECTATIONS_PATH),
+                "--out", str(out)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(P.verdict._main(args), 0)
+        for i, side in ((100, 0), (599, 1)):
+            path = self.folder / f"split_root_{i:03}.png"
+            original = path.read_bytes()
+            with Image.open(path) as image:
+                if side == 0:
+                    left = image.crop((0, 180, 640, 540))
+                    image.paste(image.crop((640, 180, 1280, 540)), (0, 180))
+                    image.paste(left, (640, 180))
+                else:
+                    image.paste((0, 0, 0), (640, 180, 1280, 540))
+                image.save(path)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(P.verdict._main(args), 1)
+            verdict, = json.loads(out.read_text(encoding="utf-8"))
+            self.assertFalse(verdict["gate_met"])
+            self.assertEqual(verdict["regressions"], ["V1"])
+            row = verdict["assertions"]["V1"]
+            self.assertEqual(row["codes"], ["value:split_panels"])
+            self.assertEqual(row["failing_frames"], 1)
+            failed = [(p["frame"], p["side"]) for p in row["detail"]["panels"] if not p["match"]]
+            self.assertEqual(failed, [(100, 0), (100, 1)] if side == 0 else [(599, 1)])
+            path.write_bytes(original)
 
 
 class PanelTests(unittest.TestCase):
@@ -173,8 +272,10 @@ class PanelTests(unittest.TestCase):
         self.addCleanup(path.write_bytes, path.read_bytes())
         path.write_bytes(b"")
         self.run_cli("INVALID", 2)
+        record = self.folder / "record.json"
+        record.write_text('{"0":"one","0":"two"}', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "duplicate"):
-            json.loads('{"0":"one","0":"two"}', object_pairs_hook=P._unique_keys)
+            P.check(record)
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ import importlib.util
 import json
 import math
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -128,13 +129,29 @@ def _frame(i: int, variant: str) -> dict:
 def passing_record(variant: str = "B") -> dict:
     scenario = "GS-COMBINED-1 Variant " + variant
     probe = {phase: _frame(i, variant) for i, phase in enumerate(("before", "moved", "restored"), -3)}
+    # Construct the S1 motion contract. Home, park all, each lamp's two
+    # individual legs, home again at the start of the existing roof probe.
+    probe["object_ids"] = [str(41 + i) for i in range(32)]
+    home = ((-31, -0.4219641, -13.9193954), (3, -0.300888, -21.8322937),
+            (-18.5, -0.4631592, -20.979985), (16, -0.8064, -18.3072872))
+    probe["splats"] = [_frame(i, variant) for i in range(-13, -3)]
+    for step, sample in enumerate(probe["splats"] + [probe["before"]]):
+        sample["fixed_digest"] = hashlib.sha256(scenario.encode()).hexdigest()
+        sample["balls"] = {}
+        for k, light in enumerate(V.OMNI_LIGHTS):
+            position = [0, 0, 1]
+            if step in (0, 10):
+                position = list(home[k])
+            elif step in (2, 4, 6, 8) and k == step // 2 - 1:
+                position[0] = 0.5
+            sample["balls"][light] = {"id": str(50 + k), "offset": position, "range": 3, "active": True}
     return {
         "scenario": scenario,
         "schema": V.SCHEMA, "variant": variant, "frames_requested": 600,
         "segments": {"frozen": [240, 360]}, "taa_enabled": False,
         "gpu_class": "rtx3090", "build_optimized": True,
         "split_screen": None,
-        "warmup": {"ready": True, "frames": 40, "msec": 500, "timeout_msec": 240000,
+        "warmup": {"ready": True, "frames": 42, "msec": 500, "timeout_msec": 240000,
                    "shadow_probe": {"scenario": scenario, **probe}},
         "device_baseline": {"stable": True, "frames": 121, "msec": 90, "timeout_msec": 120000, "splat_nodes": 0,
                             "splat_renderer_alive": 0, "splat_renderer_alive_with_splats": 1, "buffer_bytes": 500_000},
@@ -200,8 +217,17 @@ def _with_split(record):
     return record
 
 
-def _states(record, blocked=None, log=CLEAN_LOG):
-    v = V.verdict(record, blocked if blocked is not None else NO_BLOCKS, log)
+def _panels(test, record):
+    from test_gs_combined_1_panels import write_panels
+    scratch = tempfile.TemporaryDirectory()
+    test.addCleanup(scratch.cleanup)
+    folder = Path(scratch.name) / record["variant"]
+    write_panels(record, folder)
+    return folder
+
+
+def _states(record, blocked=None, log=CLEAN_LOG, *, panel_dir=None):
+    v = V.verdict(record, blocked if blocked is not None else NO_BLOCKS, log, panel_dir=panel_dir)
     return {aid: row["state"] for aid, row in v["assertions"].items()}, v
 
 
@@ -251,10 +277,11 @@ class PassingRecordTests(unittest.TestCase):
 
     def test_gate_met_requires_every_row_and_no_blocks(self):
         record = _with_split(passing_record())
-        states, v = _states(record)
+        folder = _panels(self, record)
+        states, v = _states(record, panel_dir=folder)
         self.assertTrue(v["gate_met"], states)
         blocked = {"A": {}, "B": {"A1": {"issue": "#1", "reason": "x", "expected_failures": ["missing:x"]}}}
-        _, v2 = _states(record, blocked)
+        _, v2 = _states(record, blocked, panel_dir=folder)
         self.assertFalse(v2["gate_met"])
         self.assertEqual(v2["stale_blocks"], ["A1"])
 
@@ -274,11 +301,12 @@ class SplitScreenTests(unittest.TestCase):
         self.left, self.right = self.split["views"]
 
     def _row(self, log=CLEAN_LOG):
+        # Isolate per-frame evidence. Missing PNGs keep V1 red even on correct views.
         return V.evaluate_assertions(self.record, log)["V1"]
 
     def test_two_views_and_log_are_required(self):
         row = self._row()
-        self.assertEqual((row["evaluated"], row["required"], row["codes"]), (600, 590, []))
+        self.assertEqual((row["evaluated"], row["required"], row["codes"]), (600, 590, ["missing:split_panels"]))
         self.assertIn("value:log:frame_skipped", self._row("Frame skipped")["codes"])
         self.assertIn("missing:log", self._row(None)["codes"])
         self.right["frames"].pop()
@@ -295,7 +323,7 @@ class SplitScreenTests(unittest.TestCase):
         self.right["frames"][14]["a4_probes"][4]["pixel"] = [0, 0, 0]
         row = self._row()
         self.assertEqual(row["failing_frames"], 4)
-        self.assertCountEqual(row["codes"], ["view0:A1:value:object_drawn_splats[i]<=0",
+        self.assertCountEqual(row["codes"], ["missing:split_panels", "view0:A1:value:object_drawn_splats[i]<=0",
                                              "view1:A2:value:sort_input_sources", "view0:A3:value:dropped_sources",
                                              "view1:A4:value:a4_world_front_mismatch"])
 
@@ -305,7 +333,7 @@ class SplitScreenTests(unittest.TestCase):
         for frame in self.right["frames"][10:20]:
             for probe in frame["a4_probes"][:3]:
                 probe["cpu_front"] = "excluded"
-        self.assertEqual(self._row()["codes"], [])
+        self.assertEqual(self._row()["codes"], ["missing:split_panels"])
         for probe in self.right["frames"][20]["a4_probes"][:3]:
             probe["cpu_front"] = "excluded"
         row = self._row()
@@ -336,7 +364,7 @@ class SplitScreenTests(unittest.TestCase):
             frames[6][key][3:] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
         row = self._row()
         self.assertEqual(row["failing_frames"], 6)
-        self.assertCountEqual(row["codes"], ["view1:value:a4_projection", "view1:value:camera"])
+        self.assertCountEqual(row["codes"], ["missing:split_panels", "view1:value:a4_projection", "view1:value:camera"])
 
     def test_split_starts_after_cooldown_on_both_clocks(self):
         for key, offset in (("engine_frame", 98), ("main_view_frame_count", 398)):
@@ -362,7 +390,7 @@ class SplitScreenTests(unittest.TestCase):
         frames[5]["frame_digest"] = frames[0]["frame_digest"]
         for probe in frames[6]["a4_probes"]:
             probe.update(pixel=[0] * 3, object_ref=[0] * 3, world_ref=[0] * 3)
-        self.assertCountEqual(self._row()["codes"], ["view1:value:viewport_id", "view1:value:camera",
+        self.assertCountEqual(self._row()["codes"], ["missing:split_panels", "view1:value:viewport_id", "view1:value:camera",
                                                      "view1:value:black_image", "value:duplicated_view_image",
                                                      "view1:stale:frame_digest", "view1:value:black_probe_set"])
         self.right["viewport_id"] = self.left["viewport_id"]
@@ -379,7 +407,7 @@ class SplitScreenTests(unittest.TestCase):
         for view in (self.left, self.right):
             view["frames"][6]["stats"]["main_view_frame_count"] += 1000000
         row = self._row()
-        self.assertEqual((row["codes"], row["failing_frames"]), ([V.STALE_CODE], 7))
+        self.assertEqual((row["codes"], row["failing_frames"]), (["missing:split_panels", V.STALE_CODE], 7))
         del self.left["serial_before"]
         self.assertIn(V.STALE_CODE, self._row()["codes"])
 
@@ -454,9 +482,92 @@ class ShadowRedrawTests(unittest.TestCase):
 
     def _cached(self, variant="A"):
         record = passing_record(variant)
+        for k, sample in enumerate(record["warmup"]["shadow_probe"]["splats"][2:]):
+            self._idle(sample, *(light for light in V.OMNI_LIGHTS if light != V.OMNI_LIGHTS[k // 2]))
         for frame in record["frames"]:
             self._idle(frame, *(light for light in V.OMNI_LIGHTS if light != "omni_1" or frame["frame"] not in (32, 360)))
         return record
+
+    def test_splat_only_motion_cannot_reuse_the_roof_control_or_a_cached_draw(self):
+        for variant in V.VARIANTS:
+            record = self._cached(variant)
+            baseline = V.evaluate_assertions(record, CLEAN_LOG)
+            self.assertEqual(baseline.pop("S1")["codes"], [])
+            # #2009: erase every in-range redraw, including its independent
+            # totals. The entry, exit, roofs and gameplay stay untouched.
+            for sample in record["warmup"]["shadow_probe"]["splats"][2:]:
+                self._idle(sample, *[light for light in V.OMNI_LIGHTS if light in sample["stats"]["shadow_light_faces"]])
+            actual = V.evaluate_assertions(record, CLEAN_LOG)
+            row = actual.pop("S1")
+            self.assertEqual(actual, baseline)
+            self.assertEqual(row["failing_frames"], 0)
+            self.assertEqual(set(row["codes"]), {"missing:shadow_splat_redraw:" + light for light in V.OMNI_LIGHTS} |
+                             {"missing:shadow_casters_rastered[light]", "missing:shadow_light_faces[light]"})
+            self.assertEqual(_states(record)[0]["S1"], "live-fail")
+            # Also remove all associated entries at setup and teardown. No
+            # inconsistency in the totals may be needed to detect the loss.
+            probe = record["warmup"]["shadow_probe"]
+            for sample in (probe["splats"][1], probe["before"]):
+                self._idle(sample, *V.OMNI_LIGHTS)
+            self.assertEqual(V._eval_s1(record, [], [])[0], row["codes"])
+
+    def test_each_splat_leg_needs_its_own_lamp_even_when_all_others_draw(self):
+        baseline = passing_record()["warmup"]
+        for k, light in enumerate(V.OMNI_LIGHTS):
+            for step in (2 + 2 * k, 3 + 2 * k):
+                with self.subTest(light=light, step=step):
+                    record = {"warmup": copy.deepcopy(baseline), "scenario": baseline["shadow_probe"]["scenario"]}
+                    self._idle(record["warmup"]["shadow_probe"]["splats"][step], light)
+                    codes, _, detail = V._eval_s1(record, [], [])
+                    self.assertIn("missing:shadow_splat_redraw:" + light, detail["probe_codes"])
+                    self.assertEqual(codes, detail["probe_codes"])
+
+    def test_splat_probe_rejects_consistently_wrong_anchors(self):
+        baseline = self._cached()["warmup"]
+        for defect, code in (("bad hex", "missing:shadow_splat_anchor"), ("zero", "missing:shadow_splat_anchor"),
+                             ("missing order", "missing:shadow_splat_identity"),
+                             ("swap", "missing:shadow_splat_caster:omni_0"),
+                             ("home", "value:shadow_splat_motion:omni_0")):
+            with self.subTest(defect=defect):
+                record = {"warmup": copy.deepcopy(baseline), "scenario": baseline["shadow_probe"]["scenario"]}
+                probe = record["warmup"]["shadow_probe"]
+                if defect == "missing order":
+                    probe.pop("object_ids")
+                for sample in probe["splats"] + [probe["before"]]:
+                    a, b = sample["balls"]["omni_0"], sample["balls"]["omni_1"]
+                    if defect in ("bad hex", "zero"):
+                        sample["fixed_digest"] = ("z" if defect == "bad hex" else "0") * 64
+                    elif defect == "swap":
+                        a["id"], b["id"] = b["id"], a["id"]
+                    elif defect == "home" and math.hypot(*a["offset"]) > a["range"]:
+                        # The same wrong position at both ends is still outside the lamp.
+                        a["offset"][0] += 1
+                self.assertIn(code, V._eval_s1(record, [], [])[0])
+
+    def test_splat_probe_needs_measured_isolated_motion_and_current_cube_faces(self):
+        baseline = self._cached()["warmup"]
+        for mutate, code in (
+                (lambda p: p.pop("splats"), "missing:shadow_splat_probe"),
+                (lambda p: p["splats"].pop(), "missing:shadow_splat_probe"),
+                (lambda p: p["splats"][2].update(fixed_digest="camera changed"), "value:shadow_splat_scene_changed"),
+                (lambda p: p["splats"][2]["stats"]["shadow_roof_x"].update(omni_0=1), "value:shadow_splat_scene_changed"),
+                (lambda p: p["splats"][2]["balls"]["omni_0"].update(offset=[0, 0, 1]), "value:shadow_splat_motion:omni_0"),
+                (lambda p: p["splats"][2]["balls"]["omni_1"].update(offset=[1, 0, 1]), "value:shadow_splat_motion:omni_1"),
+                (lambda p: p["splats"][3]["balls"]["omni_0"].update(offset=[0.5, 0, 1]), "value:shadow_splat_motion:omni_0"),
+                (lambda p: p["before"]["balls"]["omni_0"].update(offset=[0, 0, 1]), "value:shadow_splat_motion:omni_0"),
+                (lambda p: p["splats"][2]["balls"]["omni_0"].update(active=False), "missing:shadow_splat_caster:omni_0"),
+                (lambda p: p["splats"][2]["balls"]["omni_0"].update(range=0.5), "missing:shadow_splat_caster:omni_0"),
+                (lambda p: p["splats"][2]["balls"]["omni_0"].update(id="51"), "missing:shadow_splat_caster:omni_0"),
+                (lambda p: p["splats"][2].update(engine_frame=288), "stale:shadow_splat_probe"),
+                (lambda p: p["splats"][2]["stats"].update(main_view_frame_count=1988), "stale:shadow_splat_probe"),
+                (lambda p: p["splats"][2]["stats"].update(shadow_light_frame=987), "stale:shadow_light_frame"),
+                (lambda p: p["splats"][2]["stats"].update(shadow_run="other"), "missing:shadow_light_identity"),
+                (lambda p: p["splats"][2]["stats"]["shadow_light_faces"]["omni_0"].update(proven_empty_passes=0),
+                 "value:shadow_face_dropped")):
+            with self.subTest(code=code):
+                record = {"warmup": copy.deepcopy(baseline), "scenario": baseline["shadow_probe"]["scenario"]}
+                mutate(record["warmup"]["shadow_probe"])
+                self.assertIn(code, V._eval_s1(record, [], [])[0])
 
     def test_idle_omnis_and_two_redraws_preserve_other_assertions(self):
         for variant in V.VARIANTS:
@@ -531,6 +642,20 @@ class ShadowRedrawTests(unittest.TestCase):
         self.assertIn("_omni_roofs[k].position = rest[k] + Vector3.RIGHT", run)
         self.assertIn('_omni_roofs[k].position = rest[k]\n', run)
         self.assertIn('warm["shadow_probe"] = probe', run)
+        self.assertIn('probe["splats"].append(_shadow_ball_snapshot(st))', run)
+        self.assertIn('_set_shadow_balls(stable - WARMUP_STABLE_FRAMES)', run)
+        self.assertIn('ball.global_position - lamp.global_position', harness)
+        self.assertIn('ball.get_cast_shadow() and ball.is_visible_in_tree()', harness)
+        self.assertIn('_objects[index].transform = Content.object_transform(index, 0.0)', harness)
+        digest = harness.split("func _input_digest(", 1)[1].split("func ", 1)[0]
+        self.assertIn("n.is_visible_in_tree(), n.get_cast_shadow()", digest)
+        self.assertIn("n.get_splat_asset()", digest)
+        self.assertIn("asset.get_instance_id()", digest)
+        self.assertIn("object_ids.append(str(obj.get_instance_id()))", run)
+        warmup = run.split("while stable < roof_start + 2:", 1)[1].split('warm["shadow_probe"]', 1)[0]
+        self.assertLess(warmup.index("await RenderingServer.frame_pre_draw"), warmup.index("await GsRuntimeReport.frame_drawn()"))
+        self.assertLess(warmup.index("await GsRuntimeReport.frame_drawn()"), warmup.index("RenderingServer.force_sync()"))
+        self.assertLess(warmup.index("RenderingServer.force_sync()"), warmup.index("r.get_render_stats()"))
         self.assertIn('copied.merge(_shadow_snapshot(stats))', run)
 
 
@@ -1413,18 +1538,20 @@ class ExpectationsLoaderTests(unittest.TestCase):
         for variant in V.VARIANTS:
             with self.subTest(variant=variant):
                 record = _with_split(passing_record(variant))
-                states, verdict = _states(record, loaded)
+                folder = _panels(self, record)
+                states, verdict = _states(record, loaded, panel_dir=folder)
                 self.assertEqual(states["V1"], "live-pass")
                 self.assertTrue(verdict["gate_met"])
+                self.assertEqual(len(verdict["assertions"]["V1"]["detail"]["panels"]), 16)
                 # If the capture is disconnected, the missing job is a regression.
                 split = record.pop("split_screen")
-                states, verdict = _states(record, loaded)
+                states, verdict = _states(record, loaded, panel_dir=folder)
                 self.assertEqual(states["V1"], "live-fail")
                 self.assertIn("V1", verdict["regressions"])
                 self.assertFalse(verdict["gate_met"])
                 record["split_screen"] = split
                 split["views"].pop()
-                states, verdict = _states(record, loaded)
+                states, verdict = _states(record, loaded, panel_dir=folder)
                 self.assertEqual(states["V1"], "live-fail")
                 self.assertIn("V1", verdict["regressions"])
                 self.assertFalse(verdict["gate_met"])

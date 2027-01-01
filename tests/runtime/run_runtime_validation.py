@@ -84,6 +84,7 @@ import math
 import os
 import re
 import shlex
+import stat
 import subprocess
 import struct
 import sys
@@ -253,6 +254,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
     "Splat World Collision Jolt": RUNTIME_DIR / "test_splat_world_collision_jolt.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
+    "Quality Preset Undo": RUNTIME_DIR / "test_quality_preset_undo.gd",
     "World Export Fails Loudly": RUNTIME_DIR / "test_world_export_exit_code.gd",
     "World Import Tries Again After A Full Disk": RUNTIME_DIR / "test_world_import_retry.gd",
     "Old World Imports Survive An Upgrade": RUNTIME_DIR / "test_world_upgrade.gd",
@@ -461,6 +463,10 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
         GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
+    ),
+    # The editor plugin in a disposable copy of preset_editor_project creates its own nodes.
+    "GDScript: Quality Preset Undo": ScenarioFixtureContract(
+        GDS_TESTS["Quality Preset Undo"], ()
     ),
     # Writes its worlds itself; its project is world_export_project/.
     "GDScript: World Export Fails Loudly": ScenarioFixtureContract(
@@ -1639,10 +1645,48 @@ def _load_gs_combined_1_verdict_module(path: Path = GS_COMBINED_1_VERDICT):
     return module
 
 
+# Only the filenames produced by gs_combined_1_harness.gd belong to this capture.
+_COMBINED_SHOT = re.compile(r"(?:frame|character_reference|split_(?:root|[1-9][0-9]{0,19}))_[0-9]{3}\.png")
+
+
+def _combined_link(path: Path) -> bool:
+    # Also refuse junctions on Python 3.11 for Windows.
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _prepare_combined_artifacts(variant: str, source: Optional[Path] = None, *, start=False) -> Path:
+    """Invalidate only this variant's previous evidence, including on an aborted capture."""
+    if variant not in GS_COMBINED_1_SCENARIOS.values():
+        raise ValueError("unknown combined variant")
+    out = GS_COMBINED_1_OUTPUT.absolute() / variant
+    for path in (out, source):
+        if path is not None and any(_combined_link(p) for p in (*reversed(path.parents), path)):
+            raise ValueError(f"linked evidence path: {path.name}")
+    out.mkdir(parents=True, exist_ok=True)
+    if source is not None and source.parent.exists() and source.parent.samefile(out):
+        raise ValueError("the capture and artifact directories must be different")
+    # Invalidate the replay entry points first. Keep this run's machine state at classification.
+    for name in ("record.json", "verdict.json", "verdict.md"):
+        (out / name).unlink(missing_ok=True)
+    if start:
+        (out / "gpu_state.json").unlink(missing_ok=True)
+    elif _combined_link(out / "gpu_state.json"):
+        raise ValueError("linked machine state")
+    for old in out.iterdir():
+        if _COMBINED_SHOT.fullmatch(old.name):
+            old.unlink()  # Removes the entry itself, never a link target.
+    return out
+
+
 def _run_gs_combined_1(name: str, command: List[str], *, timeout: int) -> TestResult:
     """One variant with the state of the machine recorded beside it (#1835)."""
-    output = GS_COMBINED_1_OUTPUT / GS_COMBINED_1_SCENARIOS[name] / "gpu_state.json"
-    output.unlink(missing_ok=True)  # Never show the recording of an earlier run.
+    # Also called directly. The recorder must always start with a clean slot,
+    # even when the outer command builder did not prepare the variant.
+    output = _prepare_combined_artifacts(GS_COMBINED_1_SCENARIOS[name], start=True) / "gpu_state.json"
     with _load_gs_combined_1_verdict_module(GS_COMBINED_1_GPU_STATE).Recorder(output):
         return run_command(name, command, cwd=ROOT, timeout=timeout)
 
@@ -1669,14 +1713,21 @@ def _classify_gs_combined_1(result: TestResult) -> TestResult:
     """
     import shutil
     variant = GS_COMBINED_1_SCENARIOS[result.name]
+    record_path = result.metrics.get("record_path")
+    try:
+        source = Path(record_path).absolute() if isinstance(record_path, str) else None
+        out_dir = _prepare_combined_artifacts(variant, source)
+    except (ValueError, OSError) as exc:
+        result.status = "failed"
+        result.reasons.append(f"GS-COMBINED-1 {variant}: cannot prepare artifacts: {exc}")
+        return result
     if result.status != "passed":
         result.status = "failed"
         result.reasons.append(f"GS-COMBINED-1 {variant}: record capture did not complete; no verdict is possible.")
         return result
     metric_lines = [line for line in (result.stdout + "\n" + result.stderr).splitlines()
                     if line.lstrip().startswith(METRICS_MARKER)]
-    record_path = result.metrics.get("record_path")
-    if len(metric_lines) != 1 or not isinstance(record_path, str) or not Path(record_path).is_file():
+    if len(metric_lines) != 1 or source is None or not source.is_file():
         result.status = "failed"
         result.reasons.append(
             f"GS-COMBINED-1 {variant}: exactly one metrics record naming an existing run record is required.")
@@ -1686,20 +1737,21 @@ def _classify_gs_combined_1(result: TestResult) -> TestResult:
         raw_expectations = json.loads(GS_COMBINED_1_EXPECTATIONS.read_text(encoding="utf-8"))
         expectations = module.load_expectations(raw_expectations)
         notes = module.load_notes(raw_expectations)
-        record = json.loads(Path(record_path).read_text(encoding="utf-8"))
+        record = module.load_record(source)
+        if record.get("variant") != variant:
+            raise ValueError("record variant does not match the scenario")
         log_text = result.stdout + "\n" + result.stderr
-        verdict = module.verdict(record, expectations, log_text, notes)
+        verdict = module.verdict(record, expectations, log_text, notes, panel_dir=source.parent)
         verdict["controls"] = module.run_controls(record, log_text)
     except Exception as exc:  # malformed record or expectations: a failure, never a skip
         result.status = "failed"
         result.reasons.append(f"GS-COMBINED-1 {variant}: verdict could not be computed: {exc}")
         return result
-    out_dir = GS_COMBINED_1_OUTPUT / variant
-    out_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(record_path, out_dir / "record.json")
-    # Screenshots and the character reference masks the harness wrote beside the record.
-    for shot in sorted(Path(record_path).parent.glob("*.png")):
-        shutil.copy2(shot, out_dir / shot.name)
+    # Never turn a rejected symlink into an apparently valid image in the uploaded replay.
+    for shot in source.parent.iterdir():
+        if _COMBINED_SHOT.fullmatch(shot.name) and not _combined_link(shot) and shot.is_file():
+            shutil.copy2(shot, out_dir / shot.name, follow_symlinks=False)
+    shutil.copy2(source, out_dir / "record.json", follow_symlinks=False)
     (out_dir / "verdict.json").write_text(json.dumps(verdict, indent=2, sort_keys=True), encoding="utf-8")
     (out_dir / "verdict.md").write_text(
         module.markdown_table([verdict]) + "\n\n" + _gs_combined_1_machine_state(out_dir) + "\n", encoding="utf-8")
@@ -2002,7 +2054,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_CHANGING_RESOLUTION_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
-            COLOR_GRADING_SCENARIO,
+            COLOR_GRADING_SCENARIO, "Quality Preset Undo",
             ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO, WORLD_CHANGE_SCENARIO, WORLD_EFFECTOR_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
             EFFECTOR_PUSH_SCENARIO, REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO, SHADOW_ENERGY_SCENARIO, NORMALS_SCENARIO, LIGHT_LINEAR_SCENARIO, TRANSPARENT_ORDER_SCENARIO, WORLD_UPGRADE_SCENARIO, WORLD_STREAMING_GATE_SCENARIO,
             HLOD_STREAMING_STRESS_SCENARIO, FLAT_SPLAT_SCENARIO, OBJECT_REPLACEMENT_SCENARIO, EARLY_OBJECT_REPLACEMENT_SCENARIO,
@@ -2780,8 +2832,10 @@ def run_gd_tests(
     allow_skip_tests = set(config.allow_skip_tests)
     for name, script in gd_tests.items():
         try:
+            if name in GS_COMBINED_1_SCENARIOS:
+                _prepare_combined_artifacts(GS_COMBINED_1_SCENARIOS[name], start=True)
             command = _build_godot_command(config, script)
-        except ValueError as exc:
+        except (ValueError, OSError) as exc:
             results.append(TestResult(name=name, command=[], duration=0.0,
                 exit_code=1, stdout="", stderr=str(exc), status="failed", reasons=[str(exc)]))
             continue

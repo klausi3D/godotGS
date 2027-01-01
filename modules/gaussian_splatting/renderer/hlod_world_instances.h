@@ -366,6 +366,21 @@ inline uint32_t splat_reserve(uint64_t p_need, uint64_t p_view_cap) {
 	const uint64_t padded = grown > (uint64_t(1) << 31) ? grown : uint64_t(GaussianSplatting::get_sort_padding(uint32_t(grown)).padded_elements);
 	return uint32_t(MAX(need, MIN(padded, MAX<uint64_t>(p_view_cap, need))));
 }
+// The sorter a renderer starts with, before any bundle exists (#2045). Objects without a world get room for a small scene,
+// not for the whole splat limit: the bundle of the scene grows the sorter to what its objects need, in the steps of
+// splat_reserve(). A world (`p_world_view_cap`, 0 without one) starts with max_splats, as before.
+constexpr uint32_t FIRST_OBJECT_SORT_SPLATS = 500000;
+inline uint32_t first_sort_capacity(int p_max_splats, int p_world_view_cap) {
+	const uint32_t limit = uint32_t(MAX(0, p_max_splats));
+	return p_world_view_cap > 0 ? limit : MIN(limit, FIRST_OBJECT_SORT_SPLATS);
+}
+// K_res of a bundle. Objects without a world that fit the first sorter reserve no more than it holds: the padding would
+// replace a sorter that is large enough.
+inline uint32_t route_splat_reserve(uint64_t p_need, uint64_t p_view_cap, bool p_world_present) {
+	const bool fits_first = !p_world_present && p_need <= FIRST_OBJECT_SORT_SPLATS;
+	return splat_reserve(p_need, fits_first ? MIN<uint64_t>(p_view_cap, FIRST_OBJECT_SORT_SPLATS) : p_view_cap);
+}
+
 // The need K_res is sized from: the world's drawn budget plus the region's object splats (relative_capacity). The
 // streamed world's reserved tail is NOT counted: the tail is placed from the capacity (the page budget prices the sort and
 // scratch of the capacity), so counting it would make the capacity depend on itself. Objects the tail takes later fit the

@@ -17,6 +17,32 @@ There are two ways to use it:
 
     Where you need exact control, model a simple mesh by hand and use it as the collision shape of a `StaticBody3D`.
 
+## Press a switch behind a splat wall
+
+`GaussianSplatSceneDirector.intersect_ray()` tests the splats on the CPU without a collision shape. It combines opacity along the ray. A switch six metres away can be the first reported hit while a nearer part of the world is still loading. **Check `partial` before acting**, even on a hit. A partial miss is also inconclusive.
+
+Call this function once per press with both endpoints in world coordinates. Put the wall and the switch on layers included in the query's pick mask.
+
+```gdscript
+extends Node3D
+
+func try_press(origin: Vector3, endpoint: Vector3, button: GaussianSplatNode3D, lamp: OmniLight3D) -> bool:
+	var director := Engine.get_singleton("GaussianSplatSceneDirector")
+	var ray := GaussianSplatRayQueryParameters3D.create(origin, endpoint)
+	var answer := GaussianSplatRayQueryResult3D.new()
+	var hit: bool = director.intersect_ray(get_world_3d(), ray, answer)
+	if answer.partial or not hit or answer.collider != button:
+		return false
+	lamp.visible = not lamp.visible
+	return true
+```
+
+For a world with an HLOD tree, call `director.prepare_ray_query_region(get_world_3d(), region)` during level loading. Use a world-space `AABB` covering the interaction. While it returns `ERR_BUSY`, wait for the next frame and try again. On timeout or another error, keep the switch disabled. After `OK`, cast a fresh ray. A wall two metres away now blocks the switch. Remove the wall and the same ray can turn on the lamp.
+
+A hit reports `rest_pose_only` because wind and sphere effectors move splats on the GPU. Ordinary physics shapes do not block this query. If a solid mesh can intervene, also cast a physics ray and compare the distances.
+
+From a source checkout, run `tests/runtime/diagnose_splat_interaction.gd` with the command in its header. It checks the switch, the lamp state and an independently prepared world.
+
 ## Bake a floor or a wall
 
 A trimesh follows the surface, with its holes and rooms. Use it for bodies that stand still.
@@ -176,6 +202,16 @@ Where the floor is missing, put a simple surface of your own below it:
 
 If the baked shape sticks out of your surface and holds characters up, leave it out there: keep only your own surface, or put the two on different collision layers.
 
+### Support just one path
+
+Suppose you have checked that a flat path continues across a gap in the bake. In this example the missing stretch runs from X = 4 to 8 m and Z = 4 to 5 m. The baked ground at each end is 1 cm above Y = 0. A real opening beside the path must stay open.
+
+1. Add a `StaticBody3D` named `ThinPathSupport` at `(6, -0.04, 4.5)`. Give it a `CollisionShape3D` at the local origin with a `BoxShape3D` of size `(4, 0.1, 1)`. The top of the box meets both ends at Y = 0.01 m.
+2. Put the support alone on an unused collision layer, here layer 3. Clear its collision mask. Keep the baked world on layer 1. Enable layers 1 and 3 in the character's collision mask.
+3. Walk across both joins. Cast rays down just inside and outside each edge using only layer 3. Only the inside rays should hit. With both layers enabled, check that the neighbouring opening still lets the character fall. Clear layer 3 in the character's mask to check the original bake again.
+
+To try the example from a source checkout, run `tests/runtime/diagnose_splat_floor.gd` as described at the top of the script. With just `godot` or `jolt`, the diagnostic exits with code 1 when it reproduces the fall on the thin path. Append `dense` for the solid control or `patch` to test the weak path before and after adding the box. Both controls should exit with code 0 and still detect a fall in the real opening. The report keeps the original walk in `thin_unassisted` and the supported walk in `thin`. The box belongs to the scene and leaves the baked tiles unchanged.
+
 ## Settings
 
 | Property of `GaussianSplatCollisionSettings` | Default | Meaning |
@@ -191,7 +227,7 @@ If the baked shape sticks out of your surface and holds characters up, leave it 
 
 | Symptom | Fix |
 | --- | --- |
-| Bodies fall through holes in the floor | Raise `voxel_size`, or lower `alpha_threshold`. Close large gaps in the scan with a box shape. |
+| Bodies fall through holes in the floor | Raise `voxel_size`, or lower `alpha_threshold`. Support only verified stretches of missing floor with a box shape. Keep real openings clear. |
 | `ERR_UNAVAILABLE` from `bake_world()` | The world was imported in the old format. The import log says why; see [Large worlds](large-worlds.md). |
 | No collision after `GaussianSplatWorld3D.bake_transform()` | The splats have changed. Bake the collision of the new world, and reset the transform of the collision node. |
 | A body falls through a large world | It is not in `followers`, or the output shows an error from `GaussianSplatCollision3D`. |

@@ -511,6 +511,63 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	CHECK_MESSAGE(warnings.is_empty(), String(" | ").join(warnings));
 }
 
+// #2045: the sorter follows the objects of the scene, not the 4,000,000 splats a default node allows (109 MiB alone).
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: a small scene of a default node draws under a small memory budget and grows without a dark frame") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	static const char *BUDGET_KEY = "rendering/gaussian_splatting/hlod/route_vram_budget_mb";
+	struct RouteBudget {
+		ProjectSettings *ps = ProjectSettings::get_singleton();
+		bool had = ps->has_setting(BUDGET_KEY);
+		Variant previous = had ? ps->get_setting(BUDGET_KEY) : Variant();
+		~RouteBudget() {
+			if (had) { ps->set_setting(BUDGET_KEY, previous); } else { ps->clear(BUDGET_KEY); }
+		}
+	} route_budget;
+	ps->set_setting(BUDGET_KEY, 100);
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	CHECK(scene.object->get_max_splat_count() == 4000000);
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL("under 100 MiB: ", failure); return; }
+	if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+	renderer->render_scene_instance(&view.render);
+	end_frame(renderer);
+	CHECK(target.count_lit_pixels() > 0);
+	const auto &sorter = renderer->get_subsystem_state().sorting_pipeline;
+	const uint32_t first = sorter->get_buffer_handles().capacity;
+	CHECK_MESSAGE(first <= 524288u, "the sorter holds ", first, " splats for a scene of four");
+
+	// The scene outgrows the first sorter. Every frame of that draws objects.
+	ps->set_setting(BUDGET_KEY, 0);
+	GaussianSplatNode3D *second = memnew(GaussianSplatNode3D);
+	second->set_splat_asset(object_asset(600000));
+	scene.tree->get_root()->add_child(second);
+	int frames = 0, dark = 0;
+	const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		++frames;
+		dark += state.hlod_frame_active && state.hlod_instance_draw_records > 0 ? 0 : 1;
+		return state.hlod_instance_admitted_objects == 2;
+	});
+	CHECK_MESSAGE(grown.ready(), "the second object was never drawn (reason ", state.hlod_reason, ") ", grown.describe());
+	CHECK_MESSAGE(dark == 0, dark, " of ", frames, " frames drew nothing");
+	CHECK(sorter->get_buffer_handles().capacity >= 600004u);
+	scene.tree->get_root()->remove_child(second);
+	memdelete(second);
+}
+
 // #2035: keep the original data and check a real draw after each cap transition.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: object detail restores the source after pressure") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();

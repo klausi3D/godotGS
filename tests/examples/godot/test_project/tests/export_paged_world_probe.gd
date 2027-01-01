@@ -16,6 +16,7 @@ extends SceneTree
 ## successful-read counter (hlod_stream_payload_reads_total) has not moved for a number of frames.
 ## Both views stand close to the ground at opposite corners and look outwards, so each needs leaves
 ## the other's frustum excludes: the second view's leaves can only arrive by new reads.
+## Once a new read is observed, require five consecutive fresh, active and lit main views.
 ## No read may fail (hlod_stream_payload_read_failures_total stays 0).
 ##
 ## --expect=refusal: the world is stored encrypted in the PCK, which the paged reader refuses
@@ -80,6 +81,7 @@ var metrics: Dictionary = {
 	"hlod_reason": "",
 	"hlod_reason_seen_active": false,
 	"first_settled": false,
+	"first_main_view": -1,
 	"first_frames": 0,
 	"first_reads": -1,
 	"first_lit_samples": 0,
@@ -88,6 +90,7 @@ var metrics: Dictionary = {
 	"reads_after_move": -1,
 	"read_failures": -1,
 	"second_lit_frames": 0,
+	"second_lit_run": [],
 	"second_lit_samples_max": 0,
 	"second_drawn_nodes_max": 0,
 	"status": "",
@@ -231,8 +234,9 @@ func _run() -> void:
 	var started := Time.get_ticks_msec()
 	var idle := 0
 	var last_reads := -1
+	var last_view := 0
 	while true:
-		await RenderingServer.frame_post_draw
+		await _frame_drawn()
 		if _past(started, FIRST_DEADLINE_SEC):
 			break
 		if renderer == null and world_node.has_method("get_renderer"):
@@ -244,14 +248,16 @@ func _run() -> void:
 		if not _row_ok(row):
 			return
 		var lit := int(row["lit"])
-		if bool(row["has_fields"]) and bool(row["active"]) and lit >= MIN_LIT_SAMPLES and int(row["reads"]) == last_reads:
+		if _lit_view(row, last_view) and int(row["reads"]) == last_reads:
 			idle += 1
 		else:
 			idle = 0
+		last_view = maxi(last_view, int(row["main_view"]))
 		last_reads = int(row["reads"])
 		metrics["first_lit_samples"] = lit
-		if idle >= SETTLE_FRAMES:
+		if idle >= SETTLE_FRAMES and not _past(started, FIRST_DEADLINE_SEC):
 			metrics["first_settled"] = true
+			metrics["first_main_view"] = last_view
 			metrics["first_reads"] = last_reads
 			break
 	if not bool(metrics["first_settled"]):
@@ -263,9 +269,9 @@ func _run() -> void:
 	camera.position = second_position
 	camera.look_at(second_target, Vector3.UP)
 	started = Time.get_ticks_msec()
-	var lit_frames := 0
+	var lit_run: Array = metrics["second_lit_run"]
 	while true:
-		await RenderingServer.frame_post_draw
+		await _frame_drawn()
 		if _past(started, SECOND_DEADLINE_SEC):
 			break
 		metrics["second_frames"] = int(metrics["second_frames"]) + 1
@@ -276,15 +282,37 @@ func _run() -> void:
 		metrics["reads_after_move"] = int(row["reads"]) - int(metrics["first_reads"])
 		metrics["second_lit_samples_max"] = maxi(int(metrics["second_lit_samples_max"]), int(row["lit"]))
 		metrics["second_drawn_nodes_max"] = maxi(int(metrics["second_drawn_nodes_max"]), int(row["drawn"]))
-		if bool(row["active"]) and int(row["lit"]) >= MIN_LIT_SAMPLES:
-			lit_frames += 1
-		metrics["second_lit_frames"] = lit_frames
-		if bool(row["has_fields"]) and int(metrics["reads_after_move"]) > 0 and lit_frames >= MIN_SECOND_LIT_FRAMES and bool(row["active"]):
+		# A bright fallback before the first new read is not evidence for the
+		# streamed view. A dark frame or a telemetry gap breaks the streak.
+		if int(row["main_view"]) != last_view + 1:
+			lit_run.clear()
+		if _lit_view(row, last_view) and int(metrics["reads_after_move"]) > 0:
+			lit_run.append({"frame": metrics["second_frames"], "main_view": row["main_view"],
+					"drawn": row["drawn"], "reads": row["reads"], "lit": row["lit"]})
+		else:
+			lit_run.clear()
+		last_view = maxi(last_view, int(row["main_view"]))
+		metrics["second_lit_frames"] = lit_run.size()
+		if _past(started, SECOND_DEADLINE_SEC):
+			break
+		if lit_run.size() >= MIN_SECOND_LIT_FRAMES:
 			_pass("passed", "The PCK-shipped paged world streamed: %d successful page reads after the camera move, hlod_reason=active, %d lit samples." % [
 				int(metrics["reads_after_move"]), int(metrics["second_lit_samples_max"])])
 			return
 	_fail("After the camera move: reads_after_move=%d, lit frames=%d (need >0 and >=%d), hlod_reason=%s, within %.0fs." % [
-		int(metrics["reads_after_move"]), lit_frames, MIN_SECOND_LIT_FRAMES, metrics["hlod_reason"], SECOND_DEADLINE_SEC])
+		int(metrics["reads_after_move"]), lit_run.size(), MIN_SECOND_LIT_FRAMES, metrics["hlod_reason"], SECOND_DEADLINE_SEC])
+
+
+# Same boundary as GsRuntimeReport.frame_drawn(). The exported PCK cannot
+# preload the runtime harness outside its project.
+func _frame_drawn() -> Signal:
+	return RenderingServer.frame_post_draw if RenderingServer.is_on_render_thread() else process_frame
+
+
+func _lit_view(row: Dictionary, previous_view: int) -> bool:
+	return (bool(row["has_fields"]) and bool(row["active"]) and bool(row["paged"])
+			and int(row["main_view"]) > previous_view and int(row["drawn"]) > 0
+			and int(row["lit"]) >= MIN_LIT_SAMPLES)
 
 
 func _past(started_ms: int, budget_sec: float) -> bool:
@@ -305,6 +333,7 @@ func _sample() -> Dictionary:
 		"paged": bool(stats.get("hlod_stream_paged", false)),
 		"reads": int(stats.get("hlod_stream_payload_reads_total", -1)),
 		"failures": failures,
+		"main_view": int(stats.get("main_view_frame_count", -1)),
 		"drawn": int(stats.get("hlod_stream_drawn_nodes", -1)),
 		"lit": _lit_samples(),
 	}

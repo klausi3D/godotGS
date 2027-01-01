@@ -4475,7 +4475,7 @@ uint32_t GaussianSplatRenderer::hlod_splat_capacity(uint32_t p_leaf_count, uint6
             state.hlod_reserve_detail_divisor == p_region.detail_divisor && need <= state.hlod_route_splat_reserve) {
         return state.hlod_route_splat_reserve; // Inside the reserve: the bundle and the sort stay as they are.
     }
-    return gs_hlod_bundle::splat_reserve(need, view_cap); // What the admission of this world fixes.
+    return gs_hlod_bundle::route_splat_reserve(need, view_cap, p_world_present); // What the admission of this world fixes.
 }
 
 void GaussianSplatRenderer::hlod_latch_splat_reserve(uint32_t p_reserve, uint64_t p_world_key) {
@@ -4770,7 +4770,7 @@ bool GaussianSplatRenderer::hlod_reserve_need_for(int p_count, bool p_lod_enable
     if (!detail_replacement(this, state.hlod_instance_region, view_cap, world_present, r_world_min, p_lod_enabled, r_candidate)) { return false; }
     r_need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
             r_candidate, world_present, r_world_min);
-    r_new_reserve = gs_hlod_bundle::splat_reserve(r_need, view_cap);
+    r_new_reserve = gs_hlod_bundle::route_splat_reserve(r_need, view_cap, world_present);
     return true;
 }
 
@@ -4831,7 +4831,7 @@ bool GaussianSplatRenderer::hlod_admit_contract_max_splats(const Ref<GaussianSpl
         const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
                 candidate, world_present, world_min);
         if (need <= reserve ? candidate.assets.is_empty() || hlod_reserve_growth_fits(reserve, nullptr, candidate)
-                            : hlod_reserve_growth_fits(gs_hlod_bundle::splat_reserve(need, view_cap), nullptr, candidate)) { return true; }
+                            : hlod_reserve_growth_fits(gs_hlod_bundle::route_splat_reserve(need, view_cap, world_present), nullptr, candidate)) { return true; }
     }
     r_reason = gs_hlod_budget::max_splats_refusal_reason(gs_hlod_budget::MaxSplatsRefusal::ABOVE_ROUTE_RESERVE);
     return false;
