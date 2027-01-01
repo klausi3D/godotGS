@@ -513,6 +513,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Faint splats keep their edges as the camera moves.** Overlapping splats could end in a straight line at a tile
+  boundary when the raster rounded their opacity up. Tile selection now accounts for that rounding and the weight
+  used to draw each pixel (#2058).
 - **Splat objects next to a large splat world that is held in memory no longer slow down every frame.** Each object read all splats
   of the world three times per frame, so the time grew with the size of the world and the number of objects. Worlds loaded as a
   paged file, which is what an import gives, were not affected (Refs #2049).

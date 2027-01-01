@@ -512,6 +512,57 @@ uvec2 gs_pack_sort_key(uint tile_idx, float linear_depth, uint global_idx) {
 #endif
 #endif
 
+// #2058. Bound the fixed payload, independently of the radius used for fades.
+// No change to the raster cutoff, the HLOD fade or the shadow sampling grid.
+float gs_support_q(float opacity, float lod, bool aware) {
+    if (!aware) { return GS_RASTER_ALPHA_REJECT_Q; }
+    // Allow a last-bit difference at a UNORM tie (contracted multiply-add).
+    // Only the upper bound uses this allowance. Never bias the output byte.
+    uint code = gs_pack_opacity_unorm8(opacity * (1.0 + 1.0 / 524288.0));
+    float peak = (float(code) / 255.0) * lod;
+    float tau = GS_RASTER_ALPHA_THRESHOLD;
+    if (code <= 1u || peak < tau * (1.0 - 1.0 / 65536.0)) { return -1.0; }
+#if GS_FAST_EXP
+    // Invert the monotone positive float bit ramp from platform_compat.
+    // Subtract as integers before converting: bits_float near 1e9 steps by 64.
+    float needed = min(tau / peak, 1.0);
+    uint span = GS_EXP_RAMP_BIAS - floatBitsToUint(needed);
+    float q = float(span) * (2.0 / GS_EXP_RAMP_SCALE);
+#else
+    float q = 2.0 * log(max(peak / tau, 1.0));
+#endif
+    // 2^-15 in q is >184 bit steps of the ramp. Covers rounding of the
+    // ramp, reciprocal, alpha products and native exp/log on the tested model.
+    return min(GS_RASTER_ALPHA_REJECT_Q, q + 1.0 / 32768.0);
+}
+
+// Projection of d^T C d <= q on both axes. Outward bias for FP32
+// cancellation. For a singular/indefinite packed conic the viewport is
+// the only general box. Still test its tiles against the quadratic.
+vec2 gs_support_extent(vec3 conic, float q) {
+    precise float ac = conic.x * conic.z;
+    // For positive definite C, the absolute term sum is at most 4*ac*q/det.
+    // Reserve 64 FP32 unit roundoffs on ac before dividing by the determinant.
+    precise float det_lo = (ac - conic.y * conic.y) - ac * (1.0 / 262144.0);
+    if (!(conic.x > 0.0 && conic.z > 0.0 && det_lo > 0.0)) {
+        return vec2(-1.0);
+    }
+    float k = q / det_lo;
+    return vec2(sqrt(k * conic.z), sqrt(k * conic.x));
+}
+
+// First/last sample in a tile is half a pixel inside the tile. Use floor
+// for both endpoints and clamp before casting. Never invert an empty range.
+int gs_support_tile(float center, float extent, float side, int last) {
+    if (extent < 0.0) {
+        if (side < 0.0) { return 0; }
+        return last;
+    }
+    float slack = (abs(center) + extent + 1.0) * (1.0 / 524288.0);
+    float limit = center + side * (max(extent - 0.5, 0.0) + slack);
+    return int(clamp(floor(limit / float(TILE_SIZE)), 0.0, float(last)));
+}
+
 // #1393: `precise` forbids FMA contraction here. COUNT and EMIT are separately compiled pipelines
 // that run this test on the same footprint bits; without it a driver may fuse differently in each
 // and a tile-boundary pair could be counted in one pass and not the other.
@@ -520,54 +571,36 @@ float gs_conic_quadratic(vec2 d, vec3 conic) {
     return q;
 }
 
-// Exact convex-quadratic minimum test against a tile rectangle.
-// Returns true if the projected ellipse intersects the tile.
+// Minimum on the continuous hull of the tile's pixel centres. For
+// positive diagonals each edge is convex. Clamping includes its corners.
+// Even for a saddle, a minimum is on the boundary (or keep the centre).
 bool gs_tile_intersects_projected_ellipse(vec2 center, vec3 conic, float sigma2, int tx, int ty) {
     float a = conic.x;
     float b = conic.y;
     float c = conic.z;
-    precise float det = a * c - b * b;
-    if (a <= 0.0 || c <= 0.0 || det <= 0.0) {
-        // Keep conservative behavior for numerically unstable conics.
-        return true;
-    }
+    if (!(a > 0.0 && c > 0.0)) { return true; }
+    precise float x0 = (float(tx * TILE_SIZE) + 0.5) - center.x;
+    precise float x1 = (float((tx + 1) * TILE_SIZE) - 0.5) - center.x;
+    precise float y0 = (float(ty * TILE_SIZE) + 0.5) - center.y;
+    precise float y1 = (float((ty + 1) * TILE_SIZE) - 0.5) - center.y;
+    if (x0 <= 0.0 && x1 >= 0.0 && y0 <= 0.0 && y1 >= 0.0) { return true; }
 
-    vec2 tile_min = vec2(float(tx * TILE_SIZE), float(ty * TILE_SIZE));
-    vec2 tile_max = tile_min + vec2(float(TILE_SIZE));
+    precise float sy = -b / c;
+    precise float sx = -b / a;
+    precise float y_left = clamp(sy * x0, y0, y1);
+    precise float y_right = clamp(sy * x1, y0, y1);
+    precise float x_bottom = clamp(sx * y0, x0, x1);
+    precise float x_top = clamp(sx * y1, x0, x1);
+    float m0 = gs_conic_quadratic(vec2(x0, y_left), conic);
+    float m1 = gs_conic_quadratic(vec2(x1, y_right), conic);
+    float m2 = gs_conic_quadratic(vec2(x_bottom, y0), conic);
+    float m3 = gs_conic_quadratic(vec2(x_top, y1), conic);
 
-    float x0 = tile_min.x - center.x;
-    float x1 = tile_max.x - center.x;
-    float y0 = tile_min.y - center.y;
-    float y1 = tile_max.y - center.y;
-
-    // If center is inside the tile, the minimum is zero.
-    if (x0 <= 0.0 && x1 >= 0.0 && y0 <= 0.0 && y1 >= 0.0) {
-        return true;
-    }
-
-    float min_q = 3.402823e38;
-
-    // Corners.
-    min_q = min(min_q, gs_conic_quadratic(vec2(x0, y0), conic));
-    min_q = min(min_q, gs_conic_quadratic(vec2(x0, y1), conic));
-    min_q = min(min_q, gs_conic_quadratic(vec2(x1, y0), conic));
-    min_q = min(min_q, gs_conic_quadratic(vec2(x1, y1), conic));
-
-    // Vertical edges x = x0/x1.
-    float inv_c = 1.0 / max(c, 1e-8);
-    float dy_x0 = clamp((-b * x0) * inv_c, y0, y1);
-    float dy_x1 = clamp((-b * x1) * inv_c, y0, y1);
-    min_q = min(min_q, gs_conic_quadratic(vec2(x0, dy_x0), conic));
-    min_q = min(min_q, gs_conic_quadratic(vec2(x1, dy_x1), conic));
-
-    // Horizontal edges y = y0/y1.
-    float inv_a = 1.0 / max(a, 1e-8);
-    float dx_y0 = clamp((-b * y0) * inv_a, x0, x1);
-    float dx_y1 = clamp((-b * y1) * inv_a, x0, x1);
-    min_q = min(min_q, gs_conic_quadratic(vec2(dx_y0, y0), conic));
-    min_q = min(min_q, gs_conic_quadratic(vec2(dx_y1, y1), conic));
-
-    return min_q <= sigma2;
+    // Bound roundoff by term magnitudes, not by the (possibly cancelled) q.
+    float x = max(abs(x0), abs(x1));
+    float y = max(abs(y0), abs(y1));
+    precise float err = (a * x * x + 2.0 * abs(b) * x * y + c * y * y) * (1.0 / 131072.0);
+    return !(min(min(m0, m1), min(m2, m3)) > sigma2 + err);
 }
 
 // ============================================================================
@@ -1357,12 +1390,8 @@ void main() {
     float effective_sigma = max_sigma; // Default to conservative bounds
 
     if (gs_is_opacity_aware_culling_enabled()) {
-        // Clamp the runtime binning threshold to the raster's compile-time cutoff. A user
-        // may raise visibility_threshold (property range up to 0.1); without this clamp that
-        // would shrink effective_sigma INSIDE the fixed GS_RASTER_ALPHA_THRESHOLD contour the
-        // rasterizer actually shades, dropping visible splats. No-op at the default (both 1/255);
-        // only ever widens the bound. Also keeps effective_sigma a valid upper bound for the
-        // ellipse_sigma2 tightening below.
+        // Preserve the projection, thinning and fade policy. This is not
+        // a cap on raster support. COUNT computes that after all rescales.
         float visibility_threshold = min(gs_get_visibility_threshold(), GS_RASTER_ALPHA_THRESHOLD);
         // Use the base opacity (before any fades) for radius calculation
         // This ensures consistent culling regardless of size/aspect fades
@@ -1372,15 +1401,12 @@ void main() {
         // Compute opacity-aware sigma (number of standard deviations to extend)
         effective_sigma = compute_opacity_aware_sigma(base_opacity_for_culling, visibility_threshold, max_sigma);
 
-        // If the splat is effectively invisible (opacity <= threshold), skip it entirely
+        // Preserve the existing pre-thinning admission policy.
         if (effective_sigma <= 0.0) {
             GS_DEBUG_INCREMENT(radius_reject);
             return;
         }
     }
-
-    vec2 axis_extent0 = eigen.axis0 * eigen.radius0 * effective_sigma;
-    vec2 axis_extent1 = eigen.axis1 * eigen.radius1 * effective_sigma;
 
     float max_radius = max(eigen.radius0, eigen.radius1) * effective_sigma;
     float min_radius = min(eigen.radius0, eigen.radius1) * effective_sigma;
@@ -1438,8 +1464,6 @@ void main() {
         r1 = eigen.radius1;
         max_radius = max_allowed_radius;
         min_radius *= clamp_scale;
-        axis_extent0 *= clamp_scale;
-        axis_extent1 *= clamp_scale;
 
         // Rebuild cov2d and conic after clamping radii.
         cov2d = mat2(
@@ -1466,49 +1490,8 @@ void main() {
         return;
     }
 
-    vec2 ellipse_half_extent = vec2(abs(axis_extent0.x) + abs(axis_extent1.x),
-            abs(axis_extent0.y) + abs(axis_extent1.y));
-
-
-    vec2 bbox_min = screen_pos - ellipse_half_extent;
-    vec2 bbox_max = screen_pos + ellipse_half_extent;
-
-    // Enhanced viewport bounds checking with margin for precision
-    // Skip hard reject to avoid false positives that create holes; clamp instead.
-
-    // Validate bounding box integrity
-    if (bbox_min.x >= bbox_max.x || bbox_min.y >= bbox_max.y ||
-        any(isnan(bbox_min)) || any(isnan(bbox_max)) ||
-        any(isinf(bbox_min)) || any(isinf(bbox_max))) {
+    if (any(isnan(screen_pos)) || any(isinf(screen_pos))) {
         GS_DEBUG_INCREMENT(bbox_integrity_reject);
-        return; // Invalid bounding box
-    }
-
-    float inv_tile = 1.0 / float(TILE_SIZE);
-    // Pad bounds before tile quantization to avoid edge cutoffs.
-    // For close-up splats with large footprints, we need more padding because:
-    // 1. Large splats have more numerical error in their bbox computation
-    // 2. Edge tiles are sensitive to sub-pixel rounding
-    // Base padding of half a tile, plus a fraction of the splat's footprint. (The
-    // half-float centre quantization pad is gone: the payload centre is exact fp32, #1153.)
-    float base_pad = float(TILE_SIZE) * 0.5;
-    float footprint_pad = max(ellipse_half_extent.x, ellipse_half_extent.y) * 0.02;
-    float tile_pad = max(base_pad, footprint_pad);
-    vec2 padded_min = bbox_min - vec2(tile_pad);
-    vec2 padded_max = bbox_max + vec2(tile_pad);
-    int min_tile_x = int(floor(padded_min.x * inv_tile));
-    int max_tile_x = int(ceil(padded_max.x * inv_tile));
-    int min_tile_y = int(floor(padded_min.y * inv_tile));
-    int max_tile_y = int(ceil(padded_max.y * inv_tile));
-
-    ivec2 tile_extent = max(ivec2(params.tile_count) - ivec2(1), ivec2(0));
-    min_tile_x = clamp(min_tile_x, 0, tile_extent.x);
-    max_tile_x = clamp(max_tile_x, 0, tile_extent.x);
-    min_tile_y = clamp(min_tile_y, 0, tile_extent.y);
-    max_tile_y = clamp(max_tile_y, 0, tile_extent.y);
-
-    if (min_tile_x > max_tile_x || min_tile_y > max_tile_y) {
-        GS_DEBUG_INCREMENT(tile_extent_reject);
         return;
     }
 
@@ -1596,8 +1579,12 @@ void main() {
                     1.0 / full_opacity);
         }
     }
+    // The faded, post-effector peak is shared by COUNT and payload packing.
+    float base_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
+            size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 0.99);
+
     // A splat whose brightest pixel stays under the raster's threshold is not binned: the raster would shade none of its
-    // pixels (same peak, unorm8 half-step and fast-exp guard as the opacity-aware bound below), so the picture is unchanged.
+    // pixels (conservative precheck before the final packed support), so the picture is unchanged.
     {
         const float shaded_peak = clamp(max(g.opacity, deformation.opacity) * region_emissive_opacity.w * instance.params.x *
                 params.opacity_multiplier * size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 1.0);
@@ -1611,10 +1598,9 @@ void main() {
             return;
         }
     }
-    // The thinning's 1/keep and the rim can raise the peak above the base opacity that effective_sigma, the ellipse and the
-    // tile range were built from (opacity-aware bounds, above); the tightening below only shrinks them, so such a splat was
-    // cut at a tile edge (#1957 review). Widen them to the raised peak, with the same formula, before COUNT stores the
-    // footprint EMIT uses. A splat whose peak did not rise keeps its bounds bit for bit.
+#if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+    // Keep the existing receiver-grid eligibility and samples bit-for-bit
+    // in the source arithmetic. This legacy contour never bounds COUNT.
     if (gs_is_opacity_aware_culling_enabled() && subpixel_weight > 0.0) {
         const float opacity_product = max(max(g.opacity, deformation.opacity) * region_emissive_opacity.w * instance.params.x *
                 params.opacity_multiplier, 0.0);
@@ -1624,53 +1610,14 @@ void main() {
             const float widened_sigma = compute_opacity_aware_sigma(raised_peak, min(gs_get_visibility_threshold(), GS_RASTER_ALPHA_THRESHOLD),
                     max_sigma);
             if (widened_sigma > effective_sigma && effective_sigma > 0.0) {
-                ellipse_half_extent *= widened_sigma / effective_sigma;
                 ellipse_sigma2 = widened_sigma * widened_sigma;
-                bbox_min = screen_pos - ellipse_half_extent;
-                bbox_max = screen_pos + ellipse_half_extent;
-                footprint_pad = max(ellipse_half_extent.x, ellipse_half_extent.y) * 0.02;
-                tile_pad = max(base_pad, footprint_pad);
-                padded_min = bbox_min - vec2(tile_pad);
-                padded_max = bbox_max + vec2(tile_pad);
-                min_tile_x = clamp(int(floor(padded_min.x * inv_tile)), 0, tile_extent.x);
-                max_tile_x = clamp(int(ceil(padded_max.x * inv_tile)), 0, tile_extent.x);
-                min_tile_y = clamp(int(floor(padded_min.y * inv_tile)), 0, tile_extent.y);
-                max_tile_y = clamp(int(ceil(padded_max.y * inv_tile)), 0, tile_extent.y);
             }
         }
     }
-
-    // Item 8 (cut raw_total_records at COUNT/EMIT time). effective_sigma is derived from
-    // BASE opacity (pre-fade) for radius-consistency, so it OVER-bounds splats the raster
-    // fades down: the rendered peak alpha (base_opacity below, :~1147) folds in
-    // size/aspect/lens fades + the Mip-Splatting rescale. Tighten ellipse_sigma2 to the
-    // true rendered-peak contour so fewer (tile,splat) pairs enter the global sort (which
-    // is the #1 GPU cost). Finalized HERE in common code, strictly BEFORE the COUNT/EMIT
-    // #ifdef split, so both passes derive a bit-identical ellipse_sigma2 -> no emit-cursor
-    // mismatch (same invariant as the NaN-conic hoist above). Strict superset of the
-    // raster: raster_peak uses max(g.opacity, deformation.opacity) >= the rendered
-    // deformation.opacity, plus a +0.5/255 unorm8 requantization half-step, so no tile the
-    // raster shades >= threshold is ever dropped. All thresholds derive from
-    // GS_RASTER_ALPHA_THRESHOLD (no new magic number). Gated on opacity-aware culling so
-    // the max-conservative / fidelity-override path is an exact no-op.
     if (gs_is_opacity_aware_culling_enabled()) {
         float raster_peak_opacity = clamp(max(g.opacity, deformation.opacity) * region_emissive_opacity.w * instance.params.x *
                 params.opacity_multiplier * size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 1.0);
         raster_peak_opacity = min(raster_peak_opacity + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0);
-        // The rasterizer evaluates alpha with gs_exp_fast (Schraudolph bit-trick, no
-        // error-correcting offset; see platform_compat.glsl) BEFORE its threshold test,
-        // so pixels slightly outside the exact 1/255 contour can still shade. Widen the
-        // tightened contour by the approximation's TRUE overestimate bound so it stays a
-        // strict superset of what the raster shades: the linear-mantissa exp2 chord lies
-        // above the convex exact curve; the TRUE maximum relative over-estimate over a
-        // mantissa octave is ~+6.148% at fractional exponent f ~= 0.4427 (NOT the octave
-        // midpoint). Guard = 1.0625 (= +6.25%, exact in binary fp) covers it with only
-        // ~0.1% margin -- do NOT tighten the guard toward the old understated 6.066%
-        // figure or the cull stops being a strict superset and starts clipping. Shaded
-        // iff exact_alpha >= tau/(1+eps_max) -> derive the iso against
-        // that reduced threshold. Not a quality knob -- this is the raster's own exp
-        // approximation error bound, and it drops to exactly 1.0 when the precise exp()
-        // path is compiled (GS_SAFE_EXP).
 #if GS_FAST_EXP
         const float fast_exp_alpha_guard = 1.0625;
 #else
@@ -1680,9 +1627,25 @@ void main() {
                 GS_RASTER_ALPHA_THRESHOLD / fast_exp_alpha_guard, max_sigma);
         ellipse_sigma2 = min(ellipse_sigma2, tight_sigma * tight_sigma);
     }
+#endif
 
 #ifdef GS_TILE_GLOBAL_SORT_COUNT_PASS
     // Pass 1: count overlaps per tile (no keys/values emitted).
+#ifdef GS_PACKED_STAGE_DATA
+    conic.y = unpackHalf2x16(gs_pack_conic_y_and_index(conic.y, 0u)).x;
+#endif
+    float raster_q = gs_support_q(base_opacity, gs_get_lod_blend_factor(), gs_is_opacity_aware_culling_enabled());
+    if (raster_q < 0.0) {
+        GS_DEBUG_INCREMENT(radius_reject);
+        return;
+    }
+    ellipse_sigma2 = raster_q;
+    vec2 extent = gs_support_extent(conic, raster_q);
+    ivec2 last_tile = max(ivec2(params.tile_count) - ivec2(1), ivec2(0));
+    int min_tile_x = gs_support_tile(screen_pos.x, extent.x, -1.0, last_tile.x);
+    int max_tile_x = gs_support_tile(screen_pos.x, extent.x, 1.0, last_tile.x);
+    int min_tile_y = gs_support_tile(screen_pos.y, extent.y, -1.0, last_tile.y);
+    int max_tile_y = gs_support_tile(screen_pos.y, extent.y, 1.0, last_tile.y);
     // #1393: hand EMIT the exact footprint this loop counts with (see gs_store_binning_footprint).
     // The loop below uses the same local values, which round-trip the stored bits exactly.
     gs_store_binning_footprint(global_idx, screen_pos, conic, ellipse_sigma2, raw_min_radius_px,
@@ -1712,13 +1675,6 @@ void main() {
     }
     return;
 #endif
-
-    // Use the fade computed earlier for opacity; we already skipped if nearly invisible.
-    // alpha_rescale_proj is the Mip-Splatting companion to the low-pass cov2d dilation
-    // applied inside project_gaussian_2d. It is 1.0 for rows without
-    // GS_INSTANCE_FLAG_ANTIALIASED (#1173, #1737).
-    float base_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
-            size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 0.99);
 
     // Evaluate SH for view-dependent color using configurable band level.
     // #1063: the reference (Inria 3DGS computeColorFromSH, forward.cu) evaluates the basis with
