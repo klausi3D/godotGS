@@ -2080,12 +2080,18 @@ void GaussianSplatNodeRendererHelper::ensure_renderer() {
     owner._sync_gaussian_storage();
 }
 
+// The LOD switch is renderer-wide. With automatic object detail an asset without LOD keeps its splats by itself
+// (InstanceAssetRegistration::allows_object_detail), so its node must not switch the detail off for the other objects.
+static bool _renderer_lod_enabled(bool p_asset_lod_enabled) {
+    return p_asset_lod_enabled || gs::settings::get_automatic_object_detail(ProjectSettings::get_singleton());
+}
+
 uint64_t GaussianSplatNodeRendererHelper::_settings_key(bool p_renderer_shared, bool p_painterly_shared) const {
     const auto &lod = owner.lod_config;
     const auto &streaming = owner.streaming_config;
     const float reals[] = { owner.lod_bias, owner.max_render_distance, owner.edge_threshold, owner.stroke_opacity, owner.stroke_width,
         owner.temporal_blend, owner.debug_overlay_opacity, streaming.load_ahead_distance, lod.lod0_distance, lod.cull_distance };
-    const uint32_t flags = uint32_t(p_renderer_shared) | uint32_t(p_painterly_shared) << 1 | uint32_t(owner.asset_lod_enabled) << 2 |
+    const uint32_t flags = uint32_t(p_renderer_shared) | uint32_t(p_painterly_shared) << 1 | uint32_t(_renderer_lod_enabled(owner.asset_lod_enabled)) << 2 |
             uint32_t(owner.use_frustum_culling) << 3 | uint32_t(owner.asset_optimize_for_gpu) << 4 | uint32_t(owner.enable_painterly) << 5 |
             uint32_t(owner.runtime_preview_enabled) << 6 | uint32_t(streaming.enable_predictive_loading) << 7 |
             uint32_t(streaming.enable_adaptive_quality) << 8 | uint32_t(!p_painterly_shared && owner.painterly_material_push_pending) << 9;
@@ -2137,7 +2143,7 @@ void GaussianSplatNodeRendererHelper::apply_renderer_settings() {
         owner.renderer->set_max_splats(owner.max_splat_count);
     }
     // Use asset-level LOD setting from import metadata (defaults to true)
-    owner.renderer->set_lod_enabled(owner.asset_lod_enabled);
+    owner.renderer->set_lod_enabled(_renderer_lod_enabled(owner.asset_lod_enabled));
     owner.renderer->set_lod_bias(owner.lod_bias);
     owner.renderer->set_lod_max_distance(owner.max_render_distance);
     owner.renderer->set_frustum_culling(owner.use_frustum_culling);

@@ -88,6 +88,7 @@
     "rendering/gaussian_splatting/lighting/shadow_receiver_bias_min",
     "rendering/gaussian_splatting/lighting/shadow_receiver_bias_scale",
     "rendering/gaussian_splatting/lighting/shadow_strength",
+    "rendering/gaussian_splatting/lod/automatic_object_detail",
     "rendering/gaussian_splatting/lod/base_threshold",
     "rendering/gaussian_splatting/lod/bias",
     "rendering/gaussian_splatting/lod/blend_distance",

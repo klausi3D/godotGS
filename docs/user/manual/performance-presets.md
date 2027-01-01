@@ -15,11 +15,44 @@ These are the values the node requests before project limits apply.
 | Quality | 4,000,000 | 0.75 | Fine detail is missing and there is GPU headroom. |
 | Custom | Current value | Current value | Tune one control at a time. |
 
-The count is a limit that all splat objects in a view share. An object is drawn whole
-or not at all. When the limit is reached, the smallest objects on screen are left out.
-Their nodes show a warning in the scene tree with the numbers and the node that sets the
-limit, and the Output panel names them once. The preset does not set
+The count is a limit that all splat objects in a view share. By default the renderer
+keeps full object detail. It tries the largest objects on screen first and skips
+each object that does not fit in full. Each skipped node shows a warning in the
+scene tree with the numbers and the node that sets the limit. The Output panel
+names each skipped node once. The preset does not set
 **Max Render Distance** or guarantee a particular frame rate or memory use.
+
+## Automatic object detail
+
+If splat objects exceed the shared splat limit, try enabling
+`rendering/gaussian_splatting/lod/automatic_object_detail` in Project Settings.
+This option is off by default and requires LOD on the renderer.
+
+When packing the atlas, the renderer can merge nearby splats into a coarser
+representation of the entire object. Each registered instance sharing that atlas
+counts toward the limit, including copies outside the camera view. All cameras
+and shadows use the same level for each asset, so moving the camera closer
+will not restore fine detail. The renderer reserves enough splats for the
+world's coarsest complete view. It still skips an object if no complete level
+fits or if memory or tile overlap records run short.
+
+The setting reaches every object, also imports with the default preset Ultra and
+data from `set_splat_data()`. To keep one object at its original resolution,
+turn off **Enable LOD** in its import settings. 2D splats are never merged.
+Reducing the number of copies or raising the shared limit can restore detail.
+Repacking takes CPU time and can delay a frame, also each time a script changes
+the splats of an object. The source asset on disk and in the editor stays intact.
+
+In render stats, compare `hlod_instance_source_row_splats` with
+`hlod_instance_packed_row_splats`. Both count copies. The divisor
+`hlod_instance_detail_divisor` is the same for all objects: the smallest power
+of two that fits, from 2 up to 65,536. Objects look soft from about 8 on and
+lose their shape at much higher values, so check it. An object scanned together
+with wide surroundings in one file loses most of its detail already at 2. It is a target:
+a spatial merge may produce fewer splats. `hlod_instance_reduced_rows`
+counts affected copies. `hlod_instance_unmerged_chunks` counts chunks that
+could not be reduced, for example when their labels cannot be combined.
+Check the image and the refusal counters separately.
 
 ## When to Use Custom
 

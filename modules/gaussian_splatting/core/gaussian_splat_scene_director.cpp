@@ -1153,6 +1153,11 @@ Ref<GaussianSplatRenderer> GaussianSplatSceneDirector::RendererLifecycleOwner::r
 
 namespace {
 static bool _asset_requests_full_fidelity_runtime(const Ref<GaussianSplatAsset> &p_asset);
+
+// Only an import without LOD keeps every splat. Not the full fidelity below: that is what the default import (Ultra) asks for.
+static bool _allows_object_detail(const Ref<GaussianSplatAsset> &p_asset) {
+	return bool(p_asset->get_import_metadata().get("enable_lod", true));
+}
 }
 
 bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianSplatAsset> &p_asset, uint64_t p_asset_id) {
@@ -1181,6 +1186,7 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 		new_record.payload_version = payload_version;
 		new_record.refcount = 1;
 		new_record.full_fidelity = _asset_requests_full_fidelity_runtime(p_asset);
+		new_record.allows_object_detail = _allows_object_detail(p_asset);
 		asset_records.insert(p_asset_id, new_record);
 		_bump_instance_generation(instance_generation);
 		bump_asset_generation();
@@ -1204,6 +1210,11 @@ bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<Gaussian
 		return false;
 	}
 	record->full_fidelity = _asset_requests_full_fidelity_runtime(p_asset); // The metadata can change without a new version.
+	const bool detail = _allows_object_detail(p_asset);
+	if (record->allows_object_detail != detail) {
+		record->allows_object_detail = detail;
+		bump_asset_generation();
+	}
 	uint32_t edited_version = 0;
 #ifdef TOOLS_ENABLED
 	edited_version = p_asset->get_edited_version();
@@ -3913,6 +3924,7 @@ void GaussianSplatSceneDirector::collect_registered_assets_for_renderer(const Ga
 		entry.data = E.value.data;
 		entry.edited_version = E.value.edited_version;
 		entry.requests_full_fidelity_runtime = E.value.full_fidelity;
+		entry.allows_object_detail = E.value.allows_object_detail;
 		out.push_back(entry);
 	}
 }

@@ -496,8 +496,12 @@ void GaussianSplatRenderer::set_lod_enabled(bool p_enabled) {
 void GaussianSplatRenderer::_set_lod_enabled_on_render_thread(uint64_t p_request_id, bool p_enabled) {
 	auto &state = get_resource_state();
 	String reason;
+	// Switching off LOD also restores a reduced object atlas. Keep drawing
+	// the current level if full resolution cannot be admitted beside it.
+	const bool restore = state.hlod_instance_region.detail_divisor != 1;
 	if (!p_enabled && !state.hlod_budget_applying_contract &&
-			!hlod_validate_splat_budget(uint64_t(MAX(1, get_max_splats())), false, reason)) {
+			(restore ? hlod_admit_max_splats(get_max_splats(), false, reason) == MaxSplatsAdmission::REFUSED
+					 : !hlod_validate_splat_budget(uint64_t(MAX(1, get_max_splats())), false, reason))) {
 		note_max_splats_refusal(get_max_splats(), "lod_off:" + reason);
 		hlod_arm_refusal_latch(true);
 		last_refused_lod_off.store(true, std::memory_order_release);

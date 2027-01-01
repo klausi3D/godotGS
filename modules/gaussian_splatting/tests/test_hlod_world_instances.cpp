@@ -47,6 +47,167 @@ using namespace gs_hlod_bundle;
 		} \
 	} while (0)
 
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail charges per copy and restores the original level") {
+	InstanceAsset assets[1];
+	assets[0].detail_source = { 50000, 10, true };
+	gs_object_detail::Budget budget;
+	budget.rows = object_share_splats(500000, false);
+	budget.atlas = 50000;
+	CHECK(gs_object_detail::choose(assets, budget) == 1);
+	assets[0].detail_source.copies = 11;
+	CHECK(gs_object_detail::choose(assets, budget) == 2);
+	assets[0].detail_source.copies = 30;
+	CHECK(gs_object_detail::choose(assets, budget) == 4);
+	assets[0].detail_source.copies = 10;
+	CHECK(gs_object_detail::choose(assets, budget) == 1);
+	budget.rows = object_share_splats(500000, true, 1);
+	CHECK(gs_object_detail::choose(assets, budget) == 2);
+	budget.atlas = 24999;
+	CHECK(gs_object_detail::choose(assets, budget) == 4);
+	CHECK(gs_object_detail::choose(assets, {}) == 1);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail protects fixed objects and short chunks") {
+	InstanceAsset assets[2];
+	assets[0].detail_source = { 65537, 2, true };
+	assets[1].detail_source = { 100, 1, false };
+	gs_object_detail::Budget budget;
+	budget.rows = 2 * 32769 + 100;
+	CHECK(gs_object_detail::choose(assets, budget) == 2);
+	--budget.rows;
+	CHECK(gs_object_detail::choose(assets, budget) == 4);
+	budget.rows = 104;
+	CHECK(gs_object_detail::choose(assets, budget) == 65536);
+	budget.rows = 103;
+	CHECK(gs_object_detail::choose(assets, budget) == 1); // No complete level fits. Ordinary refusal applies.
+	budget.rows = UINT64_MAX;
+	budget.atlas = 101;
+	CHECK(gs_object_detail::choose(assets, budget) == 1);
+	budget.atlas = 102;
+	CHECK(gs_object_detail::choose(assets, budget) == 65536);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail preserves both ends, semantics and higher SH") {
+	LocalVector<Gaussian> points;
+	LocalVector<Vector3> sh;
+	for (int i = 0; i < 4; ++i) {
+		Gaussian g;
+		g.position = Vector3(i < 2 ? -1 : 1, 0, 0);
+		g.scale = Vector3(0.01, 0.01, 0.01);
+		g.opacity = 0.5f;
+		g.semantic = gaussian_pack_semantic(i < 2 ? 1 : 2, 0);
+		points.push_back(g);
+		sh.push_back(g.position);
+	}
+	const AABB bounds(Vector3(-2, -1, -1), Vector3(4, 2, 2));
+	CHECK(gs_object_detail::reduce(points, sh, 2, bounds, 2) == ERR_INVALID_DATA);
+	CHECK(gs_object_detail::reduce(points, sh, 1, bounds, 4) == ERR_INVALID_DATA); // Two labels cannot merge to one.
+	GS_NEED(points.size() == 4 && sh.size() == 4);
+	GS_NEED(gs_object_detail::reduce(points, sh, 1, bounds, 2) == OK);
+	GS_NEED(points.size() == 2 && sh.size() == 2);
+	CHECK(points[0].position.x * points[1].position.x < 0);
+	for (uint32_t i = 0; i < 2; ++i) {
+		CHECK(gaussian_semantic_region(points[i].semantic) == (points[i].position.x < 0 ? 1 : 2));
+		CHECK(sh[i].is_equal_approx(points[i].position));
+	}
+}
+
+// A ball of 1 m with p_far splats on a sphere of p_reach around it, in random order.
+static LocalVector<Gaussian> ball_with_strays(uint32_t p_count, uint32_t p_far, float p_reach) {
+	RandomPCG random(7);
+	LocalVector<Gaussian> points;
+	for (uint32_t i = 0; i < p_count; ++i) {
+		Vector3 direction;
+		do { direction = Vector3(random.randf() * 2 - 1, random.randf() * 2 - 1, random.randf() * 2 - 1); } while (direction.length_squared() > 1 || direction.length_squared() < 0.01);
+		Gaussian g;
+		g.position = direction.normalized() * (i < p_far ? p_reach : 1.0f);
+		g.scale = Vector3(0.006, 0.006, 0.006);
+		g.opacity = 0.9f;
+		points.push_back(g);
+	}
+	return points;
+}
+
+static AABB bounds_of_points(const LocalVector<Gaussian> &p_points) {
+	AABB bounds(p_points[0].position, Vector3());
+	for (const Gaussian &g : p_points) { bounds.expand_to(g.position); }
+	return bounds;
+}
+
+// #2046: one splat far away stretches the box of a chunk. The cells follow the splats, not the box, so the chunk keeps about
+// as many as it may have. This checks the number alone. One cell size serves the whole chunk, so where wide surroundings hold
+// half of the splats (25,000 at 40 m) they use up the number: the ball in the middle keeps a few
+// hundred of its 25,000. That is a known limit.
+// Mutation: start the cells at a share of the box and only let them grow. Red: 470 of 25,000 at 50 m.
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail keeps about as many splats as allowed when some lie far away") {
+	struct Case { uint32_t count, far; float reach; };
+	for (const Case &c : { Case{ 50000, 0, 1 }, Case{ 50000, 5, 10 }, Case{ 50000, 5, 50 }, Case{ 50000, 5, 100 }, Case{ 50000, 1, 10000 }, Case{ 50000, 25000, 40 }, Case{ 65536, 5, 100 } }) {
+		for (uint32_t divisor : { 2u, 8u, 64u }) {
+			LocalVector<Gaussian> points = ball_with_strays(c.count, c.far, c.reach);
+			LocalVector<Vector3> sh;
+			const uint32_t goal = gs_object_detail::target(c.count, divisor);
+			GS_NEED(gs_object_detail::reduce(points, sh, 0, bounds_of_points(points), divisor) == OK);
+			CHECK_MESSAGE(points.size() <= goal, c.count, " splats, ", c.far, " at ", c.reach, " m, divisor ", divisor, ": ", points.size(), " of ", goal);
+			CHECK_MESSAGE(points.size() >= goal * 4 / 5, c.count, " splats, ", c.far, " at ", c.reach, " m, divisor ", divisor, ": ", points.size(), " of ", goal);
+		}
+	}
+	// So far away that the finest grid of the merge (2^21 cells along an axis) is coarser than asked for: fewer splats, no refusal.
+	LocalVector<Gaussian> points = ball_with_strays(50000, 1, 1.0e7f);
+	LocalVector<Vector3> sh;
+	GS_NEED(gs_object_detail::reduce(points, sh, 0, bounds_of_points(points), 2) == OK);
+	CHECK(points.size() > 1);
+	CHECK(points.size() <= 25000);
+}
+
+// Mutation: order positions that are not finite too. Red: the order is not the one of the file.
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail splits an object of several chunks by place, but not with a position that is not finite") {
+	static constexpr uint32_t COUNT = gs_chunk::CHUNK_SIZE * 2 + 1000;
+	Vector<Vector3> positions;
+	positions.resize(COUNT);
+	for (uint32_t i = 0; i < COUNT; ++i) { positions.write[i] = Vector3(float((uint64_t(i) * 48271) % COUNT), 0, 0); }
+	Vector<uint32_t> order;
+	GS_NEED(gs_object_detail::order_by_place(positions, order));
+	GS_NEED(uint32_t(order.size()) == COUNT);
+	LocalVector<uint8_t> seen;
+	seen.resize(COUNT);
+	for (uint8_t &s : seen) { s = 0; }
+	uint32_t misplaced = 0;
+	for (uint32_t i = 0; i < COUNT; ++i) {
+		++seen[order[i]];
+		misplaced += uint32_t(uint32_t(positions[order[i]].x) / gs_chunk::CHUNK_SIZE != i / gs_chunk::CHUNK_SIZE);
+	}
+	CHECK(misplaced == 0);
+	uint32_t once = 0;
+	for (uint8_t s : seen) { once += uint32_t(s == 1); }
+	CHECK(once == COUNT);
+	for (float bad : { float(NAN), float(INFINITY) }) {
+		positions.write[70000].x = bad;
+		GS_NEED(gs_object_detail::order_by_place(positions, order));
+		uint32_t moved = 0;
+		for (uint32_t i = 0; i < COUNT; ++i) { moved += uint32_t(order[i] != i); }
+		CHECK(moved == 0);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail cannot reuse another level at the same revision") {
+	InstanceRegion old;
+	InstanceAsset asset;
+	asset.asset_id = 11;
+	asset.data_id = 42;
+	asset.detail_source = { 4, 1, true };
+	asset.splat_count = 2;
+	old.assets.push_back(asset);
+	old.detail_divisor = 2;
+	InstanceRegion candidate = old;
+	LocalVector<uint64_t> held;
+	CHECK(can_reuse_instance_region(old, candidate, held));
+	candidate.detail_divisor = 1;
+	CHECK_FALSE(can_reuse_instance_region(old, candidate, held));
+	candidate.detail_divisor = 2;
+	candidate.assets[0].detail_source.eligible = false;
+	CHECK_FALSE(can_reuse_instance_region(old, candidate, held));
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a pool is priced again only for a real step of free room") {
 	using gs_hlod_budget::pool_room_grew;
 	static constexpr uint64_t G = 1000;

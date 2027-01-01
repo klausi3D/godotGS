@@ -110,8 +110,8 @@ A default is shown as the C++ expression passed at registration (for example a n
 
 | Coverage | Count |
 | --- | ---: |
-| Keys in the manifest | 157 |
-| Registered by the module at startup | 148 |
+| Keys in the manifest | 158 |
+| Registered by the module at startup | 149 |
 | Read by the module but not registered | 6 |
 | Deprecated aliases (read only, never registered) | 3 |
 
@@ -878,6 +878,11 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
     </tr>
   </thead>
   <tbody>
+    <tr>
+      <td><pre><code>rendering/gaussian_splatting/lod/automatic_object_detail</code></pre></td>
+      <td><pre><code>false</code></pre></td>
+      <td><pre><code>modules/gaussian_splatting/lod/lod_config.cpp</code></pre></td>
+    </tr>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/lod/base_threshold</code></pre></td>
       <td><pre><code>-1.0f</code></pre></td>
