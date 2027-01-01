@@ -6820,7 +6820,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     const auto beside_brake = [&](BrakeCause p_cause, bool p_allow_hold = true, bool p_allow_objects_only = true) {
         if (rebuild_beside) {
             const bool memory = p_cause == BrakeCause::CANDIDATE_MEMORY_LIMIT || p_cause == BrakeCause::EXISTING_ATLAS_LIMIT;
-            if (asset_set_rebuild && memory && !reuse_prepared_rows &&
+            // #2048: also where a hidden object holds the room. It goes next, and the new objects are tried again.
+            const bool hidden_in_the_way = p_cause == BrakeCause::STREAM_ATLAS_NO_LEDGER_SHARE && state.hlod_instance_region.unused_assets != 0;
+            if (asset_set_rebuild && (memory || hidden_in_the_way) && !reuse_prepared_rows &&
                     hlod_refuse_new_objects(this, director, instance_payload.region, rows.asset_ids, row_keys,
                             gs_hlod_budget::INSTANCE_OVER_ROUTE_BUDGET) &&
                     gs_hlod_bundle::can_reuse_instance_region(state.hlod_instance_region, instance_payload.region, state.hlod_admission_refused_assets) &&

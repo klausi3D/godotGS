@@ -5235,7 +5235,7 @@ struct HiddenObjectStage {
 	bool hide_large(uint32_t p_splats) {
 		if (!large) { large = add(p_splats); }
 		large->set_visible(true);
-		if (!settle([&]() { return state().hlod_instance_region.assets.size() == 2; }).ready()) { return false; }
+		if (!settle([&]() { return state().hlod_instance_region.records >= p_splats + 4u && !state().hlod_instance_region.unused_assets; }).ready()) { return false; }
 		large->set_visible(false);
 		const bool hidden = settle([&]() { return state().hlod_instance_region.unused_records == p_splats; }).ready();
 		count_from_here();
@@ -5255,9 +5255,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	GS_ROUTE_BUDGET_PREAMBLE();
 	constexpr uint32_t LARGE = 100000;
 	for (const String &trigger : { String("device guard"), String("device guard, light first"), String("overlap storage"), String("larger view") }) {
-		HiddenObjectStage stage(target, dense_wall_world(4096, 0.06f));
+		// The storage starts with what the world needs at most: next to nothing where it has to grow.
+		HiddenObjectStage stage(target, trigger == "overlap storage" ? wall_world() : dense_wall_world(4096, 0.06f));
 		if (stage.renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
 		const auto &state = stage.state();
+		if (trigger == "overlap storage") {
+			stage.added = stage.add(20000);
+			if (!stage.settle([&]() { return state.hlod_instance_region.assets.size() == 2; }).ready()) { FAIL("premise: ", state.hlod_reason); continue; }
+		}
 		if (!stage.hide_large(LARGE)) { FAIL(trigger, ": premise: the large object is not hidden beside a whole world (", state.hlod_reason, ")"); continue; }
 		const uint64_t builds = state.hlod_bundle_builds, packed = stage.packed_bytes();
 		const auto gone = [&]() { return state.hlod_instance_region.unused_assets == 0; };
@@ -5286,7 +5291,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 			const uint32_t storage = stage.renderer->get_tile_renderer()->get_allocated_overlap_capacity();
 			const uint64_t limit = state.hlod_route_ledger.total() + packed + 65536;
 			stage.renderer->test_set_hlod_route_limit_override(int64_t(limit));
-			stage.view.scene.cam_transform.origin = Vector3(0, -0.5f, -3.0f);
+			stage.added->set_scale(Vector3(40, 40, 40)); // Each of its splats now covers many tiles.
 			const auto settled = stage.settle(gone);
 			CHECK_MESSAGE(settled.ready(), trigger, ": unused ", state.hlod_instance_region.unused_records, ", storage ", storage, " -> ",
 					stage.renderer->get_tile_renderer()->get_allocated_overlap_capacity(), " ", settled.describe());
@@ -5342,12 +5347,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		const uint64_t mid = lo + (hi - lo) / 2;
 		(probe_kind(renderer, snapshot, mid) == WorldAdmission::REFUSED ? lo : hi) = mid;
 	}
-	renderer->test_set_hlod_route_limit_override(int64_t(hi));
+	renderer->test_set_hlod_route_limit_override(0);
 	const uint32_t splats = uint32_t(hi / gs_hlod_bundle::UNUSED_ASSETS_SHARE / sizeof(PackedGaussian)) - 1u;
 	stage.large = stage.add(splats);
 	if (!stage.settle([&]() { return state.hlod_instance_region.assets.size() == 2; }).ready()) { FAIL("premise: the large object does not draw: ", state.hlod_reason); return; }
-	CHECK_MESSAGE(renderer->admit_hlod_world(snapshot, renderer->get_max_splats()).kind == WorldAdmission::REFUSED, "premise: the world fits beside the drawn object");
+	CHECK_MESSAGE(probe_kind(renderer, snapshot, hi) == WorldAdmission::REFUSED, "premise: the world fits beside the drawn object");
+	renderer->test_set_hlod_route_limit_override(0);
 	if (!stage.hide_large(splats)) { FAIL("premise: not hidden: ", state.hlod_reason, ", unused ", state.hlod_instance_region.unused_records); return; }
+	renderer->test_set_hlod_route_limit_override(int64_t(hi));
 	stage.scene.world_node->set_world(next);
 	CHECK_MESSAGE(state.hlod_snapshot.is_valid(), state.hlod_world_admission_last_refusal);
 	CHECK_MESSAGE(state.hlod_world_admission != WorldAdmission::REFUSED, state.hlod_world_admission_last_refusal);
