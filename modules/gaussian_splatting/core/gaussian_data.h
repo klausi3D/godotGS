@@ -837,6 +837,7 @@ public:
     using SaveSnapshotTestHook = void (*)(void *, SaveSnapshotTestCheckpoint);
     SaveSnapshotTestHook save_snapshot_test_hook = nullptr;
     void *save_snapshot_test_userdata = nullptr;
+    mutable std::atomic<uint32_t> test_aabb_scans{ 0 }; // How often every splat was read for the bounds.
 #endif
 
     // On failure, the previous caller-owned snapshot remains unchanged.
