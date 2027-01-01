@@ -5435,7 +5435,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	bool uploaded = false, refused = false, hidden = true;
 	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
 		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
-		if (!uploaded) { hidden = state.hlod_instance_region.unused_records == LARGE; }
+		if (!uploaded && !refused) { hidden = state.hlod_instance_region.unused_records == LARGE; }
 		uploaded = uploaded || state.hlod_incoming.atlas.owned_count != 0;
 		refused = refused || stage.renderer->get_incoming_world_state() == GaussianSplatRenderer::IncomingWorldState::REFUSED;
 		stage.frame();
