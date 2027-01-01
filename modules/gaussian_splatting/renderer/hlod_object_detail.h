@@ -3,7 +3,9 @@
 
 #include "../core/gaussian_splat_hlod_merge.h"
 #include "../core/gs_chunk_constants.h"
+#include "../core/gs_vector_alloc.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -55,6 +57,35 @@ inline bool finite_payload(const LocalVector<Gaussian> &p_points, const LocalVec
 	for (const Vector3 &v : p_sh) {
 		if (!v.is_finite()) { return false; }
 	}
+	return true;
+}
+
+// Halves the p_count splats of p_chunks chunks along the longest side until each chunk is one place.
+inline void split_by_place(const Vector3 *p_positions, uint32_t *p_order, uint32_t p_count, uint32_t p_chunks) {
+	if (p_chunks < 2) { return; }
+	const uint32_t middle = p_chunks / 2 * gs_chunk::CHUNK_SIZE;
+	AABB box(p_positions[p_order[0]], Vector3());
+	for (uint32_t i = 0; i < p_count; ++i) { box.expand_to(p_positions[p_order[i]]); }
+	const int axis = box.size.max_axis_index();
+	std::nth_element(p_order, p_order + middle, p_order + p_count, [&](uint32_t a, uint32_t b) {
+		return p_positions[a][axis] < p_positions[b][axis] || (p_positions[a][axis] == p_positions[b][axis] && a < b);
+	});
+	split_by_place(p_positions, p_order, middle, p_chunks / 2);
+	split_by_place(p_positions, p_order + middle, p_count - middle, p_chunks - p_chunks / 2);
+}
+
+// The order in which full chunks (only the last one is shorter) hold the splats by place. A position that is not finite has no
+// place, and std::nth_element needs an order of all of them: then the order of the file stays, and reduce() refuses that chunk.
+inline bool order_by_place(const Vector<Vector3> &p_positions, Vector<uint32_t> &r_order) {
+	const uint32_t count = p_positions.size();
+	if (!gs_resize_or_fail(r_order, int64_t(count), "HLOD instance merge order")) { return false; }
+	uint32_t *order = r_order.ptrw();
+	bool finite = true;
+	for (uint32_t i = 0; i < count; ++i) {
+		order[i] = i;
+		finite = finite && p_positions[i].is_finite();
+	}
+	if (finite) { split_by_place(p_positions.ptr(), order, count, target(count, gs_chunk::CHUNK_SIZE)); }
 	return true;
 }
 

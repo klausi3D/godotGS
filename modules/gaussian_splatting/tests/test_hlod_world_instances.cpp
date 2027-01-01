@@ -134,9 +134,12 @@ static AABB bounds_of_points(const LocalVector<Gaussian> &p_points) {
 	return bounds;
 }
 
-// #2046: one splat far away stretches the box of a chunk. The cells follow the splats, not the box, so the object keeps about
-// as many as it may have. Mutation: start the cells at a share of the box and only let them grow. Red: 470 of 25,000 at 50 m.
-TEST_CASE("[GaussianSplatting][HLOD] automatic object detail keeps its splats when a few lie far away") {
+// #2046: one splat far away stretches the box of a chunk. The cells follow the splats, not the box, so the chunk keeps about
+// as many as it may have. This checks the number alone. One cell size serves the whole chunk, so where wide surroundings hold
+// half of the splats (25,000 at 40 m) they use up the number: the ball in the middle keeps a few
+// hundred of its 25,000. That is a known limit.
+// Mutation: start the cells at a share of the box and only let them grow. Red: 470 of 25,000 at 50 m.
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail keeps about as many splats as allowed when some lie far away") {
 	struct Case { uint32_t count, far; float reach; };
 	for (const Case &c : { Case{ 50000, 0, 1 }, Case{ 50000, 5, 10 }, Case{ 50000, 5, 50 }, Case{ 50000, 5, 100 }, Case{ 50000, 1, 10000 }, Case{ 50000, 25000, 40 }, Case{ 65536, 5, 100 } }) {
 		for (uint32_t divisor : { 2u, 8u, 64u }) {
@@ -154,6 +157,36 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic object detail keeps its splats wh
 	GS_NEED(gs_object_detail::reduce(points, sh, 0, bounds_of_points(points), 2) == OK);
 	CHECK(points.size() > 1);
 	CHECK(points.size() <= 25000);
+}
+
+// Mutation: order positions that are not finite too. Red: the order is not the one of the file.
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail splits an object of several chunks by place, but not with a position that is not finite") {
+	static constexpr uint32_t COUNT = gs_chunk::CHUNK_SIZE * 2 + 1000;
+	Vector<Vector3> positions;
+	positions.resize(COUNT);
+	for (uint32_t i = 0; i < COUNT; ++i) { positions.write[i] = Vector3(float((uint64_t(i) * 48271) % COUNT), 0, 0); }
+	Vector<uint32_t> order;
+	GS_NEED(gs_object_detail::order_by_place(positions, order));
+	GS_NEED(uint32_t(order.size()) == COUNT);
+	LocalVector<uint8_t> seen;
+	seen.resize(COUNT);
+	for (uint8_t &s : seen) { s = 0; }
+	uint32_t misplaced = 0;
+	for (uint32_t i = 0; i < COUNT; ++i) {
+		++seen[order[i]];
+		misplaced += uint32_t(uint32_t(positions[order[i]].x) / gs_chunk::CHUNK_SIZE != i / gs_chunk::CHUNK_SIZE);
+	}
+	CHECK(misplaced == 0);
+	uint32_t once = 0;
+	for (uint8_t s : seen) { once += uint32_t(s == 1); }
+	CHECK(once == COUNT);
+	for (float bad : { float(NAN), float(INFINITY) }) {
+		positions.write[70000].x = bad;
+		GS_NEED(gs_object_detail::order_by_place(positions, order));
+		uint32_t moved = 0;
+		for (uint32_t i = 0; i < COUNT; ++i) { moved += uint32_t(order[i] != i); }
+		CHECK(moved == 0);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] automatic object detail cannot reuse another level at the same revision") {
