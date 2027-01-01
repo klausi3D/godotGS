@@ -977,6 +977,26 @@ class LargeSplatListNumerics(unittest.TestCase):
         self.assertEqual(int(large.used), (128 << 19) + 128 * 2040)
         self.assertEqual(int(large.groups[0]), 1020)
 
+    def _missed(self, code):
+        """Blocks of a full list, written by EMIT, that the search gives to the wrong entry: the first and last of every 5th."""
+        program = glsl.GlslProgram(code, self.defines | {"GS_TILE_GLOBAL_SORT_COUNT_PASS": "1"})
+        cells, emitted = int(self.defines["GS_LARGE_SPLAT_ENTRIES"]), int(self.defines["GS_LARGE_SPLAT_EMITTED"].rstrip("u"), 16)
+        order = random.Random(4096)
+        starts = [0]
+        for _ in range(cells):
+            starts.append(starts[-1] + order.randrange(1, 64))
+        program.namespace["large_splats"] = SimpleNamespace(entries=[SimpleNamespace(block_start=glsl.U32(x | emitted)) for x in starts[:-1]])
+        find = program.fn("gs_find_large_splat")
+        return [(entry, block) for entry in sorted({*range(0, cells, 5), cells - 1}) for block in (starts[entry], starts[entry + 1] - 1)
+                if int(find(glsl.U32(block), glsl.U32(cells))) != entry]
+
+    def test_the_search_finds_every_entry_of_a_full_list(self):
+        self.assertEqual(self._missed(self.code), [])
+        for right, wrong in (("i < 13u", "i < 11u"), (".block_start & GS_LARGE_SPLAT_BLOCK_MASK) <= block", ".block_start) <= block")):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(self.code.count(right), 1)
+                self.assertNotEqual(self._missed(self.code.replace(right, wrong)), [])
+
     def test_entry_and_first_block_from_two_counters_would_be_caught(self):
         broken = self.code.replace("    if (atomicAdd_entry_count(1u) >= entry_capacity) {", "    uint ticket = atomicAdd_entry_count(1u);\n    if (ticket >= entry_capacity) {")
         broken = broken.replace("    entry = slot >> GS_LARGE_SPLAT_BLOCK_BITS;", "    entry = ticket;")
