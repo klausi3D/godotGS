@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Automatic detail for static splat objects** is available as an opt-in project setting.
+- **Automatic detail for splat objects** is available as an opt-in project setting.
   When copies exceed the shared splat limit, the renderer can merge nearby splats
   across each object to keep more copies visible. The source stays intact.
   See [Performance presets](docs/user/manual/performance-presets.md).

@@ -23,6 +23,7 @@
 #include "../io/gaussian_splat_world_io.h"
 #ifdef TOOLS_ENABLED
 #include "../io/resource_importer_gsplatworld.h"
+#include "../io/resource_importer_ply.h"
 #endif
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
@@ -37,9 +38,11 @@
 #include "gs_test_real_frame.h"
 #include "gs_test_route_render.h"
 #include "gs_test_storage_fixture.h"
+#include "synthetic_ply_writer.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
 #include "core/io/dir_access.h"
+#include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
@@ -568,20 +571,22 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	memdelete(second);
 }
 
+struct DetailSetting {
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	StringName key = "rendering/gaussian_splatting/lod/automatic_object_detail";
+	bool had = settings->has_setting(key);
+	Variant previous = had ? settings->get_setting(key) : Variant();
+	~DetailSetting() {
+		if (had) { settings->set_setting(key, previous); } else { settings->clear(key); }
+	}
+};
+
 // #2035: keep the original data and check a real draw after each cap transition.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: object detail restores the source after pressure") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	ProjectSettings *ps = ProjectSettings::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
-	struct DetailSetting {
-		ProjectSettings *settings = ProjectSettings::get_singleton();
-		StringName key = "rendering/gaussian_splatting/lod/automatic_object_detail";
-		bool had = settings->has_setting(key);
-		Variant previous = had ? settings->get_setting(key) : Variant();
-		~DetailSetting() {
-			if (had) { settings->set_setting(key, previous); } else { settings->clear(key); }
-		}
-	} detail;
+	DetailSetting detail;
 	ps->set_setting(detail.key, true);
 	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
 	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
@@ -708,6 +713,126 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	});
 	CHECK_MESSAGE(restored.ready(), state.hlod_reason, " ", restored.describe());
 }
+
+#ifdef TOOLS_ENABLED
+// #2046: a file imported with the default options asks for all its splats, and set_splat_data() makes a dynamic asset. The
+// setting reaches both. Only an import without LOD keeps every splat, so the limit leaves it out.
+// Mutation: ask for a static asset or for no full fidelity in _allows_object_detail(), or hand the asset's LOD flag to the
+// renderer as it is. Red: the object is not drawn.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: object detail reaches an imported file and script data, and an import without LOD keeps every splat") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_detail_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct Files {
+		String stem;
+		~Files() {
+			for (const char *end : { ".ply", ".gsplatcache", "_default.res", "_no_lod.res" }) { DirAccess::remove_absolute(stem + end); }
+		}
+	} files{ stem };
+	LocalVector<Gaussian> splats;
+	PackedVector3Array positions, scales;
+	PackedColorArray colors;
+	PackedFloat32Array opacities;
+	TypedArray<Quaternion> rotations;
+	for (int i = 0; i < 1200; ++i) {
+		Gaussian g;
+		g.position = Vector3(0.1f * float(i % 8), 0.01f * float(i / 8), 0.0f);
+		g.scale = Vector3(0.05f, 0.05f, 0.05f);
+		g.rotation = Quaternion();
+		g.opacity = 0.9f;
+		g.sh_dc = Color(0.25f, 0.25f, 0.25f, 1.0f);
+		splats.push_back(g);
+		if (i < 1100) { // Another number than the file has, so the frames below cannot mistake one for the other.
+			positions.push_back(g.position);
+			scales.push_back(g.scale);
+			colors.push_back(Color(1, 1, 1));
+			opacities.push_back(g.opacity);
+			rotations.push_back(g.rotation);
+		}
+	}
+	if (!TestGaussianSplatting::write_gaussian_ply(stem + ".ply", splats, false, false)) { FAIL("the source file could not be written"); return; }
+	const auto imported = [&](const char *p_name, bool p_lod) {
+		Ref<ResourceImporterPLY> importer;
+		importer.instantiate();
+		List<ResourceImporter::ImportOption> defaults;
+		importer->get_import_options(stem + ".ply", &defaults, 0);
+		HashMap<StringName, Variant> options;
+		for (const ResourceImporter::ImportOption &option : defaults) { options[option.option.name] = option.default_value; }
+		if (!p_lod) { options["quality/enable_lod"] = false; }
+		Variant metadata;
+		if (importer->import(ResourceUID::INVALID_ID, stem + ".ply", stem + p_name, options, nullptr, nullptr, &metadata) != OK) { return Ref<GaussianSplatAsset>(); }
+		return Ref<GaussianSplatAsset>(ResourceLoader::load(stem + p_name + ".res", "", ResourceFormatLoader::CACHE_MODE_IGNORE));
+	};
+	const Ref<GaussianSplatAsset> file = imported("_default", true);
+	const Ref<GaussianSplatAsset> no_lod = imported("_no_lod", false);
+	if (file.is_null() || no_lod.is_null()) { FAIL("the import failed"); return; }
+	// The premise: this is the import that asks for all splats.
+	CHECK(file->get_import_quality_preset() == String("ultra"));
+	CHECK(int(file->get_import_metadata().get("max_splats", -1)) == 0);
+
+	DetailSetting detail;
+	ps->set_setting(detail.key, false);
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const auto frame = [&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		scene.object->process_gaussian_render();
+	};
+	const auto left_out = [&](const String &p_what) {
+		const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
+			frame();
+			return String(" | ").join(scene.object->get_configuration_warnings()).contains("need 1200 splats, and the limit is 1000");
+		});
+		CHECK_MESSAGE(refused.ready(), p_what, ": not left out, divisor ", state.hlod_instance_region.detail_divisor, " ", refused.describe());
+	};
+	const auto drawn_coarser = [&](const String &p_what, uint32_t p_splats, uint32_t p_objects, uint32_t p_most_records) {
+		const auto drawn = TestGaussianSplatting::gs_pump_until([&]() {
+			frame();
+			return state.hlod_frame_active && state.hlod_instance_region.detail_divisor == 2 && state.hlod_instance_admitted_objects == p_objects &&
+					state.hlod_instance_region.source_row_splats == p_splats;
+		});
+		if (!drawn.ready()) { FAIL_CHECK(p_what, ": not drawn, reason ", state.hlod_reason, ", divisor ", state.hlod_instance_region.detail_divisor, ", splats ", state.hlod_instance_region.source_row_splats, ", LOD ", renderer->get_lod_enabled(), " ", drawn.describe()); return; }
+		if (!target.clear_to_black()) { FAIL_CHECK("the present target could not be cleared"); return; }
+		frame();
+		CHECK_MESSAGE(target.count_lit_pixels() > 0, p_what);
+		CHECK_MESSAGE(state.hlod_instance_region.records <= p_most_records, p_what);
+		CHECK_MESSAGE(state.hlod_instance_region.detail_unmerged_chunks == 0, p_what);
+		CHECK_MESSAGE(state.hlod_instance_refused_objects == 0, p_what);
+	};
+	scene.object->set_quality_preset(GaussianSplatNode3D::QUALITY_CUSTOM);
+	scene.object->set_max_splat_count(1000);
+	scene.object->set_splat_asset(file);
+	left_out("imported file, setting off");
+	ps->set_setting(detail.key, true);
+	drawn_coarser("imported file", 1200, 1, 600);
+	scene.object->set_splat_asset(no_lod);
+	left_out("import without LOD");
+	// It switches nothing off for the other objects, although its node sets the renderer up.
+	GaussianSplatNode3D *second = memnew(GaussianSplatNode3D);
+	second->set_splat_asset(file);
+	second->set_position(Vector3(-0.75f, 0.0f, -4.0f));
+	scene.tree->get_root()->add_child(second);
+	scene.object->set_max_splat_count(1800);
+	drawn_coarser("imported file beside an import without LOD", 2400, 2, 1800);
+	CHECK(state.hlod_instance_region.reduced_rows == 1);
+	scene.tree->get_root()->remove_child(second);
+	memdelete(second);
+	scene.object->set_max_splat_count(1000);
+	scene.object->set_splat_data(positions, colors, scales, opacities, rotations);
+	drawn_coarser("script data", 1100, 1, 550);
+}
+#endif // TOOLS_ENABLED
 
 // #2035: a node says why it is not drawn, whose limit that is, and stops saying it once it is drawn.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: a node that the view limit or the memory budget keeps from being drawn says so") {

@@ -220,8 +220,8 @@ loading never blanks the objects, and BV ADR I-4 (complete-or-nothing) holds **p
 also be a spatial merge of all its source chunks. The default remains full
 detail. The shared atlas uses one representation per asset across all camera
 and shadow passes. At packing time, the smallest power-of-two divisor that
-fits the object share across registered rows sets a target for eligible
-static 3D assets. An objects-only atlas also checks storage once per asset.
+fits the object share across registered rows sets a target for every 3D asset
+except an import with LOD disabled. An objects-only atlas also checks storage once per asset.
 Fixed assets contribute their full cost. The packer retains a whole source
 chunk when it cannot merge without crossing a semantic or encoding boundary.
 The ledger and admission still check actual sizes. There is no prefix draw,

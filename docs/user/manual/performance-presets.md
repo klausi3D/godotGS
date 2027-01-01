@@ -24,7 +24,7 @@ names each skipped node once. The preset does not set
 
 ## Automatic object detail
 
-If static objects exceed the shared splat limit, try enabling
+If splat objects exceed the shared splat limit, try enabling
 `rendering/gaussian_splatting/lod/automatic_object_detail` in Project Settings.
 This option is off by default and requires LOD on the renderer.
 
@@ -36,11 +36,12 @@ will not restore fine detail. The renderer reserves enough splats for the
 world's coarsest complete view. It still skips an object if no complete level
 fits or if memory or tile overlap records run short.
 
-The renderer keeps dynamic assets, 2D splats, imports with LOD disabled and
-full-fidelity imports at their original resolution. Full fidelity means an
-unlimited import (Max Splats 0) at full density. Reducing the number of copies
-or raising the shared limit can restore detail. Repacking takes CPU time and
-can delay a frame. The source asset on disk and in the editor stays intact.
+The setting reaches every object, also imports with the default preset Ultra and
+data from `set_splat_data()`. To keep one object at its original resolution,
+turn off **Enable LOD** in its import settings. 2D splats are never merged.
+Reducing the number of copies or raising the shared limit can restore detail.
+Repacking takes CPU time and can delay a frame, also each time a script changes
+the splats of an object. The source asset on disk and in the editor stays intact.
 
 In render stats, compare `hlod_instance_source_row_splats` with
 `hlod_instance_packed_row_splats`. Both count copies. The divisor is a target,
