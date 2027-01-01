@@ -87,9 +87,9 @@ grep -rhoE 'TEST_CASE\("[^"]*\[MalformedCorpus\][^"]*"' modules/gaussian_splatti
 ```
 
 - **WorldIO loader** (`ResourceFormatLoaderGaussianSplatWorld::load`, `[WorldIO]`,
-  8): bad magic, wrong version, truncated file, metadata range overflow
+  9): bad magic, wrong version, truncated file, metadata range overflow
   (`fits_within`), high-SH count without the high-SH flag, chunk-index byte-count
-  overflow; compressed: `splat_count` over the resident payload cap, and a blob
+  overflow, chunks that share indices; compressed: `splat_count` over the resident payload cap, and a blob
   that does not decompress to the declared size.
 - **gsplatworld importer** (`ResourceImporter*`, `[Importer]`, 3): rejects
   invalid, truncated, and decode-invalid payloads.
@@ -109,8 +109,9 @@ grep -rhoE 'TEST_CASE\("[^"]*\[MalformedCorpus\][^"]*"' modules/gaussian_splatti
 - **GSF scene serializer** (`load_scene`, `[Persistence]`, 7): non-chunked
   magic-at-byte0, forward-incompatible version, truncated chunked header, and
   checksum stripped / tampered / zeroed (protected + legacy).
-- **Incremental `.gsif` loader** (`[Persistence]`, 4): malformed change tables,
-  truncated change-table header, out-of-range and overflow-sized payload slices.
+- **Incremental `.gsif` loader** (`[Persistence]`, 5): malformed change tables,
+  truncated change-table header, out-of-range and overflow-sized payload slices,
+  changes that share payload bytes.
 - **Atomic savers** (`gs_atomic_file_write`): the "savers atomic" clause of G2,
   carried by `[AtomicWrite]` (not `[MalformedCorpus]`): a failed write leaves the
   prior file byte-intact, atomic replace with no temp/backup litter, relative-path

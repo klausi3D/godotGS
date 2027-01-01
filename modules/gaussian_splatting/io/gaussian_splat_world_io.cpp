@@ -2129,6 +2129,7 @@ static Ref<Resource> _load_gsplatworld_resource(const String &p_path, Error *r_e
 	Vector<uint32_t> all_indices;
 	if (!chunk_records.is_empty()) {
 		uint64_t total_indices = 0;
+		uint64_t claimed_indices = 0; // Cannot overflow: fewer than 2^32 chunks with fewer than 2^32 indices each.
 		for (int i = 0; i < chunk_records.size(); i++) {
 			const ChunkRecord &record = chunk_records[i];
 			if (record.indices_offset > UINT64_MAX - uint64_t(record.index_count)) {
@@ -2140,6 +2141,18 @@ static Ref<Resource> _load_gsplatworld_resource(const String &p_path, Error *r_e
 				return Ref<Resource>();
 			}
 			total_indices = MAX<uint64_t>(total_indices, record.indices_offset + uint64_t(record.index_count));
+			claimed_indices += uint64_t(record.index_count);
+		}
+		// Every chunk copies its own list below. The writers have always stored the lists one
+		// after another, so together they never exceed the index section. Chunks that share
+		// indices could make a small file need a huge amount of memory.
+		if (claimed_indices > total_indices) {
+			if (r_error) {
+				*r_error = ERR_FILE_CORRUPT;
+			}
+			ERR_PRINT(vformat("[GaussianSplatWorld] Refusing to load %s: its %d chunks claim %s indices, but the index section holds %s. Chunks must not share indices.",
+					p_path, chunk_records.size(), String::num_uint64(claimed_indices), String::num_uint64(total_indices)));
+			return Ref<Resource>();
 		}
 		if (total_indices > 0) {
 			uint64_t bytes = 0;

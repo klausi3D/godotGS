@@ -1443,6 +1443,85 @@ TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] gsplatworld rejects chu
     _remove_world_io_fixture(path);
 }
 
+namespace {
+
+// Overwrites the index range (offset and count, in indices) of one plain chunk record.
+bool _patch_chunk_index_range(const String &p_path, uint32_t p_chunk, uint64_t p_offset, uint32_t p_count) {
+    Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ_WRITE);
+    if (f.is_null()) {
+        return false;
+    }
+    // The chunk-table offset is the third uint64 after chunk_count in the header.
+    f->seek(7u * sizeof(uint32_t) + 6u * sizeof(float) + sizeof(uint32_t) + 2u * sizeof(uint64_t));
+    const uint64_t chunk_table_offset = f->get_64();
+    f->seek(chunk_table_offset + uint64_t(p_chunk) * 56u + 40u);
+    f->store_64(p_offset);
+    f->store_32(p_count);
+    return f->get_error() == OK;
+}
+
+} // namespace
+
+TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] gsplatworld rejects chunks that share indices") {
+    Ref<GaussianData> gaussian_data;
+    gaussian_data.instantiate();
+    gaussian_data->set_gaussians(build_gaussians());
+    Ref<GaussianSplatWorld> world;
+    world.instantiate();
+    world->set_gaussian_data(gaussian_data);
+    world->set_bounds(AABB(Vector3(-1.0f, -1.0f, -1.0f), Vector3(3.0f, 3.0f, 3.0f)));
+    world->set_static_chunks(build_chunks()); // Two chunks with the index lists [0, 2) and [2, 4).
+
+    // The second list always ends at index 4, so the index section stays the same size and
+    // every single range fits. Only the sum of the counts decides.
+    struct Case {
+        const char *name;
+        uint64_t offset[2];
+        uint32_t count[2];
+        bool loads;
+    };
+    const Case cases[] = {
+        { "as written, exactly the index section", { 0u, 2u }, { 2u, 2u }, true },
+        { "one index below the index section", { 0u, 2u }, { 1u, 2u }, true },
+        { "one index above the index section", { 0u, 2u }, { 3u, 2u }, false },
+        { "both chunks claim every index", { 0u, 0u }, { 4u, 4u }, false },
+    };
+    for (const Case &c : cases) {
+        const String path = _make_world_io_fixture_path("shared_chunk_indices");
+        ResourceFormatSaverGaussianSplatWorld saver;
+        if (saver.save(world, path) != OK ||
+                !_patch_chunk_index_range(path, 0u, c.offset[0], c.count[0]) ||
+                !_patch_chunk_index_range(path, 1u, c.offset[1], c.count[1])) {
+            _remove_world_io_fixture(path);
+            FAIL("Fixture unavailable: ", c.name);
+            continue;
+        }
+        ResourceFormatLoaderGaussianSplatWorld loader;
+        for (const bool resident : { false, true }) {
+            Error err = FAILED;
+            Ref<GaussianSplatWorld> loaded;
+            if (resident) {
+                loaded = loader.load_resident(path, &err);
+            } else {
+                loaded = loader.load(path, "", &err);
+            }
+            CHECK_MESSAGE(err == (c.loads ? OK : ERR_FILE_CORRUPT), c.name);
+            CHECK_MESSAGE(loaded.is_valid() == c.loads, c.name);
+            if (loaded.is_null() || !c.loads) {
+                continue;
+            }
+            const Vector<StaticChunk> &chunks = loaded->get_static_chunks();
+            if (chunks.size() != 2) {
+                FAIL("expected 2 chunks, got ", chunks.size());
+                continue;
+            }
+            CHECK_MESSAGE(uint32_t(chunks[0].indices.size()) == c.count[0], c.name);
+            CHECK_MESSAGE((chunks[1].indices == Vector<uint32_t>({ 2u, 3u })), c.name);
+        }
+        _remove_world_io_fixture(path);
+    }
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO][MalformedCorpus] gsplatworld rejects an SH extent whose element count overflows the 32-bit container") {
     // #582 regression (publication side). sh_high_order is an uncapped uint32 header
     // field, so a crafted world can declare splat_count * sh_high_order > UINT32_MAX.
