@@ -97,6 +97,42 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] resize retains complete obje
 	CHECK_FALSE(stage(17)); // Incomplete last asset.
 }
 
+// The digest of a chunk decides whether a finished shadow is drawn again. A change that it misses leaves an old shadow.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] the digest of a chunk's splats sees every changed bit, sign, order and length") {
+	constexpr uint32_t WORDS = 4 * 44; // Four raw records of 176 bytes.
+	LocalVector<uint32_t> words;
+	for (uint32_t i = 0; i < WORDS; ++i) { words.push_back(hash_murmur3_one_32(i % 60)); } // Repeats itself, as splats do.
+	const auto digest = [&](uint64_t p_seed = 7, uint32_t p_cut = 0) {
+		return gs_shadow_refresh::hash_payload(p_seed, words.ptr(), WORDS * sizeof(uint32_t) - p_cut);
+	};
+	HashSet<uint64_t> seen;
+	uint32_t expected = 0;
+	const auto add = [&](uint64_t p_digest) { seen.insert(p_digest); ++expected; };
+	add(digest());
+	for (uint32_t i = 0; i < WORDS; ++i) {
+		for (uint32_t bit = 0; bit < 32; ++bit) {
+			words[i] ^= 1u << bit;
+			add(digest());
+			words[i] ^= 1u << bit;
+		}
+		// Two signs at once: a mirrored rotation or position.
+		for (uint32_t j = i + 1; j < WORDS; ++j) {
+			words[i] ^= 1u << 31;
+			words[j] ^= 1u << 31;
+			add(digest());
+			words[i] ^= 1u << 31;
+			words[j] ^= 1u << 31;
+		}
+	}
+	for (uint32_t k = 0; k < 44; ++k) { SWAP(words[k], words[44 + k]); } // The same splats in another order.
+	add(digest());
+	for (uint32_t k = 0; k < 44; ++k) { SWAP(words[k], words[44 + k]); }
+	add(digest(8)); // Another number of splats goes in as the seed.
+	for (uint32_t cut = 1; cut < 40; ++cut) { add(digest(7, cut)); }
+	CHECK(seen.size() == expected);
+	CHECK(digest() == digest());
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] current rows keep previous list identity and refuse count key or asset changes") {
 	// P3: compile-error RED before current_rows_refusal/FrameRecord identity fields exist.
 	gs_hlod_bundle::Rows rows;
