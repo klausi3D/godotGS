@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""GS-COMBINED-1 verdict: pure, fail-closed evaluation of a captured run record.
+"""GS-COMBINED-1 verdict: fail-closed evaluation of a captured run record and its PNGs.
 
 Spec: `docs/architecture/adr-one-route-many-producers.md` section 9 (#1306). The
 GPU harness (`tests/runtime/gs_combined_1_harness.gd`) renders the combined
 game scene -- a streamed world, 32 movable splat objects, a pick target, an
 animated skinned mesh character, one directional and four omni lights with
 shadows -- for 600 fixed-timestep frames and writes one JSON *record* per
-variant. This module turns a record into a verdict. It never touches a GPU,
+variant. V1 requires the 24 split screenshots beside the record (NumPy and Pillow).
+This module turns the evidence into a verdict. It never touches a GPU,
 so every rule here is unit-tested (`tests/runtime/test_gs_combined_1_verdict.py`).
 
 Fail-closed rule (ADR 9.3). A missing key, a stale frame serial, a NaN, an
@@ -144,7 +145,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("L1", "lights", FAMILY_MIN_FRAMES, "directional light ROI luminance follows its intensity ramp (Pearson r >= 0.95)"),
     ("L2", "lights", FAMILY_MIN_FRAMES, "each omni light ROI luminance follows its intensity ramp (Pearson r >= 0.95)"),
     ("L3", "lights", FAMILY_MIN_FRAMES, "lights_dropped == 0"),
-    ("S1", "shadows", FAMILY_MIN_FRAMES, "shadow_casters_rastered[light] > 0 on the latest draw per light, fresh redraws on roof motion, NO_CASTER_RASTERED == 0, no light face rastered nothing without an empty-face proof"),
+    ("S1", "shadows", FAMILY_MIN_FRAMES, "shadow_casters_rastered[light] > 0 on the latest draw per light, fresh redraws on splat-only and roof motion, NO_CASTER_RASTERED == 0, no light face rastered nothing without an empty-face proof"),
     ("S2", "shadows", FAMILY_MIN_FRAMES, "mesh floor under a splat object: receiver ROI luminance ratio <= 0.6"),
     ("S3", "shadows", FAMILY_MIN_FRAMES, "splat ground under a mesh: receiver ROI luminance ratio <= 0.6"),
     ("S4", "shadows", FAMILY_MIN_FRAMES, "splat object over the splat world: receiver ROI luminance ratio <= 0.6"),
@@ -153,7 +154,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("P1", "performance", FAMILY_MIN_FRAMES, "frame-coherent p95 against GR-15 (report-only)"),
     ("P2", "performance", FAMILY_MIN_FRAMES, "frame-coherent p99 against GR-15 (report-only)"),
     ("P3", "performance", FAMILY_MIN_FRAMES, "HARD: timing complete for >= 99 % of frames, no stale timestamp reported valid"),
-    ("V1", "multi_view", FAMILY_MIN_FRAMES, "split screen: A1-A4 per half (variant job)"),
+    ("V1", "multi_view", FAMILY_MIN_FRAMES, "split screen: A1-A4 per half and both displayed panels at eight frames"),
 )
 ASSERTION_IDS = tuple(a[0] for a in ASSERTIONS)
 REPORT_ONLY = frozenset({"P1", "P2"})
@@ -644,6 +645,14 @@ def _eval_l3(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
 
 
 S1_FACE_KEYS = ("passes", "cast_passes", "no_caster_passes", "proven_empty_passes")
+S1_LAMP_POSITIONS = ((17, 1, -15), (-13, 1, -9), (12.5, 1, -11), (-18, 1, -13))
+
+
+def _s1_home_offset(k):
+    """Balls 9–12 at t=0 from Content.object_transform, relative to their lamps."""
+    slot = k + 1
+    ball = (-14 + 4 * k, 0.25 + 0.45 * math.sin(math.tau * slot * 0.13), -30 + 2 * math.cos(slot))
+    return [v - lamp for v, lamp in zip(ball, S1_LAMP_POSITIONS[k])]
 
 
 def _s1_light(light, casters, face) -> List[str]:
@@ -725,6 +734,74 @@ def _s1_draw(stats, previous, origin, last, draws) -> List[str]:
     return sorted(set(codes + light_codes))
 
 
+def _s1_splat_probe(probe, before, origin, draws):
+    """#2009: require the affected lamp's own draw on both legs of a splat-only move.
+
+    The sequence is home, parked, one out/back pair per lamp, then home again
+    in the roof control's 'before' frame. Derive which lamp moved from the
+    prescribed sequence, independently check the measured offsets, and never
+    substitute a draw from another lamp or an earlier frame.
+    """
+    samples = probe.get("splats")
+    if not isinstance(samples, list) or len(samples) != 2 + 2 * len(OMNI_LIGHTS):
+        return ["missing:shadow_splat_probe"]
+    fixed = before.get("fixed_digest")
+    home = before.get("balls")
+    if (not isinstance(fixed, str) or len(fixed) != 64 or any(c not in "0123456789abcdef" for c in fixed)
+            or fixed == "0" * 64 or not isinstance(home, dict)
+            or any(not isinstance(home.get(light), dict) for light in OMNI_LIGHTS)):
+        return ["missing:shadow_splat_anchor"]
+    ids = probe.get("object_ids")
+    if (not isinstance(ids, list) or len(ids) != A5_OBJECTS
+            or not all(isinstance(v, str) and v.isdigit() and v != "0" for v in ids)
+            or len(set(ids)) != len(ids)):
+        return ["missing:shadow_splat_identity"]
+    codes = []
+    last = {}
+    previous = {}
+    engine = main = None
+    for step, sample in enumerate(samples + [before]):
+        if not isinstance(sample, dict) or not isinstance(sample.get("stats"), dict):
+            return ["missing:shadow_splat_probe"]
+        stats = sample["stats"]
+        if (sample.get("fixed_digest") != fixed or stats.get("shadow_roof_x") != origin.get("shadow_roof_x")
+                or stats.get("shadow_light_ids") != origin.get("shadow_light_ids")
+                or stats.get("shadow_run") != origin.get("shadow_run")):
+            codes.append("value:shadow_splat_scene_changed")
+        balls = sample.get("balls")
+        if not isinstance(balls, dict) or set(balls) != set(OMNI_LIGHTS):
+            return ["missing:shadow_splat_balls"]
+        for k, light in enumerate(OMNI_LIGHTS):
+            ball = balls[light]
+            if (not isinstance(ball, dict) or ball.get("active") is not True
+                    or ball.get("id") != ids[9 + k] or _number(ball.get("range")) != 3.0):
+                codes.append("missing:shadow_splat_caster:" + light)
+                continue
+            expected = _s1_home_offset(k) if step in (0, len(samples)) else [
+                0.5 if step == 2 + 2 * k else 0.0, 0.0, 1.0]
+            if not _close(ball.get("offset"), expected, 1e-5):
+                codes.append("value:shadow_splat_motion:" + light)
+            elif step == 0 and math.hypot(*ball["offset"]) <= ball["range"]:
+                codes.append("value:shadow_splat_home:" + light)
+        if step:
+            if (engine is None or main is None or _number(sample.get("engine_frame")) != engine + 1
+                    or _number(stats.get(FRAME_SERIAL_KEY)) != main + 1):
+                codes.append("stale:shadow_splat_probe")
+            # Entry and exit change all four lights. During the isolated
+            # moves only one lamp must replace its cached shadow.
+            affected = OMNI_LIGHTS if step in (1, len(samples)) else (OMNI_LIGHTS[(step - 2) // 2],)
+            for light in affected:
+                last.pop(light, None)
+            codes.extend(_s1_draw(stats, previous, origin, last, draws))
+            for light in affected:
+                if light not in last:
+                    codes.append("missing:shadow_splat_redraw:" + light)
+        previous = stats
+        engine = _number(sample.get("engine_frame"))
+        main = _number(stats.get(FRAME_SERIAL_KEY))
+    return codes
+
+
 def _eval_s1(record, frames, fresh):
     """Prove motion and restoration before accepting a cached omni shadow, within one record."""
     def mapping(value):
@@ -742,6 +819,7 @@ def _eval_s1(record, frames, fresh):
     if not record.get("scenario") or probe.get("scenario") != record["scenario"]:
         controls.append("missing:shadow_probe")
     draws = dict.fromkeys(OMNI_LIGHTS, 0)
+    splat_controls = _s1_splat_probe(probe, before, origin, draws)
     for phase in ("moved", "restored"):
         sample = mapping(probe.get(phase))
         stats = mapping(sample.get("stats"))
@@ -763,6 +841,9 @@ def _eval_s1(record, frames, fresh):
         controls.append("stale:shadow_probe")
     if controls:
         last.clear()
+    # A bad splat-only control fails S1 in its own right. The subsequent
+    # roof control redraws every lamp and independently seeds gameplay.
+    controls.extend(splat_controls)
     counts = {}
     failing = 0
     for frame, ok in zip(frames, fresh):
@@ -1182,7 +1263,20 @@ def _split_frame_codes(frame, side, index, viewport, black, observed):
     return codes
 
 
-def _eval_v1(record, frames, fresh) -> Tuple[int, List[str], Dict[str, Any]]:
+def _panel_result(record, panel_dir):
+    if panel_dir is None:
+        return {"status": "MISSING", "error": "no split screenshot directory"}
+    try:
+        import gs_combined_1_panels as panels
+    except ImportError as error:
+        return {"status": "INVALID", "error": str(error)}
+    try:
+        return panels.check_record(record, panel_dir)
+    except panels.EVIDENCE_ERRORS as error:
+        return {"status": "INVALID", "error": str(error)}
+
+
+def _eval_v1(record, frames, fresh, panel_dir) -> Tuple[int, List[str], Dict[str, Any]]:
     split = record.get("split_screen")
     if split is None:
         return 0, ["missing:split_screen_job"], {}
@@ -1260,7 +1354,17 @@ def _eval_v1(record, frames, fresh) -> Tuple[int, List[str], Dict[str, Any]]:
     evaluated = min(n for view in counts for n in view.values())
     gaps = [f"view{side}:{aid}:coverage:below_minimum" for side, view in enumerate(counts)
             for aid, n in view.items() if n < FAMILY_MIN_FRAMES]
-    detail = {"viewport_ids": ids, "coverage": counts, "code_frames": errors, "failing_frames": len(failed)}
+    result = _panel_result(record, panel_dir)
+    panels = result.get("panels", [])
+    if result["status"] == "MISMATCH" and any(not p["match"] for p in panels):
+        for index in {p["frame"] for p in panels if not p["match"]}:
+            fail(index, "value:split_panels")
+    elif result["status"] != "MATCH" or not panels:
+        gaps.append("missing:split_panels" if result["status"] == "MISSING" else "invalid:split_panels")
+    detail = {"viewport_ids": ids, "coverage": counts, "code_frames": errors, "failing_frames": len(failed),
+              "panel_status": result["status"], "panels": panels}
+    if "error" in result:
+        detail["panel_error"] = result["error"]
     return evaluated, sorted(list(errors) + gaps), detail
 
 
@@ -1275,7 +1379,8 @@ def _log_codes(log_text: Optional[str]) -> List[str]:
 # Evaluation and classification.
 
 
-def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict[str, Dict[str, Any]]:
+def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str], *,
+                        panel_dir: Optional[Path] = None) -> Dict[str, Dict[str, Any]]:
     """Raw per-assertion results: evaluated frame count, failure codes, detail."""
     results: Dict[str, Dict[str, Any]] = {}
     shape = validate_record_shape(record)
@@ -1319,7 +1424,7 @@ def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict
         elif aid in ("P1", "P2", "P3"):
             evaluated, codes, detail = _eval_p(aid, record, timings)
         elif aid == "V1":
-            evaluated, codes, detail = _eval_v1(record, frames, fresh)
+            evaluated, codes, detail = _eval_v1(record, frames, fresh, panel_dir)
             failing = detail.get("failing_frames", 0)
             if record.get("split_screen") is not None:
                 codes = sorted(set(codes) | set(_log_codes(log_text)))
@@ -1457,11 +1562,24 @@ def classify(results: Dict[str, Dict[str, Any]], blocked: Dict[str, Dict[str, An
     return out
 
 
+def load_record(path: Path) -> Dict[str, Any]:
+    def unique_keys(items):
+        result = dict(items)
+        if len(result) != len(items):
+            raise ValueError("duplicate JSON key")
+        return result
+
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"missing or linked {path.name}")
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_keys)
+
+
 def verdict(record: Dict[str, Any], expectations: Dict[str, Dict[str, Dict[str, Any]]],
-            log_text: Optional[str], notes: Optional[Dict[str, Dict[str, str]]] = None) -> Dict[str, Any]:
+            log_text: Optional[str], notes: Optional[Dict[str, Dict[str, str]]] = None, *,
+            panel_dir: Optional[Path] = None) -> Dict[str, Any]:
     variant = record.get("variant") if isinstance(record, dict) else None
     blocked = expectations.get(variant, {}) if variant in VARIANTS else {}
-    rows = classify(evaluate_assertions(record, log_text), blocked)
+    rows = classify(evaluate_assertions(record, log_text, panel_dir=panel_dir), blocked)
     for aid, note in ((notes or {}).get(variant) or {}).items():
         rows[aid]["note"] = note
     counts = {state: sum(1 for r in rows.values() if r["state"] == state) for state in STATES}
@@ -1639,6 +1757,11 @@ def markdown_table(verdicts: Sequence[Dict[str, Any]]) -> str:
         fr = v.get("freshness") or {}
         lines.append(f"Variant {v['variant']}: fresh frames {fr.get('fresh_frames')}/{fr.get('required')} "
                      f"(serial {fr.get('serial_key')}, stale {fr.get('stale_frames')})")
+        window = v["assertions"]["V1"]["detail"]
+        if "panel_status" in window:
+            checks = window["panels"]
+            lines.append(f"Variant {v['variant']}: V1 window {window['panel_status']} "
+                         f"({sum(p['match'] for p in checks)}/{len(checks)} measured panels matched)")
         timing = v["assertions"]["P3"]["detail"]
         if timing:
             lines.append(f"Variant {v['variant']}: P3 {timing['complete_frames']}/{FRAMES_REQUIRED} matched. "
@@ -1666,9 +1789,9 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
     notes = load_notes(raw_expectations)
     verdicts = []
     for index, path in enumerate(args.record):
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = load_record(path)
         log_text = args.log[index].read_text(encoding="utf-8", errors="replace") if index < len(args.log) else None
-        result = verdict(record, expectations, log_text, notes)
+        result = verdict(record, expectations, log_text, notes, panel_dir=path.absolute().parent)
         if args.controls:
             result["controls"] = run_controls(record, log_text)
         verdicts.append(result)

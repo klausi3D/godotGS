@@ -17,6 +17,7 @@
         "Splat World Collision",
         "Splat World Collision Jolt",
         "Imported Splat Sources Survive Scene Save",
+        "Quality Preset Undo",
         "World Export Fails Loudly",
         "World Import Tries Again After A Full Disk"
       ],
@@ -205,6 +206,7 @@
     "Splat World Collision": 62,
     "Splat World Collision Jolt": 63,
     "Imported Splat Sources Survive Scene Save": 94,
+    "Quality Preset Undo": 26,
     "World Export Fails Loudly": 12,
     "World Import Tries Again After A Full Disk": 32,
     "Old World Imports Survive An Upgrade": 45,

@@ -90,6 +90,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Splat objects no longer disappear at 500,000 splats.** The Balanced and Quality presets of `GaussianSplatNode3D` now allow
+  4,000,000 object splats in a view, before 500,000 and 1,000,000. An object above the limit, or the objects beyond it, are
+  still left out whole. A scene without a splat world may use the video memory that the renderer has for splats (60 % of the
+  card), not only 512 MiB, unless the project sets `rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb`. A node
+  that is not drawn shows a warning in the scene tree with the numbers and what to do, and the Output panel names it once.
+  The video memory for sorting follows the objects of the scene, so a small scene needs no more than before. Scenes with
+  more objects in view than before take longer to draw, because the missing ones are there now. Set Custom and a lower
+  `quality/max_splat_count` to go back.
 - **Placed splat objects keep more detail at a distance.** The default for
   `rendering/gaussian_splatting/lod/min_screen_size_pixels` drops from 1.5 to 1.0. Projects without a saved
   override inherit the new value and may draw more splats. Set it to 1.5 to restore the previous cutoff.
@@ -501,6 +509,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Splat objects next to a large splat world that is held in memory no longer slow down every frame.** Each object read all splats
+  of the world three times per frame, so the time grew with the size of the world and the number of objects. Worlds loaded as a
+  paged file, which is what an import gives, were not affected (Refs #2049).
+- **Scene files with objects inside are refused.** `.gsf` and `.gsif` files hold plain values only. A file whose clips, metadata
+  or asset references contain an `Object` is no longer loaded or validated and returns `ERR_UNAUTHORIZED`, because objects from
+  a file can run code. Saving such a value fails with the same error and keeps the previous file. Files with plain values load
+  as before. If you stored a resource in the metadata, store its path instead.
+  The same goes for a container typed for objects, such as an empty `Array[Resource]`: it cannot be saved. Existing files with
+  an empty one still load, with a warning that its object type is lost.
 - **Changing a dynamic splat asset with its array setters shows in the next picture.** `set_positions()`, `set_sh_dc_coefficients()`
   and the others changed the asset, but every node went on drawing the old splats, without an error. Several setters in one frame
   cost one rebuild (Refs #2028).

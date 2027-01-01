@@ -6,14 +6,20 @@
 #include "gaussian_resource_preview_generator.h"
 #include "editor/editor_node.h"
 #include "editor/editor_interface.h"
+#include "editor/editor_undo_redo_manager.h"
 #include "editor/gui/editor_file_dialog.h"
 #include "core/config/project_settings.h"
+#include "scene/3d/camera_3d.h"
+#include "scene/gui/button.h"
 #include "scene/gui/label.h"
+#include "scene/gui/subviewport_container.h"
 #include "scene/main/scene_tree.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_source_path.h"
 #include "../io/gaussian_import_source_guard.h"
 #include "../nodes/gaussian_splat_node_3d.h"
+#include "../nodes/gaussian_splat_world_3d.h"
+#include "../resources/gaussian_splat_region_override.h"
 #include "gaussian_thumbnail_generator.h"
 #include "../logger/gs_logger.h"
 #include "core/math/math_funcs.h"
@@ -23,6 +29,22 @@
 static const int DEFAULT_THUMBNAIL_SIZE = 128;
 
 namespace {
+
+// #1857: EditorInspector::_edit_set records the effective value before calling its hooks. Writing that
+// value back would create an override on an inherited field. Append a reset to the same undo action,
+// after the value and before the inspector refresh. MERGE_ENDS keeps the first edit's undo operations.
+static void _append_inherited_region_undo(Object *p_manager, Object *p_object, const String &p_property, const Variant &) {
+    if (!Object::cast_to<GaussianSplatNode3D>(p_object) && !Object::cast_to<GaussianSplatWorld3D>(p_object)) {
+        return;
+    }
+    StringName region, field;
+    if (!GSRegionOverrideState::split_property(p_property, region, field) || p_object->property_can_revert(p_property)) {
+        return; // A field with its own value keeps it, even when it matches the node's value.
+    }
+    EditorUndoRedoManager *manager = Object::cast_to<EditorUndoRedoManager>(p_manager);
+    ERR_FAIL_NULL(manager);
+    manager->add_undo_property(p_object, p_property, Variant());
+}
 
 static int64_t _dict_get_int(const Dictionary &p_dict, const StringName &p_key, int64_t p_default = 0) {
     return GaussianEditorServices::dict_get_int(p_dict, p_key, p_default);
@@ -215,6 +237,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
     switch (p_what) {
         case NOTIFICATION_ENTER_TREE: {
             _initialize_editor_ui_once();
+            add_undo_redo_inspector_hook_callback(callable_mp_static(&_append_inherited_region_undo));
 
             if (editor_integration.is_valid()) {
                 editor_integration->setup(this, import_dialog);
@@ -249,6 +272,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
             if (node_inspector_plugin.is_null()) {
                 node_inspector_plugin = Ref<GaussianSplatNodeInspectorPlugin>(memnew(GaussianSplatNodeInspectorPlugin(this)));
                 add_inspector_plugin(node_inspector_plugin);
+                add_undo_redo_inspector_hook_callback(callable_mp_static(&GaussianSplatNodeInspectorPlugin::append_preset_history));
             }
 
             if (world_file_plugin.is_null()) {
@@ -259,6 +283,14 @@ void GaussianEditorPlugin::_notification(int p_what) {
             if (gizmo_plugin.is_null()) {
                 gizmo_plugin.instantiate();
                 add_node_3d_gizmo_plugin(gizmo_plugin);
+                gizmo_plugin->create_handle_material("splat_box");
+                box_button = memnew(Button);
+                box_button->set_toggle_mode(true);
+                box_button->set_text(TTR("Splat Box"));
+                box_button->set_tooltip_text(TTR("Select one visible static asset with uniform scale and up to 1,000,000 splats. Ctrl-click a splat, then drag the handles to count centres through the object."));
+                box_button->connect("toggled", callable_mp(this, &GaussianEditorPlugin::_toggle_box));
+                box_button->hide();
+                add_control_to_container(CONTAINER_SPATIAL_EDITOR_MENU, box_button);
             }
 
             if (world_transform_plugin.is_null()) {
@@ -284,6 +316,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
             set_process(true);
         } break;
         case NOTIFICATION_EXIT_TREE: {
+            remove_undo_redo_inspector_hook_callback(callable_mp_static(&_append_inherited_region_undo));
             if (world_transform_plugin.is_valid()) {
                 remove_inspector_plugin(world_transform_plugin);
                 world_transform_plugin.unref();
@@ -302,6 +335,10 @@ void GaussianEditorPlugin::_notification(int p_what) {
             }
 
             if (gizmo_plugin.is_valid()) {
+                gizmo_plugin->clear_box();
+                remove_control_from_container(CONTAINER_SPATIAL_EDITOR_MENU, box_button);
+                memdelete(box_button);
+                box_button = nullptr;
                 remove_node_3d_gizmo_plugin(gizmo_plugin);
                 gizmo_plugin.unref();
             }
@@ -312,6 +349,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
             }
 
             if (node_inspector_plugin.is_valid()) {
+                remove_undo_redo_inspector_hook_callback(callable_mp_static(&GaussianSplatNodeInspectorPlugin::append_preset_history));
                 remove_inspector_plugin(node_inspector_plugin);
                 node_inspector_plugin.unref();
             }
@@ -353,6 +391,9 @@ void GaussianEditorPlugin::_notification(int p_what) {
             set_process(false);
         } break;
         case NOTIFICATION_PROCESS: {
+            if (box_button && box_button->is_visible()) {
+                _update_box_button();
+            }
             if (++inspector_stats_frame_accumulator >= 15) {
                 inspector_stats_frame_accumulator = 0;
                 _update_inspector_stats();
@@ -362,6 +403,10 @@ void GaussianEditorPlugin::_notification(int p_what) {
 }
 
 void GaussianEditorPlugin::edit(Object *p_object) {
+    if (box_button) {
+        box_button->set_pressed(false);
+        box_button->set_visible(Object::cast_to<GaussianSplatNode3D>(p_object) != nullptr);
+    }
     _clear_selection();
 
     if (GaussianSplatNode3D *node = Object::cast_to<GaussianSplatNode3D>(p_object)) {
@@ -390,7 +435,62 @@ bool GaussianEditorPlugin::handles(Object *p_object) const {
 }
 
 void GaussianEditorPlugin::make_visible(bool p_visible) {
-    (void)p_visible;
+    if (box_button) {
+        if (!p_visible) {
+            box_button->set_pressed(false);
+        }
+        box_button->set_visible(p_visible && _get_current_node());
+    }
+}
+
+void GaussianEditorPlugin::_toggle_box(bool p_enabled) {
+    box_click = false;
+    if (!p_enabled) {
+        gizmo_plugin->clear_box();
+    }
+}
+
+void GaussianEditorPlugin::_update_box_button() {
+    GaussianSplatNode3D *node = _get_current_node();
+    const bool enabled = node && Node3DEditor::get_singleton()->get_single_selected_node() == node &&
+            GaussianSplatGizmoPlugin::supports_box(node);
+    box_button->set_disabled(!enabled);
+    if (!enabled) {
+        box_button->set_pressed(false);
+    }
+    const int count = gizmo_plugin->box_count(node);
+    if (count < 0) {
+        gizmo_plugin->clear_box(); // Also discard stale handles after reimport.
+    }
+    box_button->set_text(!box_button->is_pressed() ? TTR("Splat Box") :
+            (count < 0 ? TTR("Ctrl-click a splat") : vformat(TTR("Splat Box (%d)"), count)));
+}
+
+EditorPlugin::AfterGUIInput GaussianEditorPlugin::forward_3d_gui_input(Camera3D *p_camera, const Ref<InputEvent> &p_event) {
+    const Ref<InputEventMouseButton> button = p_event;
+    if (!box_button || !box_button->is_pressed() || button.is_null() || button->get_button_index() != MouseButton::LEFT) {
+        return AFTER_GUI_INPUT_PASS;
+    }
+    if (!button->is_pressed()) {
+        const bool consumed = box_click;
+        box_click = false;
+        return consumed ? AFTER_GUI_INPUT_STOP : AFTER_GUI_INPUT_PASS;
+    }
+    GaussianSplatNode3D *node = _get_current_node();
+    if (!button->is_ctrl_pressed() || !node || Node3DEditor::get_singleton()->get_single_selected_node() != node) {
+        return AFTER_GUI_INPUT_PASS; // Leave normal handle drags to the 3D editor.
+    }
+    box_click = true;
+    if (!node->is_inside_world() || node->get_world_3d() != p_camera->get_world_3d()) {
+        gizmo_plugin->clear_box();
+        return AFTER_GUI_INPUT_STOP;
+    }
+    const SubViewportContainer *container = Object::cast_to<SubViewportContainer>(p_camera->get_viewport()->get_parent());
+    const Point2 point = button->get_position() / (container ? container->get_stretch_shrink() : 1);
+    gizmo_plugin->pick_box(node, EditorInterface::get_singleton()->get_edited_scene_root(),
+            p_camera->project_position(point, p_camera->get_near()), p_camera->project_position(point, p_camera->get_far()),
+            p_camera->get_cull_mask());
+    return AFTER_GUI_INPUT_STOP; // Also consume a miss. Never select through an obstruction.
 }
 
 void GaussianEditorPlugin::_on_import_file_selected(const String &p_path) {

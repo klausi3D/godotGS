@@ -4614,14 +4614,28 @@ class CandidateReportContentTests(unittest.TestCase):
         report["tests"][0]["completion"] = {}
         self.assert_refused(group, report, "passed with assertions=None")
 
+    def test_a_scenario_below_its_minimum_is_refused(self) -> None:
+        group = "runtime_validation_report"
+        minimums = json.loads(self.runner.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))["minimum_assertions"]
+        name = "World Streaming Gate"
+        self.assertGreater(minimums[name], 1)
+        report = self.runtime_report()
+        completion = next(test["completion"] for test in report["tests"] if test["name"] == name)
+        completion["assertions"] = minimums[name]
+        self.assertEqual(self.failures(group, report), [])
+        completion["assertions"] = minimums[name] - 1
+        self.assert_refused(group, report, f"{name!r} passed with assertions={minimums[name] - 1}; at least {minimums[name]} are required")
+
     def test_a_passed_scenario_that_says_otherwise_is_refused(self) -> None:
         group = "runtime_validation_report"
         cases = [("exit_code", 1, "exit_code=1"), ("exit_code", False, "exit_code=False"), ("reasons", ["boom"], "reasons=['boom']"),
                  ("command", ["godot", "--headless"], "a --headless command")]
-        cases += [("completion", {"marker_present": value, "assertions": 3}, f"marker_present={value!r}") for value in (False, None, 1)]
+        cases += [("completion", {"marker_present": value}, f"marker_present={value!r}") for value in (False, None, 1)]
         for field, value, word in cases:
             with self.subTest(field=field, value=value):
                 report = self.runtime_report()
+                if field == "completion":
+                    value = {**report["tests"][0]["completion"], **value}
                 report["tests"][0][field] = value
                 self.assertEqual(self.failures(group, report), [
                     f"candidate artifact {group} scenario {report['tests'][0]['name']!r} is 'passed' but has {word}"])

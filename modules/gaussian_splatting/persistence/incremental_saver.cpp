@@ -1,5 +1,6 @@
 #include "incremental_saver.h"
 #include "gaussian_scene_serializer.h"
+#include "scene_variant_guard.h"
 #include "../io/gs_atomic_file_writer.h"
 #include "../core/gaussian_data.h"
 #include "../core/gs_vector_alloc.h"
@@ -123,8 +124,12 @@ Error _ensure_file_write_ok(const Ref<FileAccess> &file, const char *context) {
 }
 
 Error _encode_variant_to_bytes(const Variant &value, PackedByteArray &out_bytes) {
+    Error err = check_scene_variant_for_save(value, "incremental change");
+    if (err != OK) {
+        return err;
+    }
     int len = 0;
-    Error err = encode_variant(value, nullptr, len, true);
+    err = encode_variant(value, nullptr, len, true);
     if (err != OK) {
         return err;
     }
@@ -980,7 +985,10 @@ Error GaussianIncrementalSaver::_decode_change_payload(const PackedByteArray &da
     memcpy(payload.ptrw(), data_blob.ptr() + entry.data_offset, entry.data_size);
 
     Variant decoded;
-    Error decode_err = decode_variant(decoded, payload.ptr(), payload.size(), nullptr, true);
+    Error decode_err = decode_scene_variant(decoded, payload.ptr(), payload.size(), "Incremental change");
+    if (decode_err == ERR_UNAUTHORIZED) {
+        return decode_err; // Already reported. The file is not damaged, it is refused.
+    }
     ERR_FAIL_COND_V_MSG(decode_err != OK, ERR_FILE_CORRUPT, "Incremental change payload failed to decode.");
     ERR_FAIL_COND_V_MSG(decoded.get_type() != Variant::DICTIONARY, ERR_FILE_CORRUPT,
             "Incremental change payload is not a Dictionary.");

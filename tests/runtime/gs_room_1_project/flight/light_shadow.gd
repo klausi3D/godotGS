@@ -57,10 +57,15 @@ func sample(room, local_frame: int) -> void:
 			room.dim(1, 16.0)
 			room.camera.position = Vector3(0.6, 1.7, 3.6)
 			room.camera.rotation_degrees = Vector3(-28.0, -60.0, 0.0)
-		var t := float(local_frame - OFF_END) / (FRAMES - OFF_END - 1)
-		room.pose(2.35 - 0.6 * cos(TAU * t), PI / 2.0, sin(8.0 * PI * t))
+		shadow_pose(room, local_frame)
 
 	_observe(room, lamp, bulb, local_frame)
+
+
+# Repeated by the separate picture check, outside the measured flight.
+static func shadow_pose(room, local_frame: int) -> void:
+	var t := float(local_frame - OFF_END) / (FRAMES - OFF_END - 1)
+	room.pose(2.35 - 0.6 * cos(TAU * t), PI / 2.0, sin(8.0 * PI * t))
 
 
 func _observe(room, lamp: OmniLight3D, bulb: MeshInstance3D, local_frame: int) -> void:

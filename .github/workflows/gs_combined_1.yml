@@ -193,6 +193,14 @@ jobs:
       - name: Check Linux GPU runner toolchain
         run: bash tests/ci/linux_gpu_runner.sh check-tools
 
+      - name: Create job environment with pinned NumPy for V1
+        run: bash tests/ci/linux_gpu_runner.sh venv --with-test-data
+
+      - name: Install pinned PNG reader and verify V1 dependencies
+        run: |
+          python3 -m pip install --require-virtualenv --require-hashes --only-binary=:all: -r tests/ci/requirements-automation.txt
+          python3 -c 'import numpy, PIL.Image; print(numpy.__version__, PIL.__version__)'
+
       - name: Preflight - GPU contention, wait for a free runner (#875)
         run: python3 tests/ci/runner_gpu_contention.py preflight
 

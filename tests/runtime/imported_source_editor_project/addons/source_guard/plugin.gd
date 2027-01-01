@@ -299,6 +299,65 @@ func _press_save_as_file(node: Node) -> bool:
 	return false
 
 
+# #1857: emit through the actual EditorProperty so EditorInspector creates the undo action and calls the module's hook.
+func _edit_region(inspector: EditorInspector, node: Node, field: StringName, owned: bool) -> bool:
+	for control in inspector.find_children("*", "EditorProperty", true, false):
+		var prop := control as EditorProperty
+		if prop.get_edited_object() != node or prop.get_edited_property() != field:
+			continue
+		if node.property_can_revert(field) != owned or node.get(field) != Color.RED:
+			return false
+		prop.emit_changed(field, Color.BLUE)
+		var manager := get_undo_redo()
+		var history := manager.get_history_undo_redo(manager.get_object_history_id(node))
+		if not history or node.get(field) != Color.BLUE or not node.property_can_revert(field):
+			return false
+		if not history.undo() or node.get(field) != Color.RED or node.property_can_revert(field) != owned:
+			return false
+		if not history.redo() or node.get(field) != Color.BLUE or not node.property_can_revert(field):
+			return false
+		return history.undo() and node.get(field) == Color.RED and node.property_can_revert(field) == owned
+	return false
+
+
+func _region_undo(node: Node) -> void:
+	var manifest := {"regions": [{"id": 1, "name": "red"}, {"id": 2, "name": "green"}, {"id": 3, "name": "blue"}]}
+	if node is GaussianSplatNode3D:
+		var asset := GaussianSplatAsset.new()
+		asset.set_import_metadata(manifest)
+		node.splat_asset = asset
+	else:
+		var world := GaussianSplatWorld.new()
+		world.metadata = manifest
+		node.set("world", world)
+	node.name = "Sample"
+	node.set("tint", Color.RED)
+	node.set("regions/blue/opacity", 0.25) # A sibling override must survive.
+	node.set("regions/green/tint", Color.RED) # Explicit, even though it matches the node.
+	var inspector := EditorInspector.new()
+	add_child(inspector)
+	inspector.edit(node)
+	var kind := node.get_class()
+	_check(_edit_region(inspector, node, "regions/red/tint", false), kind + " undo restores inheritance")
+	_check(_edit_region(inspector, node, "regions/blue/tint", false), kind + " undo keeps a sibling override")
+	_check(_edit_region(inspector, node, "regions/green/tint", true), kind + " undo keeps an explicit equal colour")
+	inspector.edit(null)
+	inspector.free()
+	node.set("tint", Color.YELLOW)
+	var scene := PackedScene.new()
+	var path := "res://region_%s.tscn" % kind
+	var saved := scene.pack(node) == OK and ResourceSaver.save(scene, path) == OK
+	node.free()
+	var loaded: PackedScene = ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) if saved else null
+	var copy: Node = loaded.instantiate() if loaded else null
+	_check(copy != null and copy.get("regions/red/tint") == Color.YELLOW and not copy.property_can_revert("regions/red/tint")
+			and copy.get("regions/blue/tint") == Color.YELLOW and copy.get("regions/blue/opacity") == 0.25
+			and copy.get("regions/green/tint") == Color.RED
+			and copy.property_can_revert("regions/green/tint"), "region undo round trip " + kind)
+	if copy:
+		copy.free()
+
+
 func _write(path: String, bytes: PackedByteArray) -> void:
 	_store(path, bytes)
 	_bytes[path] = bytes
@@ -443,5 +502,7 @@ func _run() -> void:
 	var copy := ResourceSaver.save(load("res://v4_to_v4.gsplatworld"), "res://copy_of_paged.gsplatworld")
 	_check(copy != OK and not FileAccess.file_exists("res://copy_of_paged.gsplatworld"), "saving a paged world elsewhere fails without writing an empty one (error %d)" % copy)
 
+	_region_undo(GaussianSplatNode3D.new())
+	_region_undo(GaussianSplatWorld3D.new())
 	print("%s done %d" % [MARK, _checks])
 	get_tree().quit(0)

@@ -1,6 +1,7 @@
 #include "gaussian_scene_serializer.h"
 #include "gaussian_scene_payload.h"
 #include "incremental_saver.h"
+#include "scene_variant_guard.h"
 #include "../core/gs_vector_alloc.h"
 #include "../io/gs_atomic_file_writer.h"
 
@@ -565,8 +566,12 @@ Error GaussianSceneSerializer::_write_animation_data_chunk(Ref<FileAccess> file,
     ERR_FAIL_NULL_V(animation, ERR_INVALID_PARAMETER);
 
     Dictionary dict = animation->to_dict();
+    Error err = check_scene_variant_for_save(dict, "animation clips");
+    if (err != OK) {
+        return err;
+    }
     int len = 0;
-    Error err = encode_variant(dict, nullptr, len, true);
+    err = encode_variant(dict, nullptr, len, true);
     if (err != OK) {
         return err;
     }
@@ -616,8 +621,12 @@ Error GaussianSceneSerializer::_write_animation_data_chunk(Ref<FileAccess> file,
 }
 
 Error GaussianSceneSerializer::_write_metadata_chunk(Ref<FileAccess> file, const Dictionary &p_metadata) {
+    Error err = check_scene_variant_for_save(p_metadata, "scene metadata");
+    if (err != OK) {
+        return err;
+    }
     int len = 0;
-    Error err = encode_variant(p_metadata, nullptr, len, true);
+    err = encode_variant(p_metadata, nullptr, len, true);
     if (err != OK) {
         return err;
     }
@@ -844,7 +853,7 @@ Error GaussianSceneSerializer::_read_animation_data_chunk(Ref<FileAccess> file, 
     }
 
     Variant var;
-    Error err = decode_variant(var, payload.ptr(), payload.size(), nullptr, true);
+    Error err = decode_scene_variant(var, payload.ptr(), payload.size(), "ANIMATION_DATA chunk");
     if (err != OK) {
         return err;
     }
@@ -863,7 +872,7 @@ Error GaussianSceneSerializer::_read_metadata_chunk(Ref<FileAccess> file, const 
     }
 
     Variant var;
-    Error err = decode_variant(var, buffer.ptr(), buffer.size(), nullptr, true);
+    Error err = decode_scene_variant(var, buffer.ptr(), buffer.size(), "METADATA chunk");
     if (err != OK) {
         return err;
     }
@@ -880,7 +889,7 @@ Error GaussianSceneSerializer::_read_asset_refs_chunk(Ref<FileAccess> file, cons
     }
 
     Variant var;
-    Error err = decode_variant(var, buffer.ptr(), buffer.size(), nullptr, true);
+    Error err = decode_scene_variant(var, buffer.ptr(), buffer.size(), "ASSET_REFS chunk");
     if (err != OK) {
         return err;
     }

@@ -401,6 +401,7 @@ struct GaussianSplatNode3D::FrameView {
     bool has_frustum = false;
     RendererSceneCull::Frustum frustum;
     const GaussianSplatRenderer *camera_pushed_to = nullptr;
+    HashMap<String, PackedStringArray> not_drawn; // By reason: the nodes that say so for the first time.
 
     void look_through(const Viewport *p_viewport, const Camera3D *p_camera) {
         if (viewport == p_viewport && camera == p_camera && camera) { return; }
@@ -418,7 +419,19 @@ struct GaussianSplatNode3D::FrameView {
         }
         return frustum;
     }
-    void forget() { *this = FrameView(); }
+    void forget() {
+        HashMap<String, PackedStringArray> kept = not_drawn;
+        *this = FrameView();
+        not_drawn = kept;
+    }
+    void warn_not_drawn() const {
+        for (const KeyValue<String, PackedStringArray> &E : not_drawn) {
+            static constexpr int NAMES = 5;
+            const int more = E.value.size() - NAMES;
+            WARN_PRINT(vformat("[GaussianSplatNode3D] \"%s\"%s: %s", String("\", \"").join(E.value.slice(0, NAMES)),
+                    more > 0 ? vformat(" and %d more", more) : String(), E.key));
+        }
+    }
 };
 
 void GaussianSplatNode3D::_notification_enter_tree() {
@@ -1940,11 +1953,27 @@ void GaussianSplatNode3D::run_frame_pass(FramePass p_pass, const LocalVector<Obj
             node->_process_gaussian_render(&view);
         }
     }
+    view.warn_not_drawn();
 }
 
 void GaussianSplatNode3D::process_gaussian_render() {
     FrameView view;
     _process_gaussian_render(&view);
+    view.warn_not_drawn();
+}
+
+void GaussianSplatNode3D::_update_not_drawn_reason(FrameView *p_view) {
+    const uint64_t serial = renderer.is_valid() ? renderer->get_hlod_undrawn_serial() : 0;
+    if (serial == not_drawn_serial) { return; }
+    not_drawn_serial = serial;
+    const String reason = renderer_helper.get_not_drawn_reason();
+    if (reason == not_drawn_reason) { return; }
+    not_drawn_reason = reason;
+    update_configuration_warnings();
+    // Once for each node: with a moving camera the objects at the limit change all the time.
+    if (reason.is_empty() || not_drawn_warned) { return; }
+    not_drawn_warned = true;
+    p_view->not_drawn[reason].push_back(get_name());
 }
 
 void GaussianSplatNode3D::_process_gaussian_render(FrameView *p_view) {
@@ -1996,6 +2025,7 @@ void GaussianSplatNode3D::_process_gaussian_render(FrameView *p_view) {
     }
 
     _converge_shared_renderer_state();
+    _update_not_drawn_reason(p_view);
 
     bool should_update = false;
     switch (update_mode) {
@@ -2031,6 +2061,10 @@ PackedStringArray GaussianSplatNode3D::get_configuration_warnings() const {
 
     if (splat_asset.is_null() && renderer_data.is_null() && runtime_asset.is_null()) {
         warnings.push_back("No Gaussian splat asset or runtime data assigned. Assign a GaussianSplatAsset or call set_splat_data().");
+    }
+
+    if (!not_drawn_reason.is_empty()) {
+        warnings.push_back(not_drawn_reason);
     }
 
     if (max_render_distance <= 0.0f) {
@@ -2691,7 +2725,10 @@ void GaussianSplatNode3D::_sync_gaussian_storage() {
     }
 
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
-	storage->gaussian_set_renderer(gaussian_base, renderer);
+	// Only a change: it asks the renderer for bounds, which reads every splat of the world, and the node sets its own below.
+	if (storage->gaussian_get_renderer(gaussian_base) != renderer) {
+		storage->gaussian_set_renderer(gaussian_base, renderer);
+	}
 #endif
 	// Local bounds for the scene cull, which applies the instance transform; world bounds for
 	// the HLOD shadow refresh, which holds only the slot (#1548).
