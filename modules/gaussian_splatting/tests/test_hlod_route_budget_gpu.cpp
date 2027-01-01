@@ -5263,7 +5263,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 			stage.added = stage.add(20000);
 			if (!stage.settle([&]() { return state.hlod_instance_region.assets.size() == 2; }).ready()) { FAIL("premise: ", state.hlod_reason); continue; }
 		}
-		if (!stage.hide_large(LARGE)) { FAIL(trigger, ": premise: the large object is not hidden beside a whole world (", state.hlod_reason, ")"); continue; }
+		if (!stage.hide_large(LARGE)) { FAIL(trigger, ": premise: the large object is not hidden beside a whole world (", state.hlod_reason, ", unused ",
+				state.hlod_instance_region.unused_records, " of ", state.hlod_instance_region.records, ", streaming ", state.hlod_streaming, ", built for ", state.hlod_last_rebuild_reason, ")"); continue; }
 		const uint64_t builds = state.hlod_bundle_builds, packed = stage.packed_bytes();
 		const auto gone = [&]() { return state.hlod_instance_region.unused_assets == 0; };
 		if (trigger.begins_with("device guard")) {
@@ -5348,7 +5349,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		(probe_kind(renderer, snapshot, mid) == WorldAdmission::REFUSED ? lo : hi) = mid;
 	}
 	renderer->test_set_hlod_route_limit_override(0);
-	const uint32_t splats = uint32_t(hi / gs_hlod_bundle::UNUSED_ASSETS_SHARE / sizeof(PackedGaussian)) - 1u;
+	// What the route already holds (its sorter and overlap storage) needs room too, but less than the hidden splats take.
+	constexpr uint64_t ROOM = 12 * gs_hlod_budget::MIB;
+	constexpr uint32_t splats = 100000;
+	hi += ROOM;
 	stage.large = stage.add(splats);
 	if (!stage.settle([&]() { return state.hlod_instance_region.assets.size() == 2; }).ready()) { FAIL("premise: the large object does not draw: ", state.hlod_reason); return; }
 	CHECK_MESSAGE(probe_kind(renderer, snapshot, hi) == WorldAdmission::REFUSED, "premise: the world fits beside the drawn object");
@@ -5367,7 +5371,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	if (!stage.settle([&]() { return !state.hlod_streaming && !state.hlod_instance_region.unused_assets; }).ready()) { FAIL("premise: not whole again: ", state.hlod_reason); return; }
 	int64_t mb = 1;
 	while (mb < 4096 && renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats(), mb).kind != WorldAdmission::WHOLE) { ++mb; }
+	mb += int64_t(ROOM / gs_hlod_budget::MIB);
 	if (!stage.hide_large(splats)) { FAIL("premise: not hidden before the lower budget: ", state.hlod_reason); return; }
+	CHECK_MESSAGE(state.hlod_route_ledger.total() > uint64_t(mb) * gs_hlod_budget::MIB, "premise: the hidden splats fit the lower budget");
 	const uint64_t refusals = state.hlod_budget_change_refusals;
 	settings.budget.set(mb);
 	const auto lowered = stage.settle([&]() { return state.hlod_budget_g_bytes == uint64_t(mb) * gs_hlod_budget::MIB; });
