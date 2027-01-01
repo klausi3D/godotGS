@@ -5687,7 +5687,8 @@ bool GaussianSplatRenderer::_upload_incoming_world() {
         uint64_t sort_bytes = 0, live_bytes = 0;
         const SortBufferHandles sort = subsystem_state.sorting_pipeline.is_valid() ? subsystem_state.sorting_pipeline->get_buffer_handles() : SortBufferHandles();
         if (!sort.valid || (sort.capacity < capacity && !subsystem_state.sorting_pipeline->estimate_buffer_bytes(capacity, sort_bytes))) { return false; }
-        const uint64_t bundle_bytes = hlod_bundle_bytes(data, true, packed.params.quantized, capacity, MAX<uint32_t>(state.hlod_instance_rows, 1u), region);
+        const uint64_t bundle_bytes = hlod_bundle_bytes(data, true, packed.params.quantized, capacity, MAX<uint32_t>(state.hlod_instance_rows, 1u), region) -
+                (packed.records + MAX(region.records, region.reserved_records) - records) * stride; // Hidden objects (#2048) stay behind.
         if (records * stride > ledger.atlas_limit(atlas_override) || !get_hlod_owned_byte_upper_bound(live_bytes) ||
                 !ResidentAtlasBudget::hlod_candidate_fits(bundle_bytes, gs_hlod_budget::sat_add(live_bytes, sort_bytes), ledger.limit(),
                         hlod_owned_cap_for(false, ledger.limit()))) {

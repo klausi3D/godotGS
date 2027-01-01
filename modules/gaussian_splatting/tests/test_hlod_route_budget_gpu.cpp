@@ -5409,8 +5409,45 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 				state.hlod_world_admission_last_refusal, " ", replaced.describe());
 		CHECK(state.hlod_world_admission == WorldAdmission::WHOLE);
 		CHECK_MESSAGE(state.hlod_route_ledger.total() <= hi, arm, ": ", state.hlod_route_ledger.total(), " B under ", hi);
+		// The old atlas, hidden splats included, goes before the new world is drawn. Without hidden ones both fit.
+		CHECK_MESSAGE(stage.gaps <= (hidden ? 2 : 0), arm, ": another world under ", hi, " B: ", stage.gaps, " of ", stage.frames, " frames dark, ", stage.gap);
 		MESSAGE(arm, ": ", mb, " MiB, then a world under ", hi, " B: ", stage.gaps, " of ", stage.frames, " frames dark, ", stage.gap);
 	}
+}
+
+// A world that loads beside the drawn one (#1933) takes no hidden splats along, so it needs no room for them.
+// Mutation: they are priced a second time (red: refused, and nothing is uploaded).
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world is prepared beside the drawn one and a hidden object (#2048)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	constexpr uint32_t LARGE = 200000;
+	const Ref<GaussianSplatWorld> first = dense_wall_world(4096, 0.06f), next = dense_wall_world(20000, 0.02f);
+	if (first->bake_hlod() != OK || next->bake_hlod() != OK) { FAIL("premise: a world has no tree"); return; }
+	HiddenObjectStage stage(target, first);
+	if (stage.renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const auto &state = stage.state();
+	if (!stage.hide_large(LARGE)) { FAIL("premise: not hidden beside a whole world: ", state.hlod_reason); return; }
+	// Room for all that is there, the new world and half of the hidden splats.
+	const uint64_t limit = state.hlod_route_ledger.total() + 2u * 20000u * sizeof(PackedGaussian) + uint64_t(LARGE) / 2u * sizeof(PackedGaussian);
+	stage.renderer->test_set_hlod_route_limit_override(int64_t(limit));
+	stage.renderer->test_reset_hlod_route_peak();
+	stage.scene.world_node->set_world(next);
+	REQUIRE_MESSAGE(stage.scene.world_node->get_edit_status() == GaussianSplatWorld3D::EDIT_STATUS_UPDATING, "premise: the world was not prepared");
+	bool uploaded = false, refused = false, hidden = true;
+	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		if (!uploaded) { hidden = state.hlod_instance_region.unused_records == LARGE; }
+		uploaded = uploaded || state.hlod_incoming.atlas.owned_count != 0;
+		refused = refused || stage.renderer->get_incoming_world_state() == GaussianSplatRenderer::IncomingWorldState::REFUSED;
+		stage.frame();
+		return state.hlod_frame_active && state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot->source_world == next;
+	});
+	CHECK_MESSAGE(shown.ready(), state.hlod_reason, " ", shown.describe());
+	CHECK_MESSAGE(hidden, "premise: the hidden splats went before the world was loaded");
+	CHECK(uploaded);
+	CHECK_FALSE(refused);
+	CHECK_MESSAGE(stage.gaps == 0, stage.gaps, " of ", stage.frames, " frames with a gap, ", stage.gap);
+	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= limit, "route peak ", state.hlod_route_ledger.peak_bytes(), " over ", limit);
+	MESSAGE("prepared and shown after ", stage.frames, " frames, ", stage.gaps, " gaps, peak ", state.hlod_route_ledger.peak_bytes(), " of ", limit);
 }
 
 // A new object must not stay out because an invisible one holds the place. Mutation: no call in hlod_refuse_new_objects (red: it stays out).
