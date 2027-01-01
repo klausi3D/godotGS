@@ -5259,7 +5259,7 @@
 <ol>
 <li><strong>Wrong editor or template.</strong> A stock Godot editor or export template runs the scene without splats. See <a href="#the-stock-godot-editor-opened-instead-of-godotgs">the section above</a> and <a href="#exported-game-renders-no-splats">Exported Game Renders No Splats</a>.</li>
 <li><strong>Compatibility renderer.</strong> Splats are drawn with Vulkan compute through Godot's <code>RenderingDevice</code>, which the Compatibility (OpenGL) renderer does not have. Set <strong>Project Settings → Rendering → Renderer → Rendering Method</strong> to <code>forward_plus</code>, the renderer godotGS is tested with, and restart the editor.</li>
-<li><strong>A world node and a splat node in one scene.</strong> With a <code>GaussianSplatWorld3D</code> and a <code>GaussianSplatNode3D</code> in the same scene, one of them renders nothing. This is a known limitation; see <a href="../../development/known-public-alpha-limitations/#gaussiansplatworld3d">GaussianSplatWorld3D</a> for the workaround.</li>
+<li><strong>A world node and a splat node in one scene.</strong> Both are drawn together when the world is on the HLOD route. A world that is not on it can disappear when a splat node comes into view. Check the world node's configuration warning, and see <a href="../../development/known-public-alpha-limitations/#gaussiansplatworld3d">GaussianSplatWorld3D</a> for the causes.</li>
 <li><strong>No splat asset assigned.</strong> A <code>GaussianSplatNode3D</code> draws only after a splat asset is assigned in Inspector › Asset › Splat Asset. Check that the import succeeded; <a href="../../workflows/importing/">Import Workflow</a> lists the common import failures.</li>
 <li><strong>Silent fallback to OpenGL.</strong> godotGS needs Vulkan 1.1 or newer. When Vulkan cannot start, Godot falls back to the Compatibility renderer on its own (<code>rendering/rendering_device/fallback_to_opengl3</code> is on by default), and splats then do not render, as in item 2. At startup the editor prints a line naming its renderer: <code>Vulkan … - Forward+ - Using Device …</code> is correct, <code>OpenGL API … - Compatibility - …</code> means the fallback happened. Update your graphics driver.</li>
 </ol>
@@ -5267,7 +5267,7 @@
 <ul>
 <li><strong>No light, and indirect light switched off.</strong> The project setting <code>rendering/gaussian_splatting/lighting/indirect_sh_scale</code> scales each splat's captured color. Its default is <code>1.0</code>. At <code>0.0</code> the captured color is multiplied by zero, and only lights in the scene add color, so a scene without a light renders black splats. The sample project sets it to <code>0.0</code> and adds a <code>DirectionalLight3D</code>; if you delete that light, the splats go black. Set the value back to <code>1.0</code>, or add a light.</li>
 <li><strong>Black rectangles in far views.</strong> Dense content seen from far away can show black, tile-shaped holes. This is a known limitation with a project-setting workaround; see <a href="../../development/known-public-alpha-limitations/#rendering">Far views of dense content can show 16 px black tiles</a>.</li>
-<li><strong>Splats darken themselves under a shadow-casting light (older nightlies only).</strong> On nightlies up to <code>nightly-20261003</code>, a splat node with <code>rendering/cast_shadow</code> on, lit by a <code>DirectionalLight3D</code> with shadows, rendered dark, and the starter template rendered its splats almost black. Nightlies from <code>nightly-20261004</code> fix this: download a newer one. Splats still cast no shadow of their own; see <a href="../../development/known-public-alpha-limitations/#rendering">Splats cast no shadows</a>.</li>
+<li><strong>Splats darken themselves under a shadow-casting light (older nightlies only).</strong> On nightlies up to <code>nightly-20261003</code>, a splat node with <code>rendering/cast_shadow</code> on, lit by a <code>DirectionalLight3D</code> with shadows, rendered dark, and the starter template rendered its splats almost black. Nightlies from <code>nightly-20261004</code> fix this: download a newer one. For the current limits of splat shadows, see <a href="../../development/known-public-alpha-limitations/#rendering">Known Public Alpha Limitations</a>.</li>
 </ul>
 <h2 id="exported-game-renders-no-splats">Exported Game Renders No Splats<a class="headerlink" href="#exported-game-renders-no-splats" title="Permanent link">¶</a></h2>
 <p><strong>Cause:</strong> the export used a stock Godot export template. The export still succeeds, with no error and no warning, but the game has no splat renderer.</p>
@@ -5277,7 +5277,7 @@
 <p>On any build, a lower <a href="../../user/manual/performance-presets/">quality preset</a> is the first thing to try when a scene is slow.</p>
 <h2 id="crash-or-error-when-the-game-exits">Crash or Error When the Game Exits<a class="headerlink" href="#crash-or-error-when-the-game-exits" title="Permanent link">¶</a></h2>
 <p>On nightlies up to <code>nightly-20261004</code>, a project that renders on a separate render thread (the starter template does, through <code>rendering/driver/threads/thread_model=2</code>) could end with an error or crash when you closed the game. Nightlies from <code>nightly-20261005</code> fix this: download a newer one.</p>
-<p>One crash is still open: polling <code>GaussianSplatNode3D.get_statistics()</code> from a script every frame can crash the engine. See <a href="../../development/known-public-alpha-limitations/#scripting-api">get_statistics() can crash</a> for the workaround.</p>
+<p>Call <code>GaussianSplatNode3D.get_statistics()</code> only from the main thread. From a script's own <code>Thread</code> it can still crash the engine; see <a href="../../development/known-public-alpha-limitations/#scripting-api">Scripting API</a>.</p>
 <h2 id="windows-warns-about-the-download">Windows Warns About the Download<a class="headerlink" href="#windows-warns-about-the-download" title="Permanent link">¶</a></h2>
 <p>No godotGS binary is code-signed, so Windows SmartScreen may warn about the editor and about games exported with the godotGS template. Check each download against its <code>.sha256</code> file as shown in <a href="../../getting-started/downloads/#verify-the-download">Verify the Download</a>.</p>
 <h2 id="no-nightly-works-on-your-machine">No Nightly Works on Your Machine<a class="headerlink" href="#no-nightly-works-on-your-machine" title="Permanent link">¶</a></h2>
@@ -5313,7 +5313,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-10
+    Source updated: 2027-01-01
   </span>
 
     
