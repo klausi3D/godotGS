@@ -5326,8 +5326,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	}
 }
 
-// Hidden splats are no reason to refuse a world or a lower budget. The limits are found before the large object is there, and the
-// control without it shows that the route draws under them. Mutation: they are priced (red: both refused).
+// Hidden splats are no reason to refuse a world or a lower budget. The control packs them out, finds the limits and
+// draws under them. Then the same limits with hidden splats. Mutation: they are priced (red: both refused).
 TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: hidden objects do not refuse another world or a lower budget (#2048)") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	using gs_hlod_budget::WorldAdmission;
@@ -5337,6 +5337,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	Ref<GaussianSplatHlodRuntimeData> snapshot;
 	String reason;
 	if (next->bake_hlod() != OK || next->capture_hlod_runtime_snapshot(snapshot, reason) != OK) { FAIL("premise: ", reason); return; }
+	int64_t mb = 1;
+	uint64_t hi = 0;
 	for (bool hidden : { false, true }) {
 		const String arm = hidden ? "hidden" : "control";
 		HiddenObjectStage stage(target, first);
@@ -5358,9 +5360,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		if (!hide()) { FAIL(arm, ": premise: not hidden: ", state.hlod_reason); continue; }
 
 		// A lower budget.
-		int64_t mb = 1;
-		while (mb < 4096 && renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats(), mb).kind != WorldAdmission::WHOLE) { ++mb; }
-		mb = MAX(mb, int64_t((held() + ROOM) / gs_hlod_budget::MIB));
+		while (!hidden && mb < 4096 && renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats(), mb).kind != WorldAdmission::WHOLE) { ++mb; }
+		if (!hidden) { mb = MAX(mb, int64_t((held() + ROOM) / gs_hlod_budget::MIB)); }
 		CHECK_MESSAGE((state.hlod_route_ledger.total() > uint64_t(mb) * gs_hlod_budget::MIB) == hidden, "premise: ", arm, " ", state.hlod_route_ledger.total(), " B, ", mb, " MiB");
 		const uint64_t refusals = state.hlod_budget_change_refusals;
 		settings.budget.set(mb);
@@ -5377,12 +5378,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 
 		// Another world.
 		if (!hide()) { FAIL(arm, ": premise: not hidden again: ", state.hlod_reason); continue; }
-		uint64_t lo = 0, hi = state.hlod_budget_g_bytes;
-		while (hi - lo > 65536) {
-			const uint64_t mid = lo + (hi - lo) / 2;
-			(probe_kind(renderer, snapshot, mid) == WorldAdmission::WHOLE ? hi : lo) = mid;
+		if (!hidden) {
+			hi = state.hlod_budget_g_bytes;
+			for (uint64_t lo = 0; hi - lo > 65536;) {
+				const uint64_t mid = lo + (hi - lo) / 2;
+				(probe_kind(renderer, snapshot, mid) == WorldAdmission::WHOLE ? hi : lo) = mid;
+			}
+			hi = MAX(hi, held() + uint64_t(snapshot->leaf_count + snapshot->parent_count) * sizeof(PackedGaussian)) + ROOM;
 		}
-		hi = MAX(hi, held() + uint64_t(snapshot->leaf_count + snapshot->parent_count) * sizeof(PackedGaussian)) + ROOM;
 		renderer->test_set_hlod_route_limit_override(0);
 		stage.large->set_visible(true);
 		if (!stage.settle([&]() { return state.hlod_instance_region.records >= LARGE; }).ready()) { FAIL("premise: the large object does not draw: ", state.hlod_reason); continue; }

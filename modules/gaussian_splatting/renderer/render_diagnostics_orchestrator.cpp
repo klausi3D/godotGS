@@ -1756,6 +1756,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // PR1b: world + node instances on the HLOD route (one draw list, one sort, one ledger). Draw records per producer and
     // the budget rule's outcome of the last main view (renderer frame hlod_instance_view_frame).
     stats["hlod_instance_rows"] = int64_t(resource_state.hlod_instance_rows);
+    // Assets and region_records: all that is packed. unused_*: the part of it that no row draws now (#2048).
     stats["hlod_instance_assets"] = int64_t(resource_state.hlod_instance_region.assets.size());
     stats["hlod_instance_unused_assets"] = int64_t(resource_state.hlod_instance_region.unused_assets);
     stats["hlod_instance_unused_records"] = int64_t(resource_state.hlod_instance_region.unused_records);

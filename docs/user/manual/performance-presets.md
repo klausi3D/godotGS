@@ -61,13 +61,14 @@ Hiding a splat object, showing it again, taking it out of the tree, moving it be
 The splats of a hidden object stay in video memory, so that it can return at
 once. They go with the next full packing, for example when a new object appears,
 when hidden objects take more than an eighth of the memory limit, or when a view
-is refused memory. Such a packing delays a frame, longer with more splats.
+or a new object lacks memory. Such a packing delays a frame, longer with more splats.
 In a scene without a splat world, hiding the last visible splat object frees all
 splats at once.
 
 A new asset, or one that was edited while hidden, is always packed first. In
 render stats, see `hlod_instance_unused_assets`, `hlod_instance_unused_records`
-and `hlod_instance_region_keeps`.
+and `hlod_instance_region_keeps`. `hlod_instance_assets` and
+`hlod_instance_region_records` count all that is packed, hidden objects included.
 
 ## When to Use Custom
 
