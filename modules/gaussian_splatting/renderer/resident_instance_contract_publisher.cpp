@@ -48,6 +48,7 @@
 #include <cstring>
 #include <cstdint>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <memory>
 #ifdef TESTS_ENABLED
@@ -1756,6 +1757,45 @@ static bool capture_object_chunk(const Ref<GaussianData> &p_data, const Resident
     return captured && r_points.size() == p_chunk.count && p_chunk.count != 0;
 }
 
+// The chunks of an object for packing. A chunk is a run of the file. Without an order in space every run covers the whole object,
+// and merging run by run would be coarser than needed. So an object that is merged is split by place, into chunks of the same sizes.
+static bool object_chunks(const Ref<GaussianData> &p_data, bool p_merge, LocalVector<ResidentChunkDescriptor> &r_chunks) {
+    ResidentAssetDescriptor asset;
+    asset.data = p_data;
+    if (!_append_chunk_descriptors_for_asset(asset, r_chunks) || r_chunks.is_empty()) { return false; }
+    if (!p_merge || r_chunks.size() == 1) { return true; }
+    LocalVector<Vector3> positions;
+    LocalVector<uint32_t> order;
+    for (const ResidentChunkDescriptor &chunk : r_chunks) {
+        LocalVector<Gaussian> points;
+        LocalVector<Vector3> sh;
+        uint32_t first = 0, high = 0;
+        if (!capture_object_chunk(p_data, chunk, points, sh, first, high)) { return false; }
+        for (const Gaussian &g : points) { order.push_back(positions.size()); positions.push_back(g.position); }
+    }
+    const std::function<void(uint32_t, uint32_t)> split = [&](uint32_t p_chunk, uint32_t p_chunks) {
+        if (p_chunks == 1) { return; }
+        const uint32_t from = p_chunk * gs_chunk::CHUNK_SIZE;
+        const uint32_t to = MIN<uint32_t>(from + p_chunks * gs_chunk::CHUNK_SIZE, order.size());
+        const uint32_t middle = from + p_chunks / 2 * gs_chunk::CHUNK_SIZE;
+        AABB box(positions[order[from]], Vector3());
+        for (uint32_t i = from; i < to; ++i) { box.expand_to(positions[order[i]]); }
+        const int axis = box.size.max_axis_index();
+        std::nth_element(order.ptr() + from, order.ptr() + middle, order.ptr() + to, [&](uint32_t a, uint32_t b) {
+            return positions[a][axis] < positions[b][axis] || (positions[a][axis] == positions[b][axis] && a < b);
+        });
+        split(p_chunk, p_chunks / 2);
+        split(p_chunk + p_chunks / 2, p_chunks - p_chunks / 2);
+    };
+    split(0, r_chunks.size());
+    for (ResidentChunkDescriptor &chunk : r_chunks) {
+        if (!gs_resize_or_fail(chunk.source_indices, int64_t(chunk.count), "HLOD instance merge order")) { return false; }
+        memcpy(chunk.source_indices.ptrw(), order.ptr() + chunk.start_idx, size_t(chunk.count) * sizeof(uint32_t));
+        chunk.source_index_remapped = true;
+    }
+    return true;
+}
+
 // Pack exactly one level per distinct object. Each chunk represents its whole
 // source extent. The region, ledger, visibility and caster plans see actual counts.
 bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_registered, const gs_hlod_bundle::Rows &p_rows,
@@ -1775,7 +1815,8 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
         descriptor_asset.dense_asset_id = ++dense_id;
         descriptor_asset.data = data;
         LocalVector<ResidentChunkDescriptor> chunks;
-        if (!_append_chunk_descriptors_for_asset(descriptor_asset, chunks) || chunks.is_empty()) {
+        const bool merge = asset.detail_source.eligible && r_payload.region.detail_divisor > 1;
+        if (!object_chunks(data, merge, chunks)) {
             r_reason = "hlod_instance_chunk_descriptor_failed"; return false;
         }
         asset.first_chunk = r_payload.region.chunk_count;
@@ -1800,8 +1841,8 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
             if (!capture_object_chunk(data, chunk, gaussians, sh, first_order, high_order)) {
                 r_reason = "hlod_instance_chunk_snapshot_failed"; return false;
             }
-            const AABB chunk_bounds = chunk.bounds_of(gaussians);
-            if (asset.detail_source.eligible && r_payload.region.detail_divisor > 1) {
+            const AABB chunk_bounds = _compute_contiguous_chunk_bounds(gaussians, 0, gaussians.size());
+            if (merge) {
                 const Error merged = gs_object_detail::reduce(gaussians, sh, high_order, chunk_bounds, r_payload.region.detail_divisor);
                 if (merged == ERR_OUT_OF_MEMORY) { r_reason = "hlod_instance_payload_allocation_failed"; return false; }
                 // A region/encoding floor can prevent a merge. Keep the original
@@ -4676,14 +4717,14 @@ static bool detail_replacement(const GaussianSplatRenderer *p_renderer, const gs
             if (data.is_null() || uint64_t(data->get_instance_id()) != asset.data_id ||
                     data->get_content_revision() != asset.data_revision || uint32_t(data->get_count()) != source.count) { return false; }
             LocalVector<ResidentChunkDescriptor> chunks;
-            if (!_append_chunk_descriptors_for_asset(descriptor, chunks) || chunks.size() != asset.chunk_count) { return false; }
+            if (!object_chunks(data, true, chunks) || chunks.size() != asset.chunk_count) { return false; }
             count = 0;
             for (const ResidentChunkDescriptor &chunk : chunks) {
                 LocalVector<Gaussian> points;
                 LocalVector<Vector3> sh;
                 uint32_t first = 0, high = 0;
                 if (!capture_object_chunk(data, chunk, points, sh, first, high)) { return false; }
-                const Error merged = gs_object_detail::reduce(points, sh, high, chunk.bounds_of(points), divisor);
+                const Error merged = gs_object_detail::reduce(points, sh, high, _compute_contiguous_chunk_bounds(points, 0, points.size()), divisor);
                 if (merged == ERR_OUT_OF_MEMORY) { return false; }
                 // Same fallback as packing: a failed reduction keeps its entire source chunk.
                 count += points.size();
@@ -4694,7 +4735,9 @@ static bool detail_replacement(const GaussianSplatRenderer *p_renderer, const gs
         r_candidate.records += count;
         r_candidate.row_splats += count * source.copies;
     }
-    return r_candidate.records <= budget.atlas && r_candidate.row_splats <= budget.rows;
+    // More splats than the limit is no reason to refuse it: as with the setting off, the objects that do not fit are left out.
+    // hlod_reserve_growth_fits() checks the memory.
+    return true;
 }
 
 bool GaussianSplatRenderer::hlod_reserve_growth_fits(uint32_t p_capacity, uint64_t *r_required, const gs_hlod_bundle::InstanceRegion &p_candidate) {

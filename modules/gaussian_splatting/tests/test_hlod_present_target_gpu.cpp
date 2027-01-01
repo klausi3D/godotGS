@@ -714,6 +714,118 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	CHECK_MESSAGE(restored.ready(), state.hlod_reason, " ", restored.describe());
 }
 
+// #2046: beside a world the objects are merged into their share of the limit, and the world goes on drawing. Its contract with a
+// lower limit that no level fits is taken, as with the setting off.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: object detail fits the objects beside a world and refuses no lower limit of the world") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	DetailSetting detail;
+	ps->set_setting(detail.key, false);
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true, Ref<GaussianSplatWorld>(), 2000);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world did not obtain its shared renderer"); return; }
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const auto shows = [&](uint32_t p_admitted, uint32_t p_refused, bool p_reduced) {
+		const auto reached = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
+			return state.hlod_frame_active && !state.hlod_objects_only && state.hlod_instance_admitted_objects == p_admitted &&
+					state.hlod_instance_refused_objects == p_refused && (state.hlod_instance_region.detail_divisor > 1) == p_reduced;
+		});
+		CHECK_MESSAGE(reached.ready(), "setting ", bool(ps->get_setting(detail.key)), ", limit ", renderer->get_max_splats(), ": drawn ", state.hlod_instance_admitted_objects,
+				", left out ", state.hlod_instance_refused_objects, ", divisor ", state.hlod_instance_region.detail_divisor, ", reason ", state.hlod_reason, " ", reached.describe());
+		CHECK(state.hlod_world_draw_records > 0);
+		CHECK((state.hlod_instance_draw_records > 0) == (p_admitted > 0));
+	};
+	scene.object->set_splat_asset(object_asset(3000));
+	shows(0, 1, false);
+	ps->set_setting(detail.key, true);
+	shows(1, 0, true);
+	CHECK(state.hlod_instance_region.row_splats <= 2000);
+
+	// A second object that keeps all its 1200 splats.
+	const Ref<GaussianSplatAsset> whole = object_asset(1200);
+	Dictionary metadata;
+	metadata["enable_lod"] = false;
+	whole->set_import_metadata(metadata);
+	GaussianSplatNode3D *second = memnew(GaussianSplatNode3D);
+	second->set_splat_asset(whole);
+	second->set_position(Vector3(-0.75f, 0.0f, -4.0f));
+	scene.tree->get_root()->add_child(second);
+	scene.world_node->set_max_splat_count(3000);
+	scene.world_node->apply_world();
+	shows(2, 0, true);
+	GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot contract = renderer->snapshot_world_submission_runtime_state();
+	REQUIRE(contract.hlod_snapshot.is_valid());
+	contract.max_splats = 1000;
+	contract.view_max_splats = 1000;
+	CHECK_MESSAGE(renderer->restore_world_submission_runtime_state(contract) == OK, state.max_splats_last_refusal);
+	CHECK(renderer->get_max_splats() == 1000);
+	scene.tree->get_root()->remove_child(second);
+	memdelete(second);
+}
+
+// #2046: a file without an order in space. Each chunk is a run of 65,536 splats from all over the object. Merged like that, each
+// is coarser than needed, so the splats are split by place first.
+// Mutation: take the runs of the file when merging. Red: every chunk is as wide as the object.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: object detail splits a large object by place, not by the order of its file") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	DetailSetting detail;
+	ps->set_setting(detail.key, true);
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	static constexpr int COUNT = 150000; // Three chunks.
+	PackedVector3Array positions, scales;
+	PackedColorArray colors;
+	PackedFloat32Array opacities;
+	TypedArray<Quaternion> rotations;
+	for (int i = 0; i < COUNT; ++i) {
+		const int at = int((int64_t(i) * 48271) % COUNT); // Every place once, in no order.
+		positions.push_back(Vector3((at % 500) * 0.004f - 1.0f, (at / 500) * 0.004f - 0.6f, 0.0f));
+		scales.push_back(Vector3(0.003f, 0.003f, 0.003f));
+		colors.push_back(Color(1, 1, 1));
+		opacities.push_back(0.9f);
+		rotations.push_back(Quaternion());
+	}
+	scene.object->set_quality_preset(GaussianSplatNode3D::QUALITY_CUSTOM);
+	scene.object->set_max_splat_count(COUNT / 2);
+	scene.object->set_splat_data(positions, colors, scales, opacities, rotations);
+	const auto drawn = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		return state.hlod_frame_active && state.hlod_instance_region.detail_divisor == 2 && state.hlod_instance_admitted_objects == 1 &&
+				state.hlod_instance_region.source_row_splats == uint64_t(COUNT);
+	});
+	if (!drawn.ready()) { FAIL("not drawn, reason ", state.hlod_reason, ", divisor ", state.hlod_instance_region.detail_divisor, " ", drawn.describe()); return; }
+	CHECK(state.hlod_instance_region.chunk_count == 3);
+	CHECK(state.hlod_instance_region.records <= uint32_t(COUNT / 2));
+	const auto &chunks = state.hlod_relative.shadow_instance_geometry;
+	CHECK(chunks.size() == 3);
+	for (const auto &chunk : chunks) {
+		// The box of the bounding sphere. The object is 2.0 x 1.2 m: a run of the file would give 2.33.
+		CHECK_MESSAGE(chunk.bounds.size.x < 1.9f, "a chunk is ", chunk.bounds.size.x, " m wide");
+	}
+}
+
 #ifdef TOOLS_ENABLED
 // #2046: a file imported with the default options asks for all its splats, and set_splat_data() makes a dynamic asset. The
 // setting reaches both. Only an import without LOD keeps every splat, so the limit leaves it out.
@@ -826,6 +938,16 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	scene.object->set_max_splat_count(1800);
 	drawn_coarser("imported file beside an import without LOD", 2400, 2, 1800);
 	CHECK(state.hlod_instance_region.reduced_rows == 1);
+	// No level fits now: the import without LOD alone needs more. The lower limit counts all the same, as with the setting off.
+	// Mutation: refuse a limit that no level fits in detail_replacement(). Red: the limit stays at 1800.
+	const uint64_t refusals = state.max_splats_refusals;
+	scene.object->set_max_splat_count(1000);
+	const auto lowered = TestGaussianSplatting::gs_pump_until([&]() {
+		frame();
+		return renderer->get_max_splats() == 1000 && state.hlod_instance_region.detail_divisor == 1 && state.hlod_instance_refused_objects == 2;
+	});
+	CHECK_MESSAGE(lowered.ready(), "the limit is ", renderer->get_max_splats(), ", divisor ", state.hlod_instance_region.detail_divisor, ", left out ", state.hlod_instance_refused_objects, " ", lowered.describe());
+	CHECK_MESSAGE(state.max_splats_refusals == refusals, "refused: ", state.max_splats_last_refusal);
 	scene.tree->get_root()->remove_child(second);
 	memdelete(second);
 	scene.object->set_max_splat_count(1000);

@@ -44,8 +44,11 @@ Repacking takes CPU time and can delay a frame, also each time a script changes
 the splats of an object. The source asset on disk and in the editor stays intact.
 
 In render stats, compare `hlod_instance_source_row_splats` with
-`hlod_instance_packed_row_splats`. Both count copies. The divisor is a target,
-so a spatial merge may produce fewer splats. `hlod_instance_reduced_rows`
+`hlod_instance_packed_row_splats`. Both count copies. The divisor
+`hlod_instance_detail_divisor` is the same for all objects: the smallest power
+of two that fits, from 2 up to 65,536. Objects look soft from about 8 on and
+lose their shape at much higher values, so check it. It is a target:
+a spatial merge may produce fewer splats. `hlod_instance_reduced_rows`
 counts affected copies. `hlod_instance_unmerged_chunks` counts chunks that
 could not be reduced, for example when their labels cannot be combined.
 Check the image and the refusal counters separately.

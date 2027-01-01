@@ -112,6 +112,50 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic object detail preserves both ends
 	}
 }
 
+// A ball of 1 m with p_far splats on a sphere of p_reach around it, in random order.
+static LocalVector<Gaussian> ball_with_strays(uint32_t p_count, uint32_t p_far, float p_reach) {
+	RandomPCG random(7);
+	LocalVector<Gaussian> points;
+	for (uint32_t i = 0; i < p_count; ++i) {
+		Vector3 direction;
+		do { direction = Vector3(random.randf() * 2 - 1, random.randf() * 2 - 1, random.randf() * 2 - 1); } while (direction.length_squared() > 1 || direction.length_squared() < 0.01);
+		Gaussian g;
+		g.position = direction.normalized() * (i < p_far ? p_reach : 1.0f);
+		g.scale = Vector3(0.006, 0.006, 0.006);
+		g.opacity = 0.9f;
+		points.push_back(g);
+	}
+	return points;
+}
+
+static AABB bounds_of_points(const LocalVector<Gaussian> &p_points) {
+	AABB bounds(p_points[0].position, Vector3());
+	for (const Gaussian &g : p_points) { bounds.expand_to(g.position); }
+	return bounds;
+}
+
+// #2046: one splat far away stretches the box of a chunk. The cells follow the splats, not the box, so the object keeps about
+// as many as it may have. Mutation: start the cells at a share of the box and only let them grow. Red: 470 of 25,000 at 50 m.
+TEST_CASE("[GaussianSplatting][HLOD] automatic object detail keeps its splats when a few lie far away") {
+	struct Case { uint32_t count, far; float reach; };
+	for (const Case &c : { Case{ 50000, 0, 1 }, Case{ 50000, 5, 10 }, Case{ 50000, 5, 50 }, Case{ 50000, 5, 100 }, Case{ 50000, 1, 10000 }, Case{ 50000, 25000, 40 }, Case{ 65536, 5, 100 } }) {
+		for (uint32_t divisor : { 2u, 8u, 64u }) {
+			LocalVector<Gaussian> points = ball_with_strays(c.count, c.far, c.reach);
+			LocalVector<Vector3> sh;
+			const uint32_t goal = gs_object_detail::target(c.count, divisor);
+			GS_NEED(gs_object_detail::reduce(points, sh, 0, bounds_of_points(points), divisor) == OK);
+			CHECK_MESSAGE(points.size() <= goal, c.count, " splats, ", c.far, " at ", c.reach, " m, divisor ", divisor, ": ", points.size(), " of ", goal);
+			CHECK_MESSAGE(points.size() >= goal * 4 / 5, c.count, " splats, ", c.far, " at ", c.reach, " m, divisor ", divisor, ": ", points.size(), " of ", goal);
+		}
+	}
+	// So far away that the finest grid of the merge (2^21 cells along an axis) is coarser than asked for: fewer splats, no refusal.
+	LocalVector<Gaussian> points = ball_with_strays(50000, 1, 1.0e7f);
+	LocalVector<Vector3> sh;
+	GS_NEED(gs_object_detail::reduce(points, sh, 0, bounds_of_points(points), 2) == OK);
+	CHECK(points.size() > 1);
+	CHECK(points.size() <= 25000);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] automatic object detail cannot reuse another level at the same revision") {
 	InstanceRegion old;
 	InstanceAsset asset;

@@ -4,6 +4,7 @@
 #include "../core/gaussian_splat_hlod_merge.h"
 #include "../core/gs_chunk_constants.h"
 
+#include <cmath>
 #include <utility>
 
 // Object and world use the same spatial merge. Only the chosen object representation
@@ -57,6 +58,28 @@ inline bool finite_payload(const LocalVector<Gaussian> &p_points, const LocalVec
 	return true;
 }
 
+// The cell size at which p_points become at most p_goal splats, and few less. A share of the box would not do: one splat far
+// away stretches the box, and the cells would swallow the object. So look for it in both directions.
+inline Error find_cell(const gs_hlod::SplatSpan &p_points, const AABB &p_bounds, uint32_t p_goal, gs_hlod::MergeScratch &r_scratch, double &r_cell) {
+	double too_fine = 0.0, fits = 0.0;
+	r_cell = double(p_bounds.size[p_bounds.size.max_axis_index()]) / 512.0;
+	for (int i = 0; i < 20 && r_cell > 0.0; ++i) {
+		Error code = OK;
+		const uint32_t count = gs_hlod::merged_count_at_eps(p_points, p_bounds.position, r_cell, r_scratch, &code);
+		if (code == ERR_OUT_OF_MEMORY) { return code; } // Any other: more cells than the grid can number, so too fine as well.
+		(count <= p_goal ? fits : too_fine) = r_cell;
+		if (count <= p_goal && count >= p_goal - p_goal / 8) { break; }
+		// On a surface the number of cells falls with the square of their size. Halve the interval when that does not help.
+		const double guess = r_cell * std::sqrt(double(MIN(count, p_points.count)) / (p_goal * 0.94));
+		if (fits == 0.0) { r_cell = MAX(guess, r_cell * 1.5); }
+		else if (too_fine == 0.0) { r_cell = guess; }
+		else if (fits < too_fine * 1.02) { break; }
+		else { r_cell = i % 2 == 0 && guess > too_fine && guess < fits ? guess : std::sqrt(too_fine * fits); }
+	}
+	if (fits > 0.0) { r_cell = fits; }
+	return OK;
+}
+
 // At most one 64K source chunk and the baker's bounded scratch. The input
 // is an owned snapshot, never a pointer into editable GaussianData.
 inline Error reduce(LocalVector<Gaussian> &r_points, LocalVector<Vector3> &r_sh, uint32_t p_high_order,
@@ -69,14 +92,15 @@ inline Error reduce(LocalVector<Gaussian> &r_points, LocalVector<Vector3> &r_sh,
 	gs_hlod::InteriorBakeParams params;
 	params.node_max_splats = target(n, p_divisor);
 	params.reduction = 1.0; // The explicit target is the only reduction.
-	params.merge_grid = 512; // Start finer than a 256 x 256 surface in a full chunk.
+	params.merge_grid = 1; // The baker starts at the cell found here.
 	params.preserve_layers = true;
-	params.max_eps_steps = 40; // 1.25^40 cells span more than the chunk even at grid 512.
+	params.max_eps_steps = 40;
 	gs_hlod::InteriorBakeScratch scratch;
 	gs_hlod::InteriorBakeResult result;
-	Error code = OK;
-	if (!gs_hlod::bake_interior_node(&input, 1, p_bounds.position, p_bounds.size[p_bounds.size.max_axis_index()],
-				0.0, params, scratch, result, nullptr, &code)) {
+	double cell = 0.0;
+	Error code = find_cell(input, p_bounds, params.node_max_splats, scratch.merge, cell);
+	if (code != OK) { return code; }
+	if (!gs_hlod::bake_interior_node(&input, 1, p_bounds.position, cell, 0.0, params, scratch, result, nullptr, &code)) {
 		return code == OK ? ERR_INVALID_DATA : code;
 	}
 	if (!result.payload.size() || result.payload.size() > params.node_max_splats ||
