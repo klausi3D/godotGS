@@ -5189,6 +5189,8 @@ struct HiddenObjectStage {
 			target(p_target), view(p_target) {
 		scene.add_world(p_world);
 		renderer = scene.renderer();
+		// The first picture of a process makes the shaders, on a busy machine for more than the deadline of a settle().
+		for (int i = 0; i < 2 && renderer.is_valid(); ++i) { frame(); }
 	}
 	~HiddenObjectStage() {
 		if (renderer.is_valid()) {
