@@ -50,6 +50,12 @@ class FixedPayloadSupportNumerics(unittest.TestCase):
         store = src.index("gs_store_binning_footprint(global_idx,", start)
         self.assertIn("screen_pos, conic, ellipse_sigma2, raw_min_radius_px,", src[store:store + 130])
         self.assertIn("gs_load_binning_footprint(global_idx, fp_center, fp_conic, fp_sigma2,", src[store:])
+        # The list of large splats (#2011) and the walk get the stored range; nothing changes it after the store.
+        end = src.index("// Evaluate SH for view-dependent color", store)
+        corners = r"ivec2\(min_tile_x, min_tile_y\),\s*ivec2\(max_tile_x, max_tile_y\)"
+        self.assertEqual(len(re.findall(corners, src[store:end])), 3)
+        self.assertRegex(src[store:end], r"gs_list_large_splat\(global_idx, gaussian_idx, splat_ref\.instance_id, " + corners)
+        self.assertNotRegex(src[store:], r"\b(min|max)_tile_[xy]\s*[-+]?=[^=]")
         peak = src.index("float base_opacity = clamp(deformation.opacity *", 0, start)
         self.assertIn("size_fade * aspect_fade * lens_fade * alpha_rescale_proj", src[peak:src.index(";", peak)])
         self.assertIn("gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity,", src[store:])
@@ -234,7 +240,12 @@ class NearSheetNumerics(unittest.TestCase):
         eigen = src.index("EigenInfo eigen = compute_eigen(cov2d, sheet_depth, viewport_size);")
         count = src.index("gs_store_binning_footprint(global_idx", eigen)
         self.assertIn("size_fade * aspect_fade * lens_fade", src[eigen:count])
-        self.assertIn("size_fade * aspect_fade * lens_fade", src[count:])
+        # One peak for both passes: computed before COUNT, packed by EMIT.
+        peak = src.index("float base_opacity = clamp(", eigen)
+        self.assertLess(peak, count)
+        self.assertIn("size_fade * aspect_fade * lens_fade", src[peak:src.index(";", peak)])
+        self.assertEqual(re.findall(r"\bbase_opacity\s*[-+*/]?=(?!=)", src), ["base_opacity ="])
+        self.assertIn("gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity,", src[count:])
 
     def _periodic_cell(self, size, distance, sheet=True, yaw=0):
         # Local linearization only. All neighbours share one Jacobian and
@@ -901,7 +912,11 @@ class NearSheetNumerics(unittest.TestCase):
         self.assertIn("gs_walk_tiles(fp_center, fp_conic,", src[pack:])
         code = TILE_PROJECTION_COMMON.read_text(encoding="utf-8") + "\n"
         code += src[src.index("float gs_conic_quadratic("):src.index("// Debug counter macros")]
-        code += "vec3 count_conic(vec3 conic) {\n" + src[start:store] + "return conic; }"
+        # The range and the contour (#2058) are built from the rounded conic and do not change it again.
+        support = src.index("float raster_q = gs_support_q(", start)
+        self.assertIn("gs_support_extent(conic, raster_q)", src[support:store])
+        self.assertNotRegex(src[support:store], r"\bconic(\.\w+)?\s*=[^=]")
+        code += "vec3 count_conic(vec3 conic) {\n" + src[start:support] + "return conic; }"
         # A 512 px major sigma at 45 degrees. The FP32 ellipse misses tile
         # (200,125) but nearest-half rounding brings the first pixel inside.
         raw = glsl.Vec([_f32(v * 2 ** -24) for v in (127.6, -63.6, 127.6)])
