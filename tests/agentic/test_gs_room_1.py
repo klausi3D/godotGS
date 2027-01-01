@@ -460,19 +460,26 @@ class Workflow(unittest.TestCase):
             with self.subTest(result):
                 self.assertEqual(self.bash(status["run"], GPU_RESULT=result, BUILD_RESULT="success"), code)
 
-    def bash(self, script, **environment):
+    def bash(self, script, cwd=ROOT, **environment):
         if BASH is None:
             self.skipTest("bash not available: the step was NOT checked")
-        done = subprocess.run([BASH, "-e", "-c", script], cwd=ROOT, env={**os.environ, **environment}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        done = subprocess.run([BASH, "-e", "-c", script], cwd=cwd, env={**os.environ, **environment}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return done.returncode
 
     def test_a_known_failure_without_an_open_issue_is_red(self):
         if self.bash("command -v jq"):
             self.skipTest("jq not available: the step was NOT checked")
         step = self.workflow["jobs"]["gs-room-1"]["steps"][1]
-        for gh, red in (("echo open", False), ("echo closed", True), ("exit 1", True), ("[[ $2 == */1554 ]] && echo closed || echo open", True)):
-            with self.subTest(gh):
-                self.assertEqual(self.bash(f"gh() {{ {gh}; }}\n{step['run']}", GITHUB_REPOSITORY="a/b") != 0, red)
+        # A list of its own: the real one is empty when no check fails on master.
+        two = json.dumps({"known_failures": [{"issue": "#1"}, {"issue": "#1554"}]})
+        none = json.dumps({"known_failures": []})
+        for listed, gh, red in ((two, "echo open", False), (two, "echo closed", True), (two, "exit 1", True),
+                                (two, "[[ $2 == */1554 ]] && echo closed || echo open", True), (none, "exit 1", False), ("{", "echo open", True)):
+            with self.subTest(gh, listed=listed), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / room.KNOWN_FAILURES.relative_to(ROOT)
+                path.parent.mkdir(parents=True)
+                path.write_text(listed, encoding="utf-8")
+                self.assertEqual(self.bash(f"gh() {{ {gh}; }}\n{step['run']}", cwd=folder, GITHUB_REPOSITORY="a/b") != 0, red)
 
     def test_a_branch_and_master_do_not_push_each_other_out_of_the_queue(self):
         self.assertIn("${{ github.ref }}", self.workflow["concurrency"]["group"])

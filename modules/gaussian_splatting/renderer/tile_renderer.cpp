@@ -958,6 +958,8 @@ private:
 					!renderer.global_sort_resources.keys_buffer.is_valid() || !renderer.global_sort_resources.values_buffer.is_valid() ||
 					!renderer.global_sort_resources.get_tile_counts_buffer().is_valid() || !renderer.global_sort_resources.tile_ranges_buffer.is_valid() ||
 					!renderer.global_sort_resources.indirect_dispatch_buffer.is_valid() ||
+					!renderer.global_sort_resources.large_splat_list_buffer.is_valid() ||
+					!renderer.global_sort_resources.large_splat_indirect_buffer.is_valid() ||
 					!renderer.shader_resources.tile_binning_count_pipeline.is_valid()) {
 				GS_LOG_ERROR_DEFAULT("[TileRenderer] Global composite sort enabled but resources are unavailable");
 				// #586: this exit REJECTS the frame (run() returns an invalid RID, nothing is
@@ -2634,8 +2636,14 @@ Vector<String> TileRenderer::_build_binning_shader_defines() const {
 	if (render_settings.global_sort_enabled) {
 		defines.push_back("#define GS_TILE_GLOBAL_SORT 1\n");
 		defines.push_back("#define GS_TILE_GLOBAL_SORT_EMIT_PASS 1\n");
+		defines.push_back(_large_splat_defines());
 	}
 	return defines;
+}
+
+String TileRenderer::_large_splat_defines() {
+	return vformat("#define GS_LARGE_SPLAT_TILES %d\n#define GS_LARGE_SPLAT_BLOCK_TILES %d\n#define GS_LARGE_SPLAT_ENTRIES %d\n",
+			int(LARGE_SPLAT_TILES), int(LARGE_SPLAT_BLOCK_TILES), int(LARGE_SPLAT_ENTRIES));
 }
 
 uint32_t TileRenderer::_get_effective_raster_tile_cap() {
@@ -2716,6 +2724,7 @@ bool TileRenderer::_check_pipeline_validity(RenderingDevice *p_device, bool p_wa
 	}
 	if (render_settings.global_sort_enabled) {
 		pipelines_valid = pipelines_valid && shader_resources.tile_binning_count_shader.is_valid() && shader_resources.tile_binning_count_pipeline.is_valid() &&
+				shader_resources.tile_binning_walk_pipeline.is_valid() && shader_resources.tile_binning_count_walk_pipeline.is_valid() &&
 				shader_resources.tile_prefix_pipeline_pass1.is_valid() && shader_resources.tile_prefix_pipeline_pass2.is_valid() && shader_resources.tile_prefix_pipeline_pass3.is_valid() &&
 				shader_resources.tile_prefix_pipeline_pass4.is_valid();
 	}
@@ -2771,6 +2780,12 @@ void TileRenderer::_free_existing_pipelines(RenderingDevice *p_shader_owner) {
 			p_shader_owner->free(shader_resources.tile_binning_count_pipeline);
 		}
 		shader_resources.tile_binning_count_pipeline = RID();
+	}
+	for (RID *walk : { &shader_resources.tile_binning_walk_pipeline, &shader_resources.tile_binning_count_walk_pipeline }) {
+		if (walk->is_valid() && p_shader_owner && p_shader_owner->compute_pipeline_is_valid(*walk)) {
+			p_shader_owner->free(*walk);
+		}
+		*walk = RID();
 	}
 	if (shader_resources.tile_prefix_pipeline_pass1.is_valid()) {
 		if (p_shader_owner && p_shader_owner->compute_pipeline_is_valid(shader_resources.tile_prefix_pipeline_pass1)) {
@@ -3686,6 +3701,8 @@ Vector<RID> TileRenderer::_test_compiled_pipeline_snapshot() const {
 	const RID compute_pipelines[] = {
 		shader_resources.tile_binning_pipeline,
 		shader_resources.tile_binning_count_pipeline,
+		shader_resources.tile_binning_walk_pipeline,
+		shader_resources.tile_binning_count_walk_pipeline,
 		shader_resources.tile_prefix_pipeline_pass1,
 		shader_resources.tile_prefix_pipeline_pass2,
 		shader_resources.tile_prefix_pipeline_pass3,

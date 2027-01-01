@@ -40,6 +40,24 @@ public:
     static constexpr int DEFAULT_TILE_SIZE = 16;  // Default tile size for performance; reduce if overflow artifacts appear
     static constexpr int MAX_SPLATS_PER_TILE = 1024;  // Shared cache window; tiles can rasterize beyond this via global-buffer fallback
     static constexpr uint32_t BINNING_GROUP_SIZE = 256;
+    // #2011: a splat whose tile box has more tiles than this goes to the block pass, in blocks of this many tiles squared.
+    // The entries are reserved with the tile buffers (large_splat_entries), the blocks take no memory; a splat that finds no room
+    // is walked by COUNT and EMIT.
+    // At 64 or 128 tiles the splats just above the limit cost an ordinary scene more than the block pass saves there.
+    static constexpr uint32_t LARGE_SPLAT_TILES = 256;
+    static constexpr uint32_t LARGE_SPLAT_BLOCK_TILES = 8;
+    static constexpr uint32_t LARGE_SPLAT_ENTRIES = 4096;
+    static constexpr uint32_t LARGE_SPLAT_BLOCKS = 262144;
+    static_assert(LARGE_SPLAT_BLOCKS < (1u << GaussianSplatting::TILE_LARGE_SPLAT_BLOCK_BITS) &&
+            LARGE_SPLAT_ENTRIES < (1u << (32u - GaussianSplatting::TILE_LARGE_SPLAT_BLOCK_BITS)), "TileLargeSplatHeaderGPU::used would run over");
+    static constexpr uint32_t LARGE_SPLAT_INDIRECT_BYTES = 3u * uint32_t(sizeof(uint32_t));
+    // The list of a grid of this many tiles. No tile box is larger than its grid, so a grid within the limit never lists a splat
+    // and holds the header alone. Creation, COUNT's reset, the live bytes and the price of a view in advance all ask here.
+    static constexpr uint32_t large_splat_entries(uint64_t p_tiles) { return p_tiles > LARGE_SPLAT_TILES ? LARGE_SPLAT_ENTRIES : 0u; }
+    static constexpr uint32_t large_splat_list_bytes(uint64_t p_tiles) {
+        return uint32_t(sizeof(GaussianSplatting::TileLargeSplatHeaderGPU)) + large_splat_entries(p_tiles) * GaussianSplatting::TILE_LARGE_SPLAT_ENTRY_BYTES;
+    }
+    static constexpr uint32_t large_splat_bytes(uint64_t p_tiles) { return large_splat_list_bytes(p_tiles) + LARGE_SPLAT_INDIRECT_BYTES; }
     static constexpr int DENSITY_BUCKET_COUNT = 5;
     static constexpr uint32_t DEBUG_SPLAT_AUDIT_MAX_SAMPLES = 64;
     static constexpr uint32_t MAX_OMNI_LIGHTS = 8;
@@ -489,6 +507,10 @@ public:
     // dispatch is recorded, so a GPU test can change the binning inputs between the two passes.
     // Unset outside tests.
     std::function<void(RenderingDevice *)> test_before_emit_hook;
+    // #2011: smaller capacities of the large-splat list, for the tests of a full and of a switched-off list.
+    uint32_t test_large_splat_entries = LARGE_SPLAT_ENTRIES;
+    uint32_t test_large_splat_blocks = LARGE_SPLAT_BLOCKS;
+    uint32_t test_count_passes = 0; // A frame that grows the record storage runs COUNT twice.
     auto &_test_prefix_scan_stage() { return prefix_scan_stage; }
     void _test_ensure_global_sort_resources(uint32_t p_visible_count) {
         _ensure_global_sort_resources(p_visible_count);
@@ -653,6 +675,7 @@ private:
     SortKeyConfig _get_effective_sort_key_config() const;
     Vector<String> _build_common_shader_defines(bool p_include_dispatch_group) const;
     Vector<String> _build_binning_shader_defines() const;
+    static String _large_splat_defines(); // #2011
     // #1544: low overlap-key bits holding the tie (GS_SORT_TIE_BITS), shared with the total-order pass.
     uint32_t _get_sort_tie_bits() const;
     // #1544: records the total-order pass into the overlap sort's compute list (IGPUSorter post-sort recorder).

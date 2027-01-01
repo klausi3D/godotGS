@@ -1189,6 +1189,37 @@ def _check_debug_counters_mirror(failures: list[str]) -> None:
         _compare_layouts(host_layout, block_layout, shader_path, block_name, DEBUG_COUNTERS_HOST_NAME, failures)
 
 
+# #2011: the host resets the head of the binding-29 LargeSplatList and sizes the buffer for its entries. The block goes on with
+# an array of `LargeSplat`, so its head is compared with the host struct, and the entry size and the bit split with the host's.
+LARGE_SPLAT_HOST_NAME = "TileLargeSplatHeaderGPU"
+LARGE_SPLAT_SHADER = ROOT / "modules" / "gaussian_splatting" / "shaders" / "tile_binning.glsl"
+
+
+def _check_large_splat_list_mirror(failures: list[str]) -> None:
+    host_text = TILE_RENDER_TYPES_H.read_text(encoding="utf-8")
+    shader_text = LARGE_SPLAT_SHADER.read_text(encoding="utf-8")
+    host_def = _parse_struct_definition(TILE_RENDER_TYPES_H, LARGE_SPLAT_HOST_NAME)
+    host_layout = _layout_struct({LARGE_SPLAT_HOST_NAME: host_def}, LARGE_SPLAT_HOST_NAME, "host")
+    contract_size = _parse_struct_size_contract(host_text, LARGE_SPLAT_HOST_NAME)
+    if host_layout.size != contract_size:
+        failures.append(f"{TILE_RENDER_TYPES_H.name}: computed {LARGE_SPLAT_HOST_NAME} size {host_layout.size} != host contract {contract_size}")
+    head = re.search(
+        r"binding = 29, std430\) coherent buffer LargeSplatList \{(.*?)^\s*LargeSplat entries\[", shader_text, re.DOTALL | re.MULTILINE
+    )
+    if not head:
+        failures.append(f"{LARGE_SPLAT_SHADER.name}: no LargeSplatList block at binding 29 with its `LargeSplat entries[` array")
+        return
+    block_def = StructDef("LargeSplatList", _parse_fields_from_body(head.group(1), LARGE_SPLAT_SHADER), None)
+    block_layout = _layout_struct({"LargeSplatList": block_def}, "LargeSplatList", "shader")
+    _compare_layouts(host_layout, block_layout, LARGE_SPLAT_SHADER, "LargeSplatList", LARGE_SPLAT_HOST_NAME, failures)
+    entry = _layout_struct({"LargeSplat": _parse_struct_definition(LARGE_SPLAT_SHADER, "LargeSplat")}, "LargeSplat", "shader")
+    bits = re.findall(r"^#define GS_LARGE_SPLAT_BLOCK_BITS (\d+)\b", shader_text, re.MULTILINE)
+    for name, shader_values in (("TILE_LARGE_SPLAT_ENTRY_BYTES", [str(entry.size)]), ("TILE_LARGE_SPLAT_BLOCK_BITS", bits)):
+        host_values = re.findall(rf"^static constexpr uint32_t {name} = (\d+);", host_text, re.MULTILINE)
+        if len(host_values) != 1 or host_values != shader_values:
+            failures.append(f"{LARGE_SPLAT_SHADER.name}: {name} is {host_values} on the host, {shader_values} in the shader")
+
+
 # BV-04b (#1325, follow-up #1326): the binding-24 per-HLOD-level record/splat stats SSBO. The
 # host allocates, clears and reads back sizeof(HlodLevelRecordStatsGPU) bytes
 # (tile_render_debug_stats.cpp); the EMIT pass of tile_binning.glsl adds into the
@@ -1963,6 +1994,7 @@ def main() -> int:
 
     _check_overflow_stats_mirror(failures)
     _check_debug_counters_mirror(failures)
+    _check_large_splat_list_mirror(failures)
     _check_hlod_level_stats_mirror(failures)
     _check_sh_snorm10_contract(failures)
 
@@ -1992,6 +2024,7 @@ def main() -> int:
         + "."
     )
     print("[gaussian-layout-check] DebugCounters binding-6 SSBO matches host TileDebugCounterSnapshot (tile_binning.glsl).")
+    print("[gaussian-layout-check] LargeSplatList binding-29 head, entry size and bit split match the host (tile_binning.glsl).")
     print("[gaussian-layout-check] HlodLevelRecordStats binding-24 SSBO matches host HlodLevelRecordStatsGPU (tile_binning.glsl; GS_HLOD_LEVEL_STAT_SLOTS host == GLSL; host slot pinned).")
     print("[gaussian-layout-check] SH SNORM10 word format (id, max, field offsets, signed extraction, encoder shifts and clamp, scale lane sh_dc.w) matches between host and GLSL; RGB9E5 is not emitted.")
     # Counts come from what _check_indirect_dispatch_abi actually examined, not from the pin

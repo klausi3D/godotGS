@@ -1048,6 +1048,11 @@ void TileShaderResources::release(RenderingDevice *p_device, RenderingDevice *p_
 		if (tile_binning_count_pipeline.is_valid() && pipeline_owner->compute_pipeline_is_valid(tile_binning_count_pipeline)) {
 			pipeline_owner->free(tile_binning_count_pipeline);
 		}
+		for (const RID &walk : { tile_binning_walk_pipeline, tile_binning_count_walk_pipeline }) {
+			if (walk.is_valid() && pipeline_owner->compute_pipeline_is_valid(walk)) {
+				pipeline_owner->free(walk);
+			}
+		}
 		if (tile_prefix_pipeline_pass1.is_valid() && pipeline_owner->compute_pipeline_is_valid(tile_prefix_pipeline_pass1)) {
 			pipeline_owner->free(tile_prefix_pipeline_pass1);
 		}
@@ -1106,6 +1111,8 @@ void TileShaderResources::release(RenderingDevice *p_device, RenderingDevice *p_
 void TileShaderResources::reset_state() {
 	tile_binning_pipeline = RID();
 	tile_binning_count_pipeline = RID();
+	tile_binning_walk_pipeline = RID();
+	tile_binning_count_walk_pipeline = RID();
 	tile_prefix_pipeline_pass1 = RID();
 	tile_prefix_pipeline_pass2 = RID();
 	tile_prefix_pipeline_pass3 = RID();
@@ -1157,6 +1164,8 @@ uint64_t TileGlobalSortResources::route_live_bytes() const {
 	const uint64_t wg_bytes = MAX<uint64_t>((tiles + TileRenderer::BINNING_GROUP_SIZE - 1) / TileRenderer::BINNING_GROUP_SIZE, 1u) * sizeof(uint32_t);
 	if (wg_sums_buffer.is_valid()) { bytes += wg_bytes; }
 	if (wg_offsets_buffer.is_valid()) { bytes += wg_bytes; }
+	if (large_splat_list_buffer.is_valid()) { bytes += TileRenderer::large_splat_list_bytes(tiles); }
+	if (large_splat_indirect_buffer.is_valid()) { bytes += TileRenderer::LARGE_SPLAT_INDIRECT_BYTES; }
 	return bytes;
 }
 
@@ -1201,6 +1210,8 @@ void TileGlobalSortResources::release(RenderingDevice *p_default_device) {
 		if (wg_offsets_buffer.is_valid()) {
 			safe_free_buffer_rid(owner_device, wg_offsets_buffer);
 		}
+		safe_free_buffer_rid(owner_device, large_splat_list_buffer);
+		safe_free_buffer_rid(owner_device, large_splat_indirect_buffer);
 	}
 
 	reset_state(false);
@@ -1244,6 +1255,8 @@ void TileGlobalSortResources::reset_state(bool p_clear_sorter) {
 	indirect_dispatch_buffer = RID();
 	wg_sums_buffer = RID();
 	wg_offsets_buffer = RID();
+	large_splat_list_buffer = RID();
+	large_splat_indirect_buffer = RID();
 	buffer_owner.clear();
 	tile_buffer_tiles = 0;
 }
@@ -1435,6 +1448,8 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			if (wg_offsets_buffer.is_valid()) {
 				safe_free_buffer_rid(p_owner, wg_offsets_buffer);
 			}
+			safe_free_buffer_rid(p_owner, large_splat_list_buffer);
+			safe_free_buffer_rid(p_owner, large_splat_indirect_buffer);
 		}
 		keys_buffer = RID();
 		values_buffer = RID();
@@ -1449,6 +1464,8 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 		indirect_dispatch_buffer = RID();
 		wg_sums_buffer = RID();
 		wg_offsets_buffer = RID();
+		large_splat_list_buffer = RID();
+		large_splat_indirect_buffer = RID();
 		tile_buffer_tiles = 0;
 		if (p_clear_owner) {
 			buffer_owner.clear();
@@ -1928,7 +1945,8 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 		if (tile_buffer_tiles != owner.grid_state.allocated_tiles || !buffer_owner.matches(device) ||
 				!tile_counts_buffers[0].is_valid() || !tile_counts_buffers[1].is_valid() ||
 				!tile_ranges_buffer.is_valid() || !prefix_total_buffer.is_valid() ||
-				!indirect_dispatch_buffer.is_valid() || !wg_sums_buffer.is_valid() || !wg_offsets_buffer.is_valid()) {
+				!indirect_dispatch_buffer.is_valid() || !wg_sums_buffer.is_valid() || !wg_offsets_buffer.is_valid() ||
+				!large_splat_list_buffer.is_valid() || !large_splat_indirect_buffer.is_valid()) {
 			// BUF-10 FIX: Use the original owner device to free buffers to prevent device mismatch leaks.
 			// The buffers may have been created on a different device than the current one.
 			RenderingDevice *free_device = buffer_owner.device ? buffer_owner.device : device;
@@ -1950,6 +1968,8 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			if (wg_offsets_buffer.is_valid()) {
 				safe_free_buffer_rid(free_device, wg_offsets_buffer);
 			}
+			safe_free_buffer_rid(free_device, large_splat_list_buffer);
+			safe_free_buffer_rid(free_device, large_splat_indirect_buffer);
 
 			const uint64_t counts_bytes64 = uint64_t(owner.grid_state.allocated_tiles) * sizeof(uint32_t);
 			const uint64_t ranges_bytes64 = uint64_t(owner.grid_state.allocated_tiles) * sizeof(uint32_t) * 2u;
@@ -1976,6 +1996,9 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			uint32_t wg_bytes = MAX<uint32_t>(wg_count, 1u) * sizeof(uint32_t);
 			wg_sums_buffer = device->storage_buffer_create(wg_bytes);
 			wg_offsets_buffer = device->storage_buffer_create(wg_bytes);
+			large_splat_list_buffer = device->storage_buffer_create(TileRenderer::large_splat_list_bytes(owner.grid_state.allocated_tiles));
+			large_splat_indirect_buffer = device->storage_buffer_create(TileRenderer::LARGE_SPLAT_INDIRECT_BYTES,
+					Vector<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 
 			// Name the newly created buffers for RenderDoc visibility.
 			if (tile_counts_buffers[0].is_valid()) {
@@ -1998,6 +2021,12 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			}
 			if (wg_offsets_buffer.is_valid()) {
 				device->set_resource_name(wg_offsets_buffer, "GS_TileRenderer_WorkgroupOffsetsBuffer");
+			}
+			if (large_splat_list_buffer.is_valid()) {
+				device->set_resource_name(large_splat_list_buffer, "GS_TileRenderer_LargeSplatListBuffer");
+			}
+			if (large_splat_indirect_buffer.is_valid()) {
+				device->set_resource_name(large_splat_indirect_buffer, "GS_TileRenderer_LargeSplatIndirectBuffer");
 			}
 
 			// Zero-initialize both ping-pong tile-count buffers so that the
@@ -2026,7 +2055,8 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 				!tile_counts_buffers[0].is_valid() || !tile_counts_buffers[1].is_valid() ||
 				!tile_ranges_buffer.is_valid() || !prefix_total_buffer.is_valid() ||
 				!indirect_dispatch_buffer.is_valid() ||
-				!wg_sums_buffer.is_valid() || !wg_offsets_buffer.is_valid()) {
+				!wg_sums_buffer.is_valid() || !wg_offsets_buffer.is_valid() ||
+				!large_splat_list_buffer.is_valid() || !large_splat_indirect_buffer.is_valid()) {
 			GS_LOG_ERROR_DEFAULT("[TileRenderer] Failed to allocate global composite sort buffers");
 			if (!attempted_fallback && attempt_elements > 1u) {
 				uint32_t reduced = MAX<uint32_t>(attempt_elements / 2u, 1u);

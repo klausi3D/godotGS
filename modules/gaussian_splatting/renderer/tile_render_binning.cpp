@@ -65,6 +65,23 @@ static void _release_uniform_set(RenderingDevice *p_device, RID &p_uniform_set) 
 
 } // namespace
 
+void TileRenderer::TileBinningStage::dispatch_large_splat_walk(RenderingDevice *p_device, RID p_pipeline, RID p_buffer_uniform_set,
+		RID p_param_uniform_set, RID p_lighting_uniform_set) {
+	RD::ComputeListID compute_list = p_device->compute_list_begin();
+	if (compute_list == RD::INVALID_ID) {
+		ERR_PRINT_ONCE("[TileRenderer] Failed to begin the large-splat compute list");
+		return;
+	}
+	p_device->compute_list_bind_compute_pipeline(compute_list, p_pipeline);
+	p_device->compute_list_bind_uniform_set(compute_list, p_buffer_uniform_set, 0);
+	p_device->compute_list_bind_uniform_set(compute_list, p_param_uniform_set, 1);
+	if (p_lighting_uniform_set.is_valid()) {
+		p_device->compute_list_bind_uniform_set(compute_list, p_lighting_uniform_set, 2);
+	}
+	p_device->compute_list_dispatch_indirect(compute_list, owner.global_sort_resources.large_splat_indirect_buffer, 0);
+	p_device->compute_list_end();
+}
+
 uint64_t TileRenderer::TileBinningStage::dispatch_tile_binning(uint32_t p_gaussian_count, RID p_buffer_uniform_set, RID p_param_uniform_set,
 		RID p_lighting_uniform_set, RenderingDevice *p_submission_device, bool p_requires_sync) {
 	if (!owner.shader_resources.tile_binning_pipeline.is_valid()) {
@@ -130,6 +147,10 @@ uint64_t TileRenderer::TileBinningStage::dispatch_tile_binning(uint32_t p_gaussi
 	}
 	submission_device->compute_list_add_barrier(compute_list);
 	submission_device->compute_list_end();
+	if (owner.render_settings.global_sort_enabled) {
+		dispatch_large_splat_walk(submission_device, owner.shader_resources.tile_binning_walk_pipeline, p_buffer_uniform_set,
+				p_param_uniform_set, p_lighting_uniform_set);
+	}
 	submission_device->capture_timestamp(binning_label + String("_End"));
 
 	owner.timing_state.binning_timestamp.device = submission_device;
@@ -173,6 +194,17 @@ uint64_t TileRenderer::TileBinningStage::dispatch_tile_binning_count(uint32_t p_
 	if (!submission_device) {
 		return 0;
 	}
+	// #2011: an empty list for this COUNT; EMIT reads what it leaves.
+	// As many entries as the buffer was created with, which is none for a small grid.
+	GaussianSplatting::TileLargeSplatHeaderGPU large_splats = { { 0, 1, 1 }, 0, 0, 0,
+		TileRenderer::large_splat_entries(owner.global_sort_resources.tile_buffer_tiles), TileRenderer::LARGE_SPLAT_BLOCKS };
+#ifdef TESTS_ENABLED
+	large_splats.entry_capacity = MIN(owner.test_large_splat_entries, large_splats.entry_capacity);
+	large_splats.block_capacity = MIN(owner.test_large_splat_blocks, TileRenderer::LARGE_SPLAT_BLOCKS);
+	owner.test_count_passes++;
+#endif
+	ERR_FAIL_COND_V_MSG(submission_device->buffer_update(owner.global_sort_resources.large_splat_list_buffer, 0, sizeof(large_splats), &large_splats) != OK, 0,
+			"[TileRenderer] Failed to reset the large-splat list");
 
 	uint32_t timestamp_base = submission_device->get_captured_timestamps_count();
 #ifdef TESTS_ENABLED
@@ -215,6 +247,11 @@ uint64_t TileRenderer::TileBinningStage::dispatch_tile_binning_count(uint32_t p_
 	}
 	submission_device->compute_list_add_barrier(compute_list);
 	submission_device->compute_list_end();
+	// The list is a storage buffer of the walk itself, and one compute list cannot also use it as its indirect buffer.
+	submission_device->buffer_copy(owner.global_sort_resources.large_splat_list_buffer, owner.global_sort_resources.large_splat_indirect_buffer,
+			offsetof(GaussianSplatting::TileLargeSplatHeaderGPU, groups), 0, TileRenderer::LARGE_SPLAT_INDIRECT_BYTES);
+	dispatch_large_splat_walk(submission_device, owner.shader_resources.tile_binning_count_walk_pipeline, p_buffer_uniform_set,
+			p_param_uniform_set, p_lighting_uniform_set);
 	submission_device->capture_timestamp(count_label + String("_End"));
 	owner.timing_state.overlap_count_timestamp.device = submission_device;
 	owner.timing_state.overlap_count_timestamp.start_index = timestamp_base;
@@ -255,6 +292,7 @@ RID TileRenderer::TileBinningStage::acquire_binning_buffer_uniform_set(Rendering
 		ERR_FAIL_COND_V(!owner.global_sort_resources.get_tile_counts_buffer().is_valid(), RID());
 		ERR_FAIL_COND_V(!owner.global_sort_resources.tile_ranges_buffer.is_valid(), RID());
 		ERR_FAIL_COND_V(!owner.global_sort_resources.indirect_dispatch_buffer.is_valid(), RID());
+		ERR_FAIL_COND_V(!owner.global_sort_resources.large_splat_list_buffer.is_valid(), RID());
 	}
 
 		const bool quantization_required = owner.instance_pipeline_buffers.quantization_required;
@@ -495,6 +533,14 @@ RID TileRenderer::TileBinningStage::acquire_binning_buffer_uniform_set(Rendering
 	}
 #endif
 
+	if (owner.render_settings.global_sort_enabled) {
+		RD::Uniform large_splats_uniform;
+		large_splats_uniform.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+		large_splats_uniform.binding = 29;
+		large_splats_uniform.append_id(owner.global_sort_resources.large_splat_list_buffer);
+		uniforms.push_back(large_splats_uniform);
+	}
+
 	if (owner.render_settings.enable_sh_amortization) {
 		RD::Uniform sh_cache_uniform;
 		sh_cache_uniform.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
@@ -540,6 +586,7 @@ RID TileRenderer::TileBinningStage::acquire_binning_count_uniform_set(RenderingD
 		const RID &p_sorted_indices) {
 	ERR_FAIL_NULL_V(p_device, RID());
 	ERR_FAIL_COND_V(!owner.shader_resources.tile_binning_count_shader.is_valid(), RID());
+	ERR_FAIL_COND_V(!owner.global_sort_resources.large_splat_list_buffer.is_valid(), RID());
 	ERR_FAIL_COND_V(!p_gaussian_buffer.is_valid(), RID());
 	ERR_FAIL_COND_V(!p_sorted_indices.is_valid(), RID());
 	ERR_FAIL_COND_V(!owner.global_sort_resources.get_tile_counts_buffer().is_valid(), RID());
@@ -728,6 +775,12 @@ RID TileRenderer::TileBinningStage::acquire_binning_count_uniform_set(RenderingD
 	projection_uniform.binding = 7;
 	projection_uniform.append_id(owner.projection_buffers.projection_buffer);
 	uniforms.push_back(projection_uniform);
+
+	RD::Uniform large_splats_uniform;
+	large_splats_uniform.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+	large_splats_uniform.binding = 29;
+	large_splats_uniform.append_id(owner.global_sort_resources.large_splat_list_buffer);
+	uniforms.push_back(large_splats_uniform);
 
 	RD::Uniform debug_uniform;
 	debug_uniform.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
