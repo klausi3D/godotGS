@@ -56,7 +56,7 @@ var searchData=
   ['sortstagereport_53',['SortStageReport',['../structGaussianSplatting_1_1SortStageReport.html',1,'GaussianSplatting']]],
   ['sortstagesummary_54',['SortStageSummary',['../structGaussianRenderState_1_1SortStageSummary.html',1,'GaussianRenderState']]],
   ['sortviewcontext_55',['SortViewContext',['../structSortViewContext.html',1,'']]],
-  ['source_56',['Source',['../structGaussianSplatRayWorldCache_1_1Source.html',1,'GaussianSplatRayWorldCache::Source'],['../structgs__collision_1_1SurfaceMesh_1_1Source.html',1,'gs_collision::SurfaceMesh::Source']]],
+  ['source_56',['Source',['../structGaussianSplatRayWorldCache_1_1Source.html',1,'GaussianSplatRayWorldCache::Source'],['../structgs__collision_1_1SurfaceMesh_1_1Source.html',1,'gs_collision::SurfaceMesh::Source'],['../structgs__object__detail_1_1Source.html',1,'gs_object_detail::Source']]],
   ['sourcekey_57',['SourceKey',['../structgs__hlod__resident__auto__tree_1_1SourceKey.html',1,'gs_hlod_resident_auto_tree']]],
   ['spatialrecord_58',['SpatialRecord',['../structgs__shadow__refresh_1_1SpatialRecord.html',1,'gs_shadow_refresh']]],
   ['sphereeffector3d_59',['SphereEffector3D',['../classSphereEffector3D.html',1,'']]],

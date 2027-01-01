@@ -9,6 +9,7 @@ var gs__project__settings_8h =
       [ "gs_low_pass::MODE_ALWAYS", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab6061fb21a4ed27f598d977e232a73b5", null ],
       [ "gs_low_pass::MODE_OFF", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab72e5e72fbdedc03674d6499eabc8b26", null ]
     ] ],
+    [ "gs::settings::get_automatic_object_detail", "namespacegs_1_1settings.html#ab9f55913dd81743b2cbb61811d0af2ea", null ],
     [ "gs::settings::get_hlod_crossfade_enabled", "namespacegs_1_1settings.html#a49537021caf262dac86e938e8421bb60", null ],
     [ "gs::settings::get_hlod_paged_materialize_ram_budget_bytes", "namespacegs_1_1settings.html#a993e26cd69fc9a0f65caa01a73895b0f", null ],
     [ "gs::settings::get_hlod_tau_px", "namespacegs_1_1settings.html#ab92300a72b06e29f307ccf3df62781d0", null ],

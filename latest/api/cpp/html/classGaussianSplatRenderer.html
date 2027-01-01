@@ -859,8 +859,8 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a838ca698d8c70146a4575c64b4ebe7a1" id="r_a838ca698d8c70146a4575c64b4ebe7a1"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a838ca698d8c70146a4575c64b4ebe7a1">hlod_world_min_for</a> (bool p_lod_enabled, uint64_t p_world_key) const</td></tr>
 <tr class="memitem:aa456cbcb673e17211fa85b0c42725a5f" id="r_aa456cbcb673e17211fa85b0c42725a5f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa456cbcb673e17211fa85b0c42725a5f">hlod_prepared_reserve_key</a> () const</td></tr>
 <tr class="memitem:abc2a3c8d60ea18f44f09abf0afd9e269" id="r_abc2a3c8d60ea18f44f09abf0afd9e269"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc2a3c8d60ea18f44f09abf0afd9e269">hlod_world_min_splats</a> () const</td></tr>
-<tr class="memitem:aedb800ebf9fc5fe9c5bae9e28f876d75" id="r_aedb800ebf9fc5fe9c5bae9e28f876d75"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aedb800ebf9fc5fe9c5bae9e28f876d75">hlod_reserve_growth_fits</a> (uint32_t p_capacity, uint64_t *r_required=nullptr)</td></tr>
-<tr class="memitem:acb6af995745916e94d8cab95ce6b4233" id="r_acb6af995745916e94d8cab95ce6b4233"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acb6af995745916e94d8cab95ce6b4233">hlod_reserve_need_for</a> (int p_count, bool p_lod_enabled, uint64_t &amp;r_world_min, uint32_t &amp;r_new_reserve) const</td></tr>
+<tr class="memitem:ab71400e85af96b41c5453519582e2722" id="r_ab71400e85af96b41c5453519582e2722"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab71400e85af96b41c5453519582e2722">hlod_reserve_growth_fits</a> (uint32_t p_capacity, uint64_t *r_required, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">gs_hlod_bundle::InstanceRegion</a> &amp;p_candidate)</td></tr>
+<tr class="memitem:abadd3cdc45719cc6146e542247bbbeb2" id="r_abadd3cdc45719cc6146e542247bbbeb2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abadd3cdc45719cc6146e542247bbbeb2">hlod_reserve_need_for</a> (int p_count, bool p_lod_enabled, uint64_t &amp;r_world_min, uint32_t &amp;r_new_reserve, uint32_t &amp;r_need, <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">gs_hlod_bundle::InstanceRegion</a> &amp;r_candidate) const</td></tr>
 <tr class="memitem:a79fd37756e3baf71a385a6a579f4391d" id="r_a79fd37756e3baf71a385a6a579f4391d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a79fd37756e3baf71a385a6a579f4391d">hlod_release_stale_refusal_latch</a> ()</td></tr>
 <tr class="memitem:a18342b14ec2fee8717ec2153787ee190" id="r_a18342b14ec2fee8717ec2153787ee190"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a18342b14ec2fee8717ec2153787ee190">hlod_arm_refusal_latch</a> (bool p_lod_enabled)</td></tr>
 <tr class="memitem:afaaa9f5358f442ba220f90dc7019e142" id="r_afaaa9f5358f442ba220f90dc7019e142"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afaaa9f5358f442ba220f90dc7019e142">hlod_admit_contract_max_splats</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_snapshot, int p_max_splats, bool p_lod_enabled, int p_view_max_splats, String &amp;r_reason)</td></tr>
@@ -9009,8 +9009,8 @@ Usage</h2>
 
 </div>
 </div>
-<a id="aedb800ebf9fc5fe9c5bae9e28f876d75" name="aedb800ebf9fc5fe9c5bae9e28f876d75"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aedb800ebf9fc5fe9c5bae9e28f876d75">&#9670;&#160;</a></span>hlod_reserve_growth_fits()</h2>
+<a id="ab71400e85af96b41c5453519582e2722" name="ab71400e85af96b41c5453519582e2722"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab71400e85af96b41c5453519582e2722">&#9670;&#160;</a></span>hlod_reserve_growth_fits()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -9023,21 +9023,26 @@ Usage</h2>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">uint64_t *</td>          <td class="paramname"><span class="paramname"><em>r_required</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;)</td>
+          <td class="paramtype">uint64_t *</td>          <td class="paramname"><span class="paramname"><em>r_required</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">gs_hlod_bundle::InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_candidate</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
 </div>
 </div>
-<a id="acb6af995745916e94d8cab95ce6b4233" name="acb6af995745916e94d8cab95ce6b4233"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acb6af995745916e94d8cab95ce6b4233">&#9670;&#160;</a></span>hlod_reserve_need_for()</h2>
+<a id="abadd3cdc45719cc6146e542247bbbeb2" name="abadd3cdc45719cc6146e542247bbbeb2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abadd3cdc45719cc6146e542247bbbeb2">&#9670;&#160;</a></span>hlod_reserve_need_for()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">uint32_t GaussianSplatRenderer::hlod_reserve_need_for </td>
+          <td class="memname">bool GaussianSplatRenderer::hlod_reserve_need_for </td>
           <td>(</td>
           <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>p_count</em></span>, </td>
         </tr>
@@ -9054,7 +9059,17 @@ Usage</h2>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">uint32_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_new_reserve</em></span>&#160;) const</td>
+          <td class="paramtype">uint32_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_new_reserve</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_need</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">gs_hlod_bundle::InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_candidate</em></span>&#160;) const</td>
         </tr>
       </table>
 </div><div class="memdoc">

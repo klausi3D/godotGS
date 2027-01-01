@@ -1306,6 +1306,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#automatic-object-detail" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic object detail
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-to-use-custom" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5022,6 +5033,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#automatic-object-detail" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automatic object detail
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-to-use-custom" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5136,11 +5158,39 @@ and after each change. Look at nearby detail, distant edges and frame time.</p>
 </tr>
 </tbody>
 </table></div>
-<p>The count is a limit that all splat objects in a view share. An object is drawn whole
-or not at all. When the limit is reached, the smallest objects on screen are left out.
-Their nodes show a warning in the scene tree with the numbers and the node that sets the
-limit, and the Output panel names them once. The preset does not set
+<p>The count is a limit that all splat objects in a view share. By default the renderer
+keeps full object detail. It tries the largest objects on screen first and skips
+each object that does not fit in full. Each skipped node shows a warning in the
+scene tree with the numbers and the node that sets the limit. The Output panel
+names each skipped node once. The preset does not set
 <strong>Max Render Distance</strong> or guarantee a particular frame rate or memory use.</p>
+<h2 id="automatic-object-detail">Automatic object detail<a class="headerlink" href="#automatic-object-detail" title="Permanent link">¶</a></h2>
+<p>If splat objects exceed the shared splat limit, try enabling
+<code>rendering/gaussian_splatting/lod/automatic_object_detail</code> in Project Settings.
+This option is off by default and requires LOD on the renderer.</p>
+<p>When packing the atlas, the renderer can merge nearby splats into a coarser
+representation of the entire object. Each registered instance sharing that atlas
+counts toward the limit, including copies outside the camera view. All cameras
+and shadows use the same level for each asset, so moving the camera closer
+will not restore fine detail. The renderer reserves enough splats for the
+world's coarsest complete view. It still skips an object if no complete level
+fits or if memory or tile overlap records run short.</p>
+<p>The setting reaches every object, also imports with the default preset Ultra and
+data from <code>set_splat_data()</code>. To keep one object at its original resolution,
+turn off <strong>Enable LOD</strong> in its import settings. 2D splats are never merged.
+Reducing the number of copies or raising the shared limit can restore detail.
+Repacking takes CPU time and can delay a frame, also each time a script changes
+the splats of an object. The source asset on disk and in the editor stays intact.</p>
+<p>In render stats, compare <code>hlod_instance_source_row_splats</code> with
+<code>hlod_instance_packed_row_splats</code>. Both count copies. The divisor
+<code>hlod_instance_detail_divisor</code> is the same for all objects: the smallest power
+of two that fits, from 2 up to 65,536. Objects look soft from about 8 on and
+lose their shape at much higher values, so check it. An object scanned together
+with wide surroundings in one file loses most of its detail already at 2. It is a target:
+a spatial merge may produce fewer splats. <code>hlod_instance_reduced_rows</code>
+counts affected copies. <code>hlod_instance_unmerged_chunks</code> counts chunks that
+could not be reduced, for example when their labels cannot be combined.
+Check the image and the refusal counters separately.</p>
 <h2 id="when-to-use-custom">When to Use Custom<a class="headerlink" href="#when-to-use-custom" title="Permanent link">¶</a></h2>
 <p>Select <strong>Custom</strong> before editing <strong>LOD Bias</strong> or <strong>Max Splat Count</strong>. The other
 presets reapply their own values. The Inspector also hides both controls when
@@ -5191,7 +5241,7 @@ before enabling it.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-31
+    Source updated: 2027-01-01
   </span>
 
     

@@ -7,6 +7,7 @@ var structgs__hlod__bundle_1_1InstanceAsset =
     [ "chunk_count", "structgs__hlod__bundle_1_1InstanceAsset.html#a448c5431e95307da7af496c636883c21", null ],
     [ "data_id", "structgs__hlod__bundle_1_1InstanceAsset.html#a4df00996e4bb8581340015f2d677fb3d", null ],
     [ "data_revision", "structgs__hlod__bundle_1_1InstanceAsset.html#af035da12cee2f87bb51195bc7d4fab91", null ],
+    [ "detail_source", "structgs__hlod__bundle_1_1InstanceAsset.html#a927e959703dff73cf159bb9fa26ae133", null ],
     [ "first_chunk", "structgs__hlod__bundle_1_1InstanceAsset.html#a49b29789fb1d7a28f041e7345cedddab", null ],
     [ "first_record", "structgs__hlod__bundle_1_1InstanceAsset.html#ada4f1968532913fd7d86c681aea5bb64", null ],
     [ "footprint", "structgs__hlod__bundle_1_1InstanceAsset.html#a7232468b4ea76c87c67e6fd72051b063", null ],

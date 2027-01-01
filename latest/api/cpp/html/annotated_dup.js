@@ -367,6 +367,10 @@ var annotated_dup =
     [ "gs_low_pass", "namespacegs__low__pass.html", [
       [ "WorldAnswer", "classgs__low__pass_1_1WorldAnswer.html", "classgs__low__pass_1_1WorldAnswer" ]
     ] ],
+    [ "gs_object_detail", "namespacegs__object__detail.html", [
+      [ "Budget", "structgs__object__detail_1_1Budget.html", "structgs__object__detail_1_1Budget" ],
+      [ "Source", "structgs__object__detail_1_1Source.html", "structgs__object__detail_1_1Source" ]
+    ] ],
     [ "gs_radix_block_sort", "namespacegs__radix__block__sort.html", [
       [ "DeviceSupport", "structgs__radix__block__sort_1_1DeviceSupport.html", "structgs__radix__block__sort_1_1DeviceSupport" ],
       [ "Pipelines", "structgs__radix__block__sort_1_1Pipelines.html", "structgs__radix__block__sort_1_1Pipelines" ],

@@ -42,6 +42,7 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "hlod_node_pack.h", "hlod__node__pack_8h.html", "hlod__node__pack_8h" ],
     [ "hlod_node_streamer.cpp", "hlod__node__streamer_8cpp.html", "hlod__node__streamer_8cpp" ],
     [ "hlod_node_streamer.h", "hlod__node__streamer_8h.html", "hlod__node__streamer_8h" ],
+    [ "hlod_object_detail.h", "hlod__object__detail_8h.html", "hlod__object__detail_8h" ],
     [ "hlod_objects_only.h", "hlod__objects__only_8h.html", "hlod__objects__only_8h" ],
     [ "hlod_pool_resize.h", "hlod__pool__resize_8h.html", "hlod__pool__resize_8h" ],
     [ "hlod_projection_indices.h", "hlod__projection__indices_8h.html", "hlod__projection__indices_8h" ],

@@ -1,6 +1,7 @@
 var lod__config_8h =
 [
     [ "LODConfig", "structLODConfig.html", "structLODConfig" ],
+    [ "LOD_CONFIG_AUTOMATIC_OBJECT_DETAIL_PATH", "lod__config_8h.html#a2eb777108c4f88ace0494c3f4bb9ca54", null ],
     [ "LOD_CONFIG_BASE_THRESHOLD_PATH", "lod__config_8h.html#adfe19497858a41051e02b130fddd44a3", null ],
     [ "LOD_CONFIG_BIAS_PATH", "lod__config_8h.html#a4d10bd508a8f5696d1c0c7ad5f9ccd5d", null ],
     [ "LOD_CONFIG_ENABLED_PATH", "lod__config_8h.html#a4605320e8481d12923019e2e60b6a687", null ],

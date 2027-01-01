@@ -108,6 +108,10 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ab3c25a6f6f120fc0db7ae342ce7e6be2" id="r_ab3c25a6f6f120fc0db7ae342ce7e6be2"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab3c25a6f6f120fc0db7ae342ce7e6be2">row_chunks</a> = 0</td></tr>
 <tr class="memitem:ad7bc1ce038c205125242e432a02f6a1c" id="r_ad7bc1ce038c205125242e432a02f6a1c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad7bc1ce038c205125242e432a02f6a1c">row_splats</a> = 0</td></tr>
 <tr class="memitem:a1bce3b74500d0cb6b1a9122750d72349" id="r_a1bce3b74500d0cb6b1a9122750d72349"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1bce3b74500d0cb6b1a9122750d72349">world_rows</a> = 1</td></tr>
+<tr class="memitem:a761b8370f67535c32a6f23f7172b4e03" id="r_a761b8370f67535c32a6f23f7172b4e03"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a761b8370f67535c32a6f23f7172b4e03">detail_divisor</a> = 1</td></tr>
+<tr class="memitem:a85e74546bb599c47dbffc13e3b59d982" id="r_a85e74546bb599c47dbffc13e3b59d982"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a85e74546bb599c47dbffc13e3b59d982">reduced_rows</a> = 0</td></tr>
+<tr class="memitem:a82c722d29323058ecb61be4a839d9bb6" id="r_a82c722d29323058ecb61be4a839d9bb6"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a82c722d29323058ecb61be4a839d9bb6">detail_unmerged_chunks</a> = 0</td></tr>
+<tr class="memitem:acb71b9d875d13ed23794650e5bb01881" id="r_acb71b9d875d13ed23794650e5bb01881"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acb71b9d875d13ed23794650e5bb01881">source_row_splats</a> = 0</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a58c23517be092e964f2c3fda5f1a5058" name="a58c23517be092e964f2c3fda5f1a5058"></a>
@@ -164,6 +168,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a761b8370f67535c32a6f23f7172b4e03" name="a761b8370f67535c32a6f23f7172b4e03"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a761b8370f67535c32a6f23f7172b4e03">&#9670;&#160;</a></span>detail_divisor</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::InstanceRegion::detail_divisor = 1</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a82c722d29323058ecb61be4a839d9bb6" name="a82c722d29323058ecb61be4a839d9bb6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a82c722d29323058ecb61be4a839d9bb6">&#9670;&#160;</a></span>detail_unmerged_chunks</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::InstanceRegion::detail_unmerged_chunks = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a7f5c169a54bb4c8def3d9a4a51c8d8d3" name="a7f5c169a54bb4c8def3d9a4a51c8d8d3"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a7f5c169a54bb4c8def3d9a4a51c8d8d3">&#9670;&#160;</a></span>max_chunk_splats</h2>
 
@@ -186,6 +218,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_hlod_bundle::InstanceRegion::records = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a85e74546bb599c47dbffc13e3b59d982" name="a85e74546bb599c47dbffc13e3b59d982"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a85e74546bb599c47dbffc13e3b59d982">&#9670;&#160;</a></span>reduced_rows</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::InstanceRegion::reduced_rows = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -228,6 +274,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_hlod_bundle::InstanceRegion::row_splats = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="acb71b9d875d13ed23794650e5bb01881" name="acb71b9d875d13ed23794650e5bb01881"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acb71b9d875d13ed23794650e5bb01881">&#9670;&#160;</a></span>source_row_splats</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_bundle::InstanceRegion::source_row_splats = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
