@@ -3240,7 +3240,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 			scene.tree->process(0.0);
 			if (target.clear_to_black()) { renderer->render_scene_instance(&view.render); }
 			advance_device_frame();
-			const bool now = state.hlod_streaming && state.hlod_world_draw_records > 0 && (state.hlod_instance_region.records > 0) == p_object &&
+			const bool now = state.hlod_streaming && state.hlod_world_draw_records > 0 && (state.hlod_instance_region.drawn_records() > 0) == p_object && // Its splats may stay packed (#2048), its price not.
 					state.hlod_route_ledger.retiring_bytes() == 0;
 			settled = now ? settled + 1 : 0;
 			return settled >= 8;

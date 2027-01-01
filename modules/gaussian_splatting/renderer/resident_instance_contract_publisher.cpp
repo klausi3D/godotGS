@@ -1632,10 +1632,11 @@ void hlod_note_root_pool(GaussianRenderFacadeState::ResourceState &r_state, cons
     TileRenderer::get_hlod_scratch_reservation(p_capacity, scratch_fixed, scratch_per_record);
     r_state.hlod_root_pool_world = uint64_t(p_data.get_instance_id());
     r_state.hlod_root_pool_capacity = p_capacity;
-    r_state.hlod_root_pool_atlas_bytes = (root_records + p_region.records) * stride;
-    // The reserved tail is optional: the smallest pool holds the objects' records only.
+    const uint64_t object_records = p_region.drawn_records();
+    r_state.hlod_root_pool_atlas_bytes = (root_records + object_records) * stride;
+    // The reserved tail is optional: the smallest pool holds the drawn objects' records only.
     r_state.hlod_root_pool_bytes = hlod_bundle_bytes(p_data, true, p_quantized, p_capacity, p_rows, p_region, uint32_t(root_records)) -
-            (MAX(p_region.records, p_region.reserved_records) - p_region.records) * stride + (root_records + p_region.records) * scratch_per_record;
+            (MAX(p_region.records, p_region.reserved_records) - object_records) * stride + (root_records + object_records) * scratch_per_record;
 }
 
 // PR1b: the node assets of an HLOD bundle, packed once on the CPU (region-local addresses) and placed after the world by
@@ -2547,7 +2548,7 @@ bool GaussianSplatRenderer::hlod_repriced_refinement_due() const {
     const uint64_t reserved = gs_hlod_budget::sat_add(total, gs_hlod_budget::sat_add(hlod_outstanding_frame_class(state, limit),
             tile.is_valid() ? tile->get_hlod_scratch_fixed_growth_bytes(state.hlod_relative_capacity,
                     hlod_smallest_pool_packs(state, *input.ptr(), pipeline_features_effective.enable_packed_stage_data,
-                            state.hlod_streamer->get_residency().config().page_splats, state.hlod_instance_region.records)) : 0u));
+                            state.hlod_streamer->get_residency().config().page_splats, state.hlod_instance_region.drawn_records())) : 0u));
     // A refinement can reuse the drawing bundle's output buffers. Only the exact page price below
     // knows the size that fits next to the still-live atlas and tables.
     return reserved < limit;
@@ -2569,7 +2570,7 @@ bool GaussianSplatRenderer::hlod_root_fits_beside(uint64_t p_view_bytes, uint64_
     const uint64_t outstanding = hlod_outstanding_frame_class(state, limit);
     const uint64_t scratch = tile->get_hlod_scratch_fixed_growth_bytes(state.hlod_root_pool_capacity,
             hlod_smallest_pool_packs(state, *input.ptr(), pipeline_features_effective.enable_packed_stage_data, HlodNodeStreamer::Config().page_splats,
-                    state.hlod_instance_region.records));
+                    state.hlod_instance_region.drawn_records()));
     const uint64_t pool = sat_add(state.hlod_root_pool_bytes, sat_add(scratch, outstanding - MIN(outstanding, p_view_bytes)));
     const auto atlas = hlod_streamed_atlas_limit(rd->get_device_memory_budget(), limit,
             gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u),
@@ -3144,6 +3145,8 @@ bool GaussianSplatRenderer::keep_hlod_instance_region() {
     hlod_exchange_row_tables(state.hlod_relative, next);
     release_hlod_bundle(next); // Now the old tables.
     hlod_adopt_instance_rows(kept, rows, keys, row_generation, asset_generation);
+    const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_prepared_snapshot;
+    if (state.hlod_streaming && input.is_valid()) { hlod_note_root_pool(state, *input.ptr(), state.hlod_relative.quantized, state.hlod_relative_capacity, rows.count(), kept); }
     gs_shadow_caster::carry_record(state.hlod_shadow_caster_record, keys, rows.asset_ids);
     ++state.hlod_instance_region_keeps;
     return true;
@@ -4470,7 +4473,7 @@ bool GaussianSplatRenderer::admit_transparent_order(const RenderSceneBuffersRD *
         if (state.hlod_relative_capacity != 0) {
             scratch = tile->get_hlod_scratch_fixed_growth_bytes(state.hlod_relative_capacity,
                     hlod_smallest_pool_packs(state, *world.ptr(), pipeline_features_effective.enable_packed_stage_data,
-                            HlodNodeStreamer::Config().page_splats, state.hlod_instance_region.records));
+                            HlodNodeStreamer::Config().page_splats, state.hlod_instance_region.drawn_records()));
             ask.needed_bytes = sat_add(ask.needed_bytes, scratch);
         }
     }
