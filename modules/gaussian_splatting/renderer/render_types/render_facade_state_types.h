@@ -588,6 +588,7 @@ struct ResourceState {
     // built for.
     gs_hlod_bundle::InstanceRegion hlod_instance_region;
     // #2048: a view, the sorter or the device needs memory that unused assets hold: the next publication packs without them.
+    bool hlod_unused_assets_yield_asked = false; // By a frame. In force with the next publication: a frame keeps the contract it began with.
     bool hlod_unused_assets_yield = false;
     uint64_t hlod_instance_region_keeps = 0; // Changes of the drawn objects that packed nothing.
     gs_hlod_bundle::Rows hlod_instance_row_data;

@@ -2821,18 +2821,18 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 			// The old row tables still retire. A refused view waits for them before anything is packed again.
 			CHECK(state.hlod_route_ledger.retiring_bytes() > 0);
 			renderer->note_hlod_view_refusal("hlod_view_size_memory_limit");
-			CHECK_FALSE(state.hlod_unused_assets_yield);
+			CHECK_FALSE(state.hlod_unused_assets_yield_asked);
 			const auto settled = TestGaussianSplatting::gs_pump_until([&]() { return frame(); });
 			CHECK_MESSAGE(settled.ready(), settled.describe());
 			CHECK(state.hlod_instance_region.unused_records == 100000);
 			renderer->note_hlod_view_refusal("hlod_view_size_memory_limit");
-			CHECK(state.hlod_unused_assets_yield);
+			CHECK(state.hlod_unused_assets_yield_asked);
 		}
 		const auto alone = TestGaussianSplatting::gs_pump_until([&]() { return frame() && state.hlod_instance_region.records == 4; });
 		CHECK_MESSAGE(alone.ready(), splats, ": records ", state.hlod_instance_region.records, " ", alone.describe());
 		CHECK(state.hlod_instance_region.unused_assets == 0);
 		CHECK(state.hlod_relative.bytes + uint64_t(splats) * 100 < bytes);
-		CHECK_FALSE(state.hlod_unused_assets_yield);
+		CHECK_FALSE(state.hlod_unused_assets_yield_asked);
 	}
 	scene.tree->get_root()->remove_child(other);
 	memdelete(other);

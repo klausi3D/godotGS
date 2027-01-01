@@ -84,6 +84,7 @@ struct InstanceRegion {
 	// #2048: packed assets that no row names: hidden, removed or out of range. They stay until their memory is needed.
 	uint32_t unused_assets = 0;
 	uint64_t unused_records = 0;
+	uint64_t drawn_records() const { return records - unused_records; } // What the next packing keeps: the price of the objects.
 
 	int find(uint64_t p_asset_id) const {
 		uint32_t lo = 0, hi = assets.size();

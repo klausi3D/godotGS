@@ -2491,7 +2491,7 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
             gs_shadow_caster::Refusal::BUNDLE_CHANGED : gs_shadow_caster::Refusal::ROWS_NOT_CURRENT;
     state.hlod_shadow_rows_entered_this_frame_not_cast = 0;
     state.hlod_instance_region = gs_hlod_bundle::InstanceRegion();
-    state.hlod_unused_assets_yield = false;
+    state.hlod_unused_assets_yield = state.hlod_unused_assets_yield_asked = false;
     state.hlod_instance_row_data = gs_hlod_bundle::Rows();
     state.hlod_instance_row_keys.clear();
     state.hlod_relative_capacity = 0;
@@ -3010,6 +3010,7 @@ static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const Gau
     auto &state = p_renderer->get_resource_state();
     const LocalVector<uint64_t> added = hlod_added_assets(state.hlod_instance_region, p_candidate);
     if (added.is_empty() || p_key == nullptr) { return false; }
+    p_renderer->hlod_yield_unused_assets(); // A later try finds the room.
     const bool active = p_renderer->hlod_admission_refusal_active(p_director);
     p_renderer->hlod_give_up_transparent_order();
     const uint64_t raw = p_director->get_instance_asset_generation_for_renderer(p_renderer);
@@ -3100,7 +3101,7 @@ void GaussianSplatRenderer::hlod_adopt_instance_rows(const gs_hlod_bundle::Insta
         const LocalVector<uint64_t> &p_keys, uint64_t p_row_generation, uint64_t p_asset_generation) {
     auto &state = get_resource_state();
     state.hlod_instance_region = p_region;
-    state.hlod_unused_assets_yield = state.hlod_unused_assets_yield && p_region.unused_assets != 0;
+    if (!p_region.unused_assets) { state.hlod_unused_assets_yield = state.hlod_unused_assets_yield_asked = false; }
     state.hlod_instance_row_data = p_rows;
     state.hlod_instance_row_keys = p_keys;
     state.hlod_instance_rows = p_rows.count();
@@ -3585,11 +3586,17 @@ static bool hlod_refusal_is_transient(const String &p_reason) {
     return p_reason == "hlod_stream_loading" || p_reason == "hlod_edit_replacement_loading" || p_reason.begins_with("hlod_test_");
 }
 
-void GaussianSplatRenderer::hlod_yield_unused_assets() {
+// Asks for a packing without the unused assets. p_only_beside: not when the old bundle would have to go first.
+void GaussianSplatRenderer::hlod_yield_unused_assets(bool p_only_beside) {
     auto &state = get_resource_state();
+    RenderingDevice *rd = get_device_state().rd;
+    const gs_hlod_bundle::InstanceRegion &region = state.hlod_instance_region;
     // Bytes that retire are waited for first. A reserved tail frees nothing.
-    if (state.hlod_instance_region.unused_assets && !state.hlod_instance_region.reserved_records && !state.hlod_frame_over_budget_held &&
-            !state.hlod_route_ledger.retiring_bytes()) { state.hlod_unused_assets_yield = true; }
+    if (!rd || !region.unused_assets || region.reserved_records || state.hlod_frame_over_budget_held || state.hlod_route_ledger.retiring_bytes()) { return; }
+    const uint64_t limit = hlod_route_limit_of(state, rd);
+    const uint64_t packed = state.hlod_relative.bytes - region.unused_records * (state.hlod_relative.quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian));
+    if (p_only_beside && !ResidentAtlasBudget::hlod_candidate_fits(packed, state.hlod_route_ledger.total(), limit, hlod_owned_cap_for(false, limit))) { return; }
+    state.hlod_unused_assets_yield_asked = true;
 }
 
 void GaussianSplatRenderer::note_hlod_view_refusal(const String &p_reason, bool p_warn) {
@@ -3914,7 +3921,7 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     const GaussianSplatHlodRuntimeData &data = *p_snapshot.ptr();
     const uint64_t world_records = uint64_t(data.leaf_count) + data.parent_count;
     // O: the objects registered now (the prepared bundle's region and rows).
-    price_packed_objects(in, region.records, stride, state.hlod_instance_rows, sizeof(InstanceDataGPU));
+    price_packed_objects(in, region.drawn_records(), stride, state.hlod_instance_rows, sizeof(InstanceDataGPU));
     // K: the splat reserve K_res this world is installed with (review K-m3): the need from the contract's cap, world and
     // objects (gs_hlod_bundle::reserve_need, as hlod_splat_capacity sizes it), grown by a quarter and padded
     // (gs_hlod_bundle::splat_reserve). The sort, the scratch, the bundle's capacity and the overlap seed are all sized from it.
@@ -4080,7 +4087,7 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
 // bundle's asset generation and region, O) and max_splats (the splat reserve K).
 static uint64_t hlod_admission_pricing_key(GaussianSplatRenderer *p_renderer) {
     const auto &state = p_renderer->get_resource_state();
-    uint64_t key = _mix_generation(state.hlod_instance_asset_generation, uint64_t(state.hlod_instance_region.records));
+    uint64_t key = _mix_generation(state.hlod_instance_asset_generation, state.hlod_instance_region.drawn_records());
     key = _mix_generation(key, uint64_t(state.hlod_instance_rows));
     return _mix_generation(key, uint64_t(uint32_t(p_renderer->get_max_splats())));
 }
@@ -4222,6 +4229,12 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
         apply_hlod_world_admission(snapshot, decision);
         return;
     }
+    // #2048: priced without the unused objects, which still lie in the atlas. They go first, under the old budget.
+    if ((decision.kind == WorldAdmission::WHOLE || decision.kind == WorldAdmission::STREAM) && state.hlod_instance_region.unused_assets &&
+            !state.hlod_instance_region.reserved_records && state.hlod_route_ledger.total() > decision.classes.g) {
+        hlod_yield_unused_assets();
+        return;
+    }
     const auto exchange = [&]() {
         SWAP(state.hlod_world_admission, decision.kind);
         SWAP(state.hlod_budget_classes, decision.classes);
@@ -4309,7 +4322,7 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
             // Reprice the provisional pool for the accepted G. Its next
             // refinement uses the newly available room, not G_old's reserve.
             const uint64_t stride = state.hlod_budget_pool_stride_bytes;
-            state.hlod_pool_reserve_bytes = frame_class_reserve(state.hlod_budget_classes, sat_mul(state.hlod_instance_region.records, stride),
+            state.hlod_pool_reserve_bytes = frame_class_reserve(state.hlod_budget_classes, sat_mul(state.hlod_instance_region.drawn_records(), stride),
                     stride, state.hlod_streamer->get_residency().config().page_splats, (uint64_t(hlod_max_pages_per_node(**snapshot)) + 1u) * sizeof(uint32_t),
                     0u, hlod_coarsest_pages(state, **snapshot));
             state.hlod_pool_reserve_g = state.hlod_budget_g_bytes;
@@ -5654,7 +5667,7 @@ bool GaussianSplatRenderer::_upload_incoming_world() {
     const uint64_t stride = packed.record_stride();
     // The splat objects lie behind the world, and may change while it loads: then the atlas is made again.
     const gs_hlod_bundle::InstanceRegion &region = state.hlod_instance_region;
-    const uint64_t records = uint64_t(packed.records) + MAX(region.records, region.reserved_records);
+    const uint64_t records = uint64_t(packed.records) + MAX(region.drawn_records(), uint64_t(region.reserved_records));
     if (incoming.atlas.owned_count != 0 && (incoming.atlas_records != records || incoming.atlas.device_id != rd->get_device_instance_id())) {
         release_hlod_bundle(incoming.atlas);
     }
@@ -6449,6 +6462,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         state.hlod_shadow_rows_give_way_view = Vector2i(); // Any view's publication can do it.
         state.hlod_shadow_rows_give_way_frame = UINT64_MAX;
     };
+    if (state.hlod_unused_assets_yield_asked && !undrawable) { // #2048, latched here for the same reason.
+        if (rows_latched) { request_unlatched_rows(); }
+        state.hlod_unused_assets_yield = !rows_latched;
+        state.hlod_unused_assets_yield_asked = rows_latched;
+    }
     if (director && !state.hlod_admission_refused_assets.is_empty()) {
         // Due, and only the latched rows may stand in its way: the next light view leaves them unlatched.
         if (rows_latched && !undrawable && state.hlod_admission_retry.waiting() && state.hlod_route_clock.now() >= state.hlod_admission_retry.due()) {
@@ -8459,7 +8477,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         const uint64_t device_limit = DeviceVramLedger::gs_limit_for_device(guard_rd->get_device_memory_budget(),
                 GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
         device_guard = state.hlod_device_bytes_last > device_limit;
-        if (device_guard) { hlod_yield_unused_assets(); }
+        if (device_guard) { hlod_yield_unused_assets(true); } // This picture is whole: no gap for it.
         if (device_guard && p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
             ++state.hlod_device_guard_frames;
             if (!state.hlod_device_guard_warned) {
