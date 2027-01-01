@@ -104,7 +104,7 @@ A `GaussianSplatNode3D` is always resident (it never streams; see [Streaming](..
       <td><code>quality/lod_bias</code></td>
       <td><code>float</code></td>
       <td><code>set_lod_bias</code>, <code>get_lod_bias</code></td>
-      <td>Clamped to <code>0.1..4.0</code>.</td>
+      <td>Clamped to <code>0.1..4.0</code>. Higher values draw less detail at a distance and run faster.</td>
       <td><code>GaussianSplatNode3D::set_lod_bias</code></td>
     </tr>
     <tr>

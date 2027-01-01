@@ -166,7 +166,7 @@ Use `GaussianData` to store, manipulate, and query Gaussian splat point-cloud da
     </tr>
     <tr>
       <td><code>get_sh_degree() -> int</code></td>
-      <td>Returns the spherical harmonics degree (0-3) of the loaded data.</td>
+      <td>Returns the spherical harmonics degree (0-4) of the loaded data.</td>
       <td><code>GaussianData::get_sh_degree</code></td>
     </tr>
     <tr>
