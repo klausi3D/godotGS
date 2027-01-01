@@ -517,7 +517,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   were drawn smaller than they are. They now keep their full size on screen, and splats over more than 256 tiles are shared out
   in blocks, so that one of them no longer holds up the whole frame. 30 cm from generated walls a frame takes 1.6 to 3.4 instead of
   2.4 to 4.5 ms at 1080p. At 2160p one of four views is 0.8 ms faster and three are 0.8 to 2.4 ms slower, because more is drawn
-  (RTX 3090). A scene of 30 ordinary objects is not slower. Every renderer reserves 0.25 MiB for it (Refs #1554, #2011).
+  (RTX 3090). A scene of 30 ordinary objects is not slower. Each renderer whose view has more than 256 tiles of
+  16 pixels takes 0.25 MiB more video memory for it, a smaller one 44 bytes (Refs #1554, #2011).
 - **Splat objects next to a large splat world that is held in memory no longer slow down every frame.** Each object read all splats
   of the world three times per frame, so the time grew with the size of the world and the number of objects. Worlds loaded as a
   paged file, which is what an import gives, were not affected (Refs #2049).

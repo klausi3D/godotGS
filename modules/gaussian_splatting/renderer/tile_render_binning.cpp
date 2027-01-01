@@ -195,10 +195,13 @@ uint64_t TileRenderer::TileBinningStage::dispatch_tile_binning_count(uint32_t p_
 		return 0;
 	}
 	// #2011: an empty list for this COUNT; EMIT reads what it leaves.
-	GaussianSplatting::TileLargeSplatHeaderGPU large_splats = { { 0, 1, 1 }, 0, 0, 0, TileRenderer::LARGE_SPLAT_ENTRIES, TileRenderer::LARGE_SPLAT_BLOCKS };
+	// As many entries as the buffer was created with, which is none for a small grid.
+	GaussianSplatting::TileLargeSplatHeaderGPU large_splats = { { 0, 1, 1 }, 0, 0, 0,
+		TileRenderer::large_splat_entries(owner.global_sort_resources.tile_buffer_tiles), TileRenderer::LARGE_SPLAT_BLOCKS };
 #ifdef TESTS_ENABLED
-	large_splats.entry_capacity = MIN(owner.test_large_splat_entries, TileRenderer::LARGE_SPLAT_ENTRIES);
+	large_splats.entry_capacity = MIN(owner.test_large_splat_entries, large_splats.entry_capacity);
 	large_splats.block_capacity = MIN(owner.test_large_splat_blocks, TileRenderer::LARGE_SPLAT_BLOCKS);
+	owner.test_count_passes++;
 #endif
 	ERR_FAIL_COND_V_MSG(submission_device->buffer_update(owner.global_sort_resources.large_splat_list_buffer, 0, sizeof(large_splats), &large_splats) != OK, 0,
 			"[TileRenderer] Failed to reset the large-splat list");

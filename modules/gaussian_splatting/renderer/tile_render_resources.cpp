@@ -1164,7 +1164,7 @@ uint64_t TileGlobalSortResources::route_live_bytes() const {
 	const uint64_t wg_bytes = MAX<uint64_t>((tiles + TileRenderer::BINNING_GROUP_SIZE - 1) / TileRenderer::BINNING_GROUP_SIZE, 1u) * sizeof(uint32_t);
 	if (wg_sums_buffer.is_valid()) { bytes += wg_bytes; }
 	if (wg_offsets_buffer.is_valid()) { bytes += wg_bytes; }
-	if (large_splat_list_buffer.is_valid()) { bytes += TileRenderer::LARGE_SPLAT_LIST_BYTES; }
+	if (large_splat_list_buffer.is_valid()) { bytes += TileRenderer::large_splat_list_bytes(tiles); }
 	if (large_splat_indirect_buffer.is_valid()) { bytes += TileRenderer::LARGE_SPLAT_INDIRECT_BYTES; }
 	return bytes;
 }
@@ -1996,7 +1996,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 			uint32_t wg_bytes = MAX<uint32_t>(wg_count, 1u) * sizeof(uint32_t);
 			wg_sums_buffer = device->storage_buffer_create(wg_bytes);
 			wg_offsets_buffer = device->storage_buffer_create(wg_bytes);
-			large_splat_list_buffer = device->storage_buffer_create(TileRenderer::LARGE_SPLAT_LIST_BYTES);
+			large_splat_list_buffer = device->storage_buffer_create(TileRenderer::large_splat_list_bytes(owner.grid_state.allocated_tiles));
 			large_splat_indirect_buffer = device->storage_buffer_create(TileRenderer::LARGE_SPLAT_INDIRECT_BYTES,
 					Vector<uint8_t>(), RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
 

@@ -1021,7 +1021,7 @@ inline Vector2i tile_cluster_grid_viewport(const TileRenderParams &p_params) {
 }
 
 // #2011: the list of splats over many tiles that COUNT hands to the block pass (LargeSplatList in shaders/tile_binning.glsl,
-// binding 29): this header and TileRenderer::LARGE_SPLAT_ENTRIES entries.
+// binding 29): this header and TileRenderer::large_splat_entries() entries.
 struct TileLargeSplatHeaderGPU {
 	uint32_t groups[3];
 	uint32_t used; // listed entries << TILE_LARGE_SPLAT_BLOCK_BITS | their blocks

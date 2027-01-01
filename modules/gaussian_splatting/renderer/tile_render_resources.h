@@ -299,7 +299,7 @@ struct TileGlobalSortResources {
 	RID indirect_dispatch_buffer;
 	RID wg_sums_buffer;
 	RID wg_offsets_buffer;
-	RID large_splat_list_buffer; // #2011: TileRenderer::LARGE_SPLAT_LIST_BYTES
+	RID large_splat_list_buffer; // #2011: TileRenderer::large_splat_list_bytes(tile_buffer_tiles)
 	RID large_splat_indirect_buffer; // the block pass's workgroups
 	BufferOwnership buffer_owner;
 	uint32_t tile_buffer_tiles = 0;

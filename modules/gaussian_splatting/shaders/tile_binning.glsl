@@ -410,7 +410,7 @@ layout(set = 0, binding = 29, std430) coherent buffer LargeSplatList {
     uint block_count;
     uint entry_capacity;
     uint block_capacity;
-    LargeSplat entries[GS_LARGE_SPLAT_ENTRIES];
+    LargeSplat entries[]; // entry_capacity of them: none in a grid of GS_LARGE_SPLAT_TILES tiles or fewer, which cannot list a splat
 } large_splats;
 
 uvec2 gs_large_splat_grid(ivec2 tile_min, ivec2 tile_max) {
@@ -2515,11 +2515,13 @@ void main() {
 
     // Pass 2: emit one overlap record per covered tile into the global key/value arrays.
     if (count_decision >= GS_BINNING_LARGE_SPLAT) {
-        uint entry = min(count_decision - GS_BINNING_LARGE_SPLAT, uint(GS_LARGE_SPLAT_ENTRIES - 1));
-        large_splats.entries[entry].linear_depth = floatBitsToUint(linear_depth);
-        large_splats.entries[entry].sort_tie = sort_tie;
-        large_splats.entries[entry].level_slot = level_slot;
-        large_splats.entries[entry].block_start |= GS_LARGE_SPLAT_EMITTED;
+        uint entry = count_decision - GS_BINNING_LARGE_SPLAT;
+        if (entry < large_splats.entry_capacity) { // COUNT lists no splat beyond it
+            large_splats.entries[entry].linear_depth = floatBitsToUint(linear_depth);
+            large_splats.entries[entry].sort_tie = sort_tie;
+            large_splats.entries[entry].level_slot = level_slot;
+            large_splats.entries[entry].block_start |= GS_LARGE_SPLAT_EMITTED;
+        }
     } else {
         uint emitted_overlap_count = gs_walk_tiles(fp_center, fp_conic, fp_sigma2, fp_raw_min_radius, fp_tile_min, fp_tile_max,
                 global_idx, gaussian_idx, splat_ref.instance_id, linear_depth, sort_tie);

@@ -15,6 +15,7 @@
 #include <functional>
 #include <utility>
 
+#include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/tile_renderer.h"
 #include "../renderer/gpu_sorting_config.h"
 #include "../renderer/gpu_sorting_constants.h"
@@ -315,6 +316,7 @@ public:
     // #2011: splats over many tiles go through the block pass. Whether they do, and also with a list too small for them, the
     // tiles hold the same records and the picture is the same.
     TestResult test_large_splat_list(RenderingDevice *p_rd);
+    TestResult test_large_splat_list_follows_grid(RenderingDevice *p_rd);
     TestResult test_hlod_content_capture(RenderingDevice *p_rd, bool p_capture, bool p_compute);
     // #1137: one 16 px tile holding p_splat_count depth-spread records, rendered through the
     // real instance pipeline under the shipped default gpu_preset with an explicit
@@ -2087,6 +2089,146 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_emit_bin
     return result;
 }
 
+// #2011, #1944: the list takes memory only in a grid of more than LARGE_SPLAT_TILES tiles. Creation, live bytes, the price in advance
+// and COUNT's reset must agree in every grid and after every change of size. Every mismatch is reported, not only the first.
+TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_large_splat_list_follows_grid(RenderingDevice *p_rd) {
+    TestResult result;
+    constexpr uint32_t SPLATS = 256u;
+    constexpr int FRAMES = 4;
+    constexpr uint64_t SMALL_BYTES = 44u, LARGE_BYTES = 262188u;
+    struct Step {
+        const char *name;
+        Vector2i view, grid;
+        int tile_size;
+        uint64_t bytes;
+        bool lists;
+    };
+    const Step steps[] = {
+        { "256 tiles", Vector2i(256, 256), Vector2i(), 16, SMALL_BYTES, false },
+        { "1024 tiles", Vector2i(512, 512), Vector2i(), 16, LARGE_BYTES, true },
+        { "256 tiles again", Vector2i(256, 256), Vector2i(), 16, SMALL_BYTES, false },
+        { "272 tiles", Vector2i(272, 256), Vector2i(), 16, LARGE_BYTES, true },
+        { "256 tiles of 8 pixels", Vector2i(128, 128), Vector2i(), 8, SMALL_BYTES, false },
+        { "272 tiles of 8 pixels", Vector2i(136, 128), Vector2i(), 8, LARGE_BYTES, true },
+        { "a small view in the grid of a large one", Vector2i(256, 256), Vector2i(512, 512), 16, LARGE_BYTES, false },
+        { "the large view of that grid", Vector2i(512, 512), Vector2i(512, 512), 16, LARGE_BYTES, true },
+        { "256 tiles at the end", Vector2i(256, 256), Vector2i(), 16, SMALL_BYTES, false },
+    };
+
+    if (tile_renderer->initialize(p_rd, steps[0].view, steps[0].tile_size) != OK) {
+        result.error_message = "Failed to initialize tile renderer for the large-splat grid test";
+        return result;
+    }
+    // The box of every splat has every tile of every grid.
+    Vector<Gaussian> gaussians = generate_test_gaussians(SPLATS);
+    for (uint32_t i = 0; i < SPLATS; i++) {
+        gaussians.write[i].position = Vector3(0.0f, 0.0f, -5.0f - 0.01f * float(i));
+        gaussians.write[i].scale = Vector3(3.5f, 3.5f, 0.02f);
+        gaussians.write[i].rotation = Quaternion();
+        gaussians.write[i].opacity = 0.3f;
+    }
+    RID gaussian_buffer = create_test_gaussian_buffer(p_rd, gaussians);
+    RID sorted_indices = create_test_sorted_indices(p_rd, SPLATS);
+    InstancePipelineTestInputs instance_inputs = create_instance_pipeline_test_inputs(p_rd, SPLATS);
+    String problems;
+    uint32_t frames_with_second_count = 0;
+    String all_records;
+    const bool inputs_valid = gaussian_buffer.is_valid() && sorted_indices.is_valid() && instance_inputs.is_valid();
+    for (const Step &step : steps) {
+        if (!inputs_valid) {
+            problems += " [inputs] the scene buffers are missing";
+            break;
+        }
+        auto report = [&](const String &p_text) { problems += vformat(" [%s] %s;", step.name, p_text); };
+        TileRenderer::RenderParams params = make_render_params(gaussian_buffer, sorted_indices, SPLATS, step.view.x, step.view.y, step.tile_size);
+        params.grid_size = step.grid;
+        bind_instance_pipeline_inputs(params, instance_inputs, SPLATS);
+        const Vector2i grid = step.grid == Vector2i() ? step.view : step.grid;
+        const uint32_t tiles = (step.view.x / step.tile_size) * (step.view.y / step.tile_size);
+
+        // Frame by frame with the list as it is, then once more with the list switched off.
+        Vector<uint8_t> pictures[2];
+        uint64_t records[2] = {};
+        bool drawn = true;
+        for (int frame = 0; frame <= FRAMES && drawn; frame++) {
+            const bool off = frame == FRAMES;
+            tile_renderer->test_large_splat_entries = off ? 0u : TileRenderer::LARGE_SPLAT_ENTRIES;
+            const uint32_t passes_before = tile_renderer->test_count_passes;
+            const RID output = tile_renderer->render(p_rd, params);
+            p_rd->buffer_get_data(gaussian_buffer, 0, sizeof(uint32_t)); // Local test RD: flush.
+            const uint32_t passes = tile_renderer->test_count_passes - passes_before;
+            frames_with_second_count += passes > 1u;
+            auto &sort = tile_renderer->_test_global_sort_resources();
+            const Vector<uint8_t> list = p_rd->buffer_get_data(sort.large_splat_list_buffer); // The whole buffer, as created.
+            const Vector<uint8_t> ranges = p_rd->buffer_get_data(sort.tile_ranges_buffer, 0, tiles * 2u * sizeof(uint32_t));
+            const Vector<uint8_t> cursors = p_rd->buffer_get_data(sort.get_tile_counts_buffer(), 0, tiles * sizeof(uint32_t));
+            drawn = output.is_valid() && passes > 0u && list.size() >= int(sizeof(GaussianSplatting::TileLargeSplatHeaderGPU)) &&
+                    ranges.size() == int(tiles * 2u * sizeof(uint32_t)) && cursors.size() == int(tiles * sizeof(uint32_t)) &&
+                    read_texture_pixels(tile_renderer->get_output_texture_owner(), output, pictures[off]);
+            if (!drawn) {
+                report(vformat("frame %d failed to render or to read back", frame));
+                break;
+            }
+            GaussianSplatting::TileLargeSplatHeaderGPU header;
+            memcpy(&header, list.ptr(), sizeof(header));
+            const uint32_t room = uint32_t(list.size() - sizeof(header)) / GaussianSplatting::TILE_LARGE_SPLAT_ENTRY_BYTES;
+            const uint32_t listed = header.used >> GaussianSplatting::TILE_LARGE_SPLAT_BLOCK_BITS;
+            const uint32_t expected = step.lists && !off ? SPLATS : 0u;
+            if (header.entry_capacity != (off ? 0u : room)) {
+                report(vformat("frame %d: COUNT was given %d entries, the buffer holds %d", frame, header.entry_capacity, room));
+            }
+            if (listed != expected || header.entry_count != expected || (header.groups[0] != 0u) != (expected != 0u)) {
+                report(vformat("frame %d (%d COUNT passes): %d splats listed, %d asked, %d groups, not %d splats", frame, passes, listed,
+                        header.entry_count, header.groups[0], expected));
+            }
+            if (frame == 0) {
+                const uint64_t created = uint64_t(list.size()) + TileRenderer::LARGE_SPLAT_INDIRECT_BYTES;
+                const uint64_t live = sort.route_live_bytes();
+                const RID list_buffer = sort.large_splat_list_buffer, indirect_buffer = sort.large_splat_indirect_buffer;
+                sort.large_splat_list_buffer = RID();
+                sort.large_splat_indirect_buffer = RID();
+                const uint64_t counted = live - sort.route_live_bytes();
+                sort.large_splat_list_buffer = list_buffer;
+                sort.large_splat_indirect_buffer = indirect_buffer;
+                uint64_t sorter = 0;
+                if (sort.sorter.is_valid() && !sort.sorter->get_allocated_buffer_bytes(sorter)) { sorter = 0; } // As route_live_bytes does.
+                const uint64_t tile_buffers = live - sorter - sort.keys_bytes_live - sort.values_bytes_live;
+                const uint64_t priced = GaussianSplatRenderer::test_hlod_grid_buffer_bytes(grid, step.tile_size);
+                if (created != step.bytes) { report(vformat("created %d bytes, not %d", created, step.bytes)); }
+                if (counted != step.bytes) { report(vformat("the live bytes count %d, not %d", counted, step.bytes)); }
+                // The price rounds the prefix, the indirect arguments and the workgroup arrays up by less than 128 bytes.
+                if (priced < tile_buffers || priced - tile_buffers >= 128u) { report(vformat("priced at %d bytes, the buffers take %d", priced, tile_buffers)); }
+            }
+            records[off] = 0;
+            for (uint32_t tile = 0; tile < tiles; tile++) {
+                const uint32_t emitted = reinterpret_cast<const uint32_t *>(cursors.ptr())[tile];
+                const uint32_t reserved = reinterpret_cast<const uint32_t *>(ranges.ptr())[tile * 2u + 1u];
+                records[off] += emitted;
+                if (frame > 0 && emitted != reserved) {
+                    report(vformat("frame %d, tile %d: COUNT reserved %d records, EMIT wrote %d", frame, tile, reserved, emitted));
+                    break;
+                }
+            }
+        }
+        if (drawn && (records[0] != records[1] || records[1] < uint64_t(SPLATS) * tiles / 2u)) { // Not every tile of a box gets a record.
+            report(vformat("%d records with the list, %d without it, of at most %d", records[0], records[1], uint64_t(SPLATS) * tiles));
+        }
+        all_records += vformat(" %d/%d", records[0], uint64_t(SPLATS) * tiles);
+        if (drawn && pictures[0] != pictures[1]) { report("another picture without the list"); }
+    }
+    if (frames_with_second_count == 0u) { problems += " no frame ran COUNT a second time after the record storage grew;"; }
+    tile_renderer->test_large_splat_entries = TileRenderer::LARGE_SPLAT_ENTRIES;
+    tile_renderer->cleanup();
+    if (gaussian_buffer.is_valid()) { p_rd->free(gaussian_buffer); }
+    if (sorted_indices.is_valid()) { p_rd->free(sorted_indices); }
+    instance_inputs.free(p_rd);
+
+    result.passed = problems.is_empty();
+    result.error_message = problems;
+    if (result.passed) { print_line(vformat("[2011] %d grids, %d frames with a second COUNT, records%s", int(std::size(steps)), frames_with_second_count, all_records)); }
+    return result;
+}
+
 TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_large_splat_list(RenderingDevice *p_rd) {
     TestResult result;
     const uint32_t splat_count = 1024u;
@@ -2237,7 +2379,7 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_large_sp
         result.error_message = vformat("Dropped records: %d events in %d samples", int(drops_after - drops_before), int(samples_after - samples_before));
         return result;
     }
-    if (live_bytes < TileRenderer::LARGE_SPLAT_BYTES || p_rd->buffer_is_valid(list_buffer) || p_rd->buffer_is_valid(indirect_buffer) ||
+    if (live_bytes < TileRenderer::large_splat_bytes(tiles) || p_rd->buffer_is_valid(list_buffer) || p_rd->buffer_is_valid(indirect_buffer) ||
             tile_renderer->get_hlod_route_buffer_bytes() != 0u) {
         result.error_message = "The list is not in the live bytes, or outlives the renderer's cleanup";
         return result;
@@ -4205,6 +4347,27 @@ TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] Splats over many tiles
     Ref<TileRendererRegressionTest> regression_test;
     regression_test.instantiate();
     TileRendererRegressionTest::TestResult result = regression_test->test_large_splat_list(local_device);
+    // Release before the ScopedLocalRD guard frees local_device, as in the overflow-drop case above.
+    regression_test.unref();
+
+    if (!result.passed) {
+        MESSAGE(result.error_message);
+    }
+    CHECK(result.passed);
+}
+
+TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] The large-splat list takes 44 bytes in a grid of up to 256 tiles and 262188 in a larger one (#2011)") {
+    REQUIRE_RENDERING_DEVICE_SINGLETON();
+    ScopedLocalRD local_rd_scope;
+    RenderingDevice *local_device = local_rd_scope.rd;
+    if (local_device == nullptr) {
+        FAIL("The large-splat grid test requires a real local RenderingDevice from the GPU harness.");
+        return;
+    }
+
+    Ref<TileRendererRegressionTest> regression_test;
+    regression_test.instantiate();
+    TileRendererRegressionTest::TestResult result = regression_test->test_large_splat_list_follows_grid(local_device);
     // Release before the ScopedLocalRD guard frees local_device, as in the overflow-drop case above.
     regression_test.unref();
 

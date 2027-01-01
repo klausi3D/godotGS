@@ -2452,6 +2452,7 @@ public:
     // Test-only (A7b, #1593): the process-wide per-chunk quantization switch, which the project setting only seeds at
     // startup. A HLOD bundle built with the other value rebuilds (resources_changed "quantization"). Returns the previous
     // value. Main thread, between scenes: the render thread reads the global on its next bundle decision.
+    static uint64_t test_hlod_grid_buffer_bytes(const Vector2i &p_size, int p_tile_size); // #2011: the price of a grid's buffers in advance
     static bool test_set_per_chunk_quantization(bool p_enabled);
     // Test-only (#1859): the gs_transparent_order::OrderTexture that cannot be made from now on, in any view; -1 for none.
     static void test_set_transparent_order_failing_texture(int p_texture);

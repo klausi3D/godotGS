@@ -867,10 +867,10 @@ class LargeSplatListNumerics(unittest.TestCase):
         """boxes: (min x, min y, max x, max y). Returns the list and every splat's (listed, entry)."""
         program = glsl.GlslProgram(code or self.code, self.defines | {"GS_TILE_GLOBAL_SORT_COUNT_PASS": "1"})
         u32, ivec2 = glsl.U32, program.namespace["ivec2"]
-        cells = int(self.defines["GS_LARGE_SPLAT_ENTRIES"])
+        # Exactly as long as its capacity, as the host creates it: any access beyond it raises.
         large = SimpleNamespace(groups=[u32(0), u32(1), u32(1)], used=u32(0), entry_count=u32(0), block_count=u32(0),
                 entry_capacity=u32(entry_capacity), block_capacity=u32(block_capacity),
-                entries=[SimpleNamespace(block_start=u32(0), footprint=[u32(0)] * 9) for _ in range(cells)])
+                entries=[SimpleNamespace(block_start=u32(0), footprint=[u32(0)] * 9) for _ in range(entry_capacity)])
         turns = [threading.Semaphore(0) for _ in boxes]
         waiting, back = {}, threading.Semaphore(0)
         local = threading.local()
@@ -976,6 +976,41 @@ class LargeSplatListNumerics(unittest.TestCase):
         self.assertEqual(sum(ok for ok, _ in listed), 128)
         self.assertEqual(int(large.used), (128 << 19) + 128 * 2040)
         self.assertEqual(int(large.groups[0]), 1020)
+
+    def test_a_list_without_entries_is_never_written(self):
+        # A grid of 256 tiles or fewer has the header alone. Not even a splat over all tiles of an 8K screen may reach an entry.
+        boxes = [(0, 0, 479, 269)] * 8 + [(0, 0, 15, 15), (0, 0, 16, 15)]
+        problems, listed = self._problems(boxes, 0, 262144, 1)
+        self.assertEqual((problems, [ok for ok, _ in listed]), ([], [False] * 10))
+        _, large, _ = self._run(boxes, 0, 262144, 1)
+        self.assertEqual([int(x) for x in (large.groups[0], large.used, large.entry_count, large.block_count)], [0] * 4)
+        check = "if (large_splats.entry_count >= entry_capacity || "
+        for code in (self.code.replace(check, "if (").replace("if (atomicAdd_entry_count(1u) >= entry_capacity) {", "if (false) {"),
+                     self.code.replace("min(large_splats.entry_capacity, uint(GS_LARGE_SPLAT_ENTRIES))", "uint(GS_LARGE_SPLAT_ENTRIES)")):
+            self.assertNotEqual(code, self.code)
+            self.assertIn("IndexError", self._problems(boxes, 0, 262144, 1, code)[0][0])
+
+    def test_emit_writes_only_entries_the_list_has(self):
+        source = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        start = source.index("        uint entry = count_decision - GS_BINNING_LARGE_SPLAT;")
+        body = source[start:source.index("    } else {", start)]
+        guard = "if (entry < large_splats.entry_capacity) {"
+        self.assertEqual(body.count(guard), 1)
+
+        def emit(code, capacity, decision):
+            program = glsl.GlslProgram("void emit_entry(uint count_decision, float linear_depth, uint sort_tie, uint level_slot) {\n" + code + "}\n",
+                    self.defines | {"GS_BINNING_LARGE_SPLAT": "3u"})
+            u32 = glsl.U32
+            entries = [SimpleNamespace(block_start=u32(7), sort_tie=u32(0)) for _ in range(capacity)]
+            program.namespace["large_splats"] = SimpleNamespace(entry_capacity=u32(capacity), entries=entries)
+            program.fn("emit_entry")(u32(decision), 1.5, u32(42), u32(1))
+            return [i for i, entry in enumerate(entries) if int(entry.sort_tie) == 42 and int(entry.block_start) == 0x80000007]
+
+        self.assertEqual([emit(body, 4, 3 + i) for i in range(5)], [[0], [1], [2], [3], []])
+        for decision in (3, 4, 4098, 0xFFFFFFFF):
+            self.assertEqual(emit(body, 0, decision), [])
+        with self.assertRaises(IndexError):
+            emit(body.replace(guard, "if (true) {"), 0, 3)
 
     def _missed(self, code):
         """Blocks of a full list, written by EMIT, that the search gives to the wrong entry: the first and last of every 5th."""
