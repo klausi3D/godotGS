@@ -519,6 +519,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   2.4 to 4.5 ms at 1080p. At 2160p one of four views is 0.8 ms faster and three are 0.8 to 2.0 ms slower, because more is drawn
   (RTX 3090). A scene of 30 ordinary objects is not slower. Each renderer whose tile grid has more than 256 tiles
   of 16 pixels takes 0.25 MiB more video memory for it, a smaller one 44 bytes (Refs #1554, #2011).
+- **Faint splats keep their edges as the camera moves.** Overlapping splats could end in a straight line at a tile
+  boundary when the raster rounded their opacity up. Tile selection now accounts for that rounding and the weight
+  used to draw each pixel (Refs #2058).
 - **Splat objects next to a large splat world that is held in memory no longer slow down every frame.** Each object read all splats
   of the world three times per frame, so the time grew with the size of the world and the number of objects. Worlds loaded as a
   paged file, which is what an import gives, were not affected (Refs #2049).

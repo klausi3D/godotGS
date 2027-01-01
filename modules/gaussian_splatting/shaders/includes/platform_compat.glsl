@@ -124,6 +124,10 @@
 #endif
 
 #if GS_FAST_EXP
+// #2058. COUNT inverts this same ramp when it bounds the raster contribution.
+const uint GS_EXP_RAMP_BIAS = 1065353216u;
+const float GS_EXP_RAMP_SCALE = 12102203.16;
+
 // Fast exp approximation using Schraudolph's bit manipulation method
 // exp(x) ≈ 2^(x / ln(2)) represented as IEEE 754 float bits
 float gs_exp_fast(float x) {
@@ -133,7 +137,7 @@ float gs_exp_fast(float x) {
     // Schraudolph's formula: bits = (x * (2^23 / ln(2))) + (127 * 2^23 - offset)
     // Constants: 2^23/ln(2) ≈ 12102203.16, bias ≈ 1065353216 (127 << 23)
     // Simplified: bits = x * 12102203.16 + 1065353216
-    float bits_float = x * 12102203.16 + 1065353216.0;
+    float bits_float = x * GS_EXP_RAMP_SCALE + float(GS_EXP_RAMP_BIAS);
     uint bits = uint(max(bits_float, 0.0));
     return uintBitsToFloat(bits);
 }

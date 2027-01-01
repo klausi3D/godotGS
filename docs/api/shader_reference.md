@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `192` documented functions, `46` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `196` documented functions, `46` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1345,6 +1345,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>The depth slope of a payload, from its three places.</td>
     </tr>
     <tr>
+      <td><pre><code>gs_pack_opacity_unorm8(float opacity)</code></pre></td>
+      <td>The binning rejection and the raster payload must round at the same boundary.</td>
+    </tr>
+    <tr>
       <td><pre><code>gs_depth_slope(vec3 raw_cov, vec2 screen_depth_cov, float depth_per_pixel)</code></pre></td>
       <td>#1922: the depth slope of a splat, in depth per pixel, from its projected covariance BEFORE the low-pass dilation: the conditional mean of the depth across the screen, raw_cov^-1 * screen_depth_cov (raw_cov = (xx, xy, yy) in px^2, screen_depth_cov in px x depth). The dilation widens a splat far below a pixel without changing its depth; a slope from the dilated covariance shrinks by about sigma^2 / (sigma^2 + 0.3), so the widened footprint lay at the depth of the centre and a floor showed through a rug just above it. The slope from the raw covariance continues the splat's own plane under the widened footprint. It is held at GS_DEPTH_SLOPE_MAX_COT x depth_per_pixel (the depth of one pixel's width at the splat's distance over the focal length), so a splat seen edge-on, whose raw covariance is nearly singular, keeps a bounded slope; a non-finite one becomes 0.</td>
     </tr>
@@ -1465,12 +1469,24 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Hands the splat to the block pass. False: few tiles, or no room left; the caller walks the tiles itself.</td>
     </tr>
     <tr>
+      <td><pre><code>gs_support_q(float opacity, float lod, bool aware)</code></pre></td>
+      <td>#2058. Bound the fixed payload, independently of the radius used for fades. No change to the raster cutoff, the HLOD fade or the shadow sampling grid.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_support_extent(vec3 conic, float q)</code></pre></td>
+      <td>Projection of d^T C d <= q on both axes. Outward bias for FP32 cancellation. For a singular/indefinite packed conic the viewport is the only general box. Still test its tiles against the quadratic.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_support_tile(float center, float extent, float side, int last)</code></pre></td>
+      <td>First/last sample in a tile is half a pixel inside the tile. Use floor for both endpoints and clamp before casting. Never invert an empty range.</td>
+    </tr>
+    <tr>
       <td><pre><code>gs_conic_quadratic(vec2 d, vec3 conic)</code></pre></td>
       <td>#1393: `precise` forbids FMA contraction here. COUNT and EMIT are separately compiled pipelines that run this test on the same footprint bits; without it a driver may fuse differently in each and a tile-boundary pair could be counted in one pass and not the other.</td>
     </tr>
     <tr>
       <td><pre><code>gs_tile_intersects_projected_ellipse(vec2 center, vec3 conic, float sigma2, int tx, int ty)</code></pre></td>
-      <td>Exact convex-quadratic minimum test against a tile rectangle. Returns true if the projected ellipse intersects the tile.</td>
+      <td>Minimum on the continuous hull of the tile's pixel centres. For positive diagonals each edge is convex. Clamping includes its corners. Even for a saddle, a minimum is on the boundary (or keep the centre).</td>
     </tr>
     <tr>
       <td><pre><code>gs_build_quantized_sh_metadata(uint encoded_total, bool dc_linear_rgb)</code></pre></td>
