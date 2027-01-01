@@ -215,6 +215,20 @@ loading never blanks the objects, and BV ADR I-4 (complete-or-nothing) holds **p
 
 ### 4.5 Budget rule
 
+**Opt-in experiment for #2035.** With renderer LOD and
+`rendering/gaussian_splatting/lod/automatic_object_detail`, a complete object can
+also be a spatial merge of all its source chunks. The default remains full
+detail. The shared atlas uses one representation per asset across all camera
+and shadow passes. At packing time, the smallest power-of-two divisor that
+fits the object share across registered rows sets a target for every 3D asset
+except an import with LOD disabled. An objects-only atlas also checks storage once per asset.
+Fixed assets contribute their full cost. An asset of several chunks is split by
+place before it is merged, not by the order of its file. The packer retains a whole source
+chunk when it cannot merge without crossing a semantic or encoding boundary.
+The ledger and admission still check actual sizes. There is no prefix draw,
+change to the source file, or relaxation of the world floor or refusal rules.
+This experiment does not select by distance or solve overlap exhaustion.
+
 - **One device ledger.** Instance payload, metadata, rows and the extra splat-ref and draw-entry
   capacity are added to `hlod_bundle_bytes` (`publisher.cpp:1206`), so `hlod_candidate_fits`
   charges them before allocation (`:1741`, `:1800`). Shared payload is charged once per distinct

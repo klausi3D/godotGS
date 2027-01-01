@@ -8,6 +8,7 @@
 #include "core/math/vector3.h"
 #include "hlod_bundle_rows.h"
 #include "hlod_drawn_node.h"
+#include "hlod_object_detail.h"
 #include "sorting_contract.h"
 
 #include <algorithm>
@@ -57,6 +58,7 @@ struct InstanceAsset {
 	// The director can replace GaussianData under the same asset_id. Revisions are local to one GaussianData.
 	uint64_t data_id = 0;
 	uint64_t data_revision = 0;
+	gs_object_detail::Source detail_source;
 
 	void capture_source(const GaussianData &p_data) {
 		data_id = uint64_t(p_data.get_instance_id());
@@ -75,6 +77,10 @@ struct InstanceRegion {
 	uint64_t row_chunks = 0;
 	uint64_t row_splats = 0;
 	uint32_t world_rows = 1;
+	uint32_t detail_divisor = 1;
+	uint32_t reduced_rows = 0;
+	uint32_t detail_unmerged_chunks = 0;
+	uint64_t source_row_splats = 0;
 
 	int find(uint64_t p_asset_id) const {
 		uint32_t lo = 0, hi = assets.size();
@@ -93,13 +99,15 @@ struct InstanceRegion {
 // Holding out new assets may leave the same IDs but new payloads in the admitted set.
 inline bool can_reuse_instance_region(const InstanceRegion &p_prepared, const InstanceRegion &p_candidate,
 		const LocalVector<uint64_t> &p_held_out) {
+	if (p_prepared.detail_divisor != p_candidate.detail_divisor) { return false; }
 	uint32_t admitted = 0;
 	for (const InstanceAsset &asset : p_candidate.assets) {
 		if (p_held_out.has(asset.asset_id)) { continue; }
 		const int index = p_prepared.find(asset.asset_id);
 		if (index < 0 || asset.data_id == 0) { return false; }
 		const InstanceAsset &packed = p_prepared.assets[index];
-		if (packed.data_id != asset.data_id || packed.data_revision != asset.data_revision) { return false; }
+		if (packed.data_id != asset.data_id || packed.data_revision != asset.data_revision ||
+				packed.detail_source.eligible != asset.detail_source.eligible || packed.splat_count != asset.splat_count) { return false; }
 		++admitted;
 	}
 	return admitted == p_prepared.assets.size();
@@ -118,7 +126,10 @@ inline uint32_t dense_id_for_asset(uint64_t p_asset_id, const InstanceRegion &p_
 inline bool tally_rows(const Rows &p_rows, InstanceRegion &r_region) {
 	r_region.row_chunks = 0;
 	r_region.row_splats = 0;
+	r_region.source_row_splats = 0;
+	r_region.reduced_rows = 0;
 	r_region.world_rows = 0;
+	for (InstanceAsset &asset : r_region.assets) { asset.detail_source.copies = 0; }
 	for (uint32_t i = 0; i < p_rows.asset_ids.size(); ++i) {
 		if (p_rows.asset_ids[i] == WORLD_ASSET_ID) {
 			++r_region.world_rows;
@@ -129,7 +140,11 @@ inline bool tally_rows(const Rows &p_rows, InstanceRegion &r_region) {
 			return false;
 		}
 		r_region.row_chunks += r_region.assets[index].chunk_count;
-		r_region.row_splats += r_region.assets[index].splat_count;
+		InstanceAsset &asset = r_region.assets[index];
+		++asset.detail_source.copies;
+		r_region.row_splats += asset.splat_count;
+		r_region.source_row_splats += asset.detail_source.count;
+		r_region.reduced_rows += uint32_t(asset.splat_count < asset.detail_source.count);
 	}
 	return true;
 }
@@ -154,6 +169,13 @@ inline const char *rows_refusal(const Rows &p_rows, uint64_t p_node_count, const
 	if (!tally_rows(p_rows, tallied) || tallied.row_chunks != p_region.row_chunks || tallied.row_splats != p_region.row_splats ||
 			tallied.world_rows != p_region.world_rows) {
 		return "hlod_bundle_rows_region_mismatch";
+	}
+	// Equal total splats can still hide a changed mix of eligible and fixed assets.
+	for (uint32_t i = 0; i < p_region.assets.size(); ++i) {
+		if (p_region.assets[i].detail_source.count &&
+				tallied.assets[i].detail_source.copies != p_region.assets[i].detail_source.copies) {
+			return "hlod_bundle_rows_region_mismatch";
+		}
 	}
 	// Every buffer of the bundle is created with a 32-bit size (hlod_create_buffer).
 	if (uint64_t(n) * sizeof(InstanceDataGPU) > UINT32_MAX ||

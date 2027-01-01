@@ -1650,31 +1650,6 @@ struct HlodInstancePayload {
     LocalVector<AssetMetaGPU> asset_meta; // One per region asset; chunk_index_base region-local.
 };
 
-// Count only assets named by current rows, as the packer does, without packing payload twice.
-uint64_t hlod_instance_records(GaussianSplatSceneDirector *p_director, const GaussianSplatRenderer *p_renderer, bool p_objects_only = false) {
-    gs_hlod_bundle::Rows rows;
-    LocalVector<uint64_t> keys;
-    LocalVector<InstanceAssetRegistration> registered;
-    p_renderer->hlod_build_admitted_rows(p_director, rows.instances, rows.grading, rows.asset_ids, keys, p_objects_only);
-    p_renderer->hlod_collect_admitted_assets(p_director, registered);
-    HashSet<uint64_t> seen;
-    uint64_t records = 0;
-    for (uint64_t id : rows.asset_ids) {
-        if (id == gs_hlod_bundle::WORLD_ASSET_ID || seen.has(id)) { continue; }
-        seen.insert(id);
-        bool found = false;
-        for (const auto &entry : registered) {
-            if (entry.asset_id != id) { continue; }
-            if (entry.data.is_null() || entry.data->get_count() <= 0) { return UINT64_MAX; }
-            records += uint64_t(entry.data->get_count());
-            found = true;
-            break;
-        }
-        if (!found) { return UINT64_MAX; }
-    }
-    return records;
-}
-
 void hlod_warn_tail_overflow(GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_asset_generation) {
     const uint64_t snapshot = p_state.hlod_snapshot.is_valid() ? uint64_t(p_state.hlod_snapshot->get_instance_id()) : 0;
     if (snapshot == p_state.hlod_tail_warned_snapshot && p_asset_generation == p_state.hlod_tail_warned_asset_generation) { return; }
@@ -1684,37 +1659,154 @@ void hlod_warn_tail_overflow(GaussianRenderFacadeState::ResourceState &p_state, 
     WARN_PRINT("HLOD objects exceed the fixed atlas tail; using the legacy full rebuild.");
 }
 
-// Packs every distinct node asset the rows name, whole, in ascending asset id order, as the resident atlas packs a
-// node asset (contiguous chunks of gs_chunk::CHUNK_SIZE, raw or per-chunk quantized). No thinning: an
-// object is drawn whole or refused (the budget rule), never partially. False with the reason on any failure.
-bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_registered, const gs_hlod_bundle::Rows &p_rows,
-        uint32_t p_node_count, bool p_quantized, HlodInstancePayload &r_payload, String &r_reason) {
-    r_payload = HlodInstancePayload();
+// Never use last frame's frustum to build the shared atlas. The same complete
+// level must be usable by every camera and shadow pass, even for offscreen casters.
+static uint64_t object_atlas_limit(const GaussianSplatRenderer *p_renderer, bool p_quantized) {
+    // Standalone: only the atlas stores shared object payload. Account for the hard
+    // storage limit once per asset. The full route ledger still prices all other bytes.
+
+    const auto &state = p_renderer->get_resource_state();
+    RenderingDevice *rd = p_renderer->get_device_state().rd;
+    if (rd) {
+        const uint32_t override_mb = gs::settings::get_uint(ProjectSettings::get_singleton(),
+                "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u);
+        const uint64_t limit = MIN(hlod_objects_only_cap_for(hlod_route_limit_of(state, rd)),
+                MIN(DeviceVramLedger::atlas_limit_for_device(rd->get_device_memory_budget(), override_mb),
+                        device_storage_buffer_binding_limit(state, rd)));
+        return limit / (p_quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian));
+    }
+    return UINT64_MAX;
+}
+
+static gs_object_detail::Budget object_detail_budget(const GaussianSplatRenderer *p_renderer,
+        uint64_t p_world_key, bool p_quantized) {
+    gs_object_detail::Budget budget;
+    if (!gs::settings::get_automatic_object_detail(ProjectSettings::get_singleton()) || !p_renderer->get_lod_enabled()) {
+        return budget;
+    }
+    const bool world = p_world_key != 0;
+    const uint64_t floor = world ? p_renderer->hlod_world_min_for(true, p_world_key) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    budget.rows = gs_hlod_bundle::object_share_splats(p_renderer->get_hlod_view_splat_cap(), world, floor);
+    if (!world) { budget.atlas = object_atlas_limit(p_renderer, p_quantized); }
+    return budget;
+}
+
+static bool object_detail_current(const GaussianSplatRenderer *p_renderer, const gs_hlod_bundle::InstanceRegion &p_region,
+        uint64_t p_world_key, bool p_quantized) {
+    return p_region.assets.is_empty() || p_region.detail_divisor == gs_object_detail::choose(p_region.assets,
+            object_detail_budget(p_renderer, p_world_key, p_quantized));
+}
+
+static bool object_detail_plan(const LocalVector<InstanceAssetRegistration> &p_registered, const gs_hlod_bundle::Rows &p_rows,
+        gs_object_detail::Budget p_budget, gs_hlod_bundle::InstanceRegion &r_region, LocalVector<const InstanceAssetRegistration *> &r_sources) {
     LocalVector<uint64_t> ids;
     for (uint32_t i = 0; i < p_rows.asset_ids.size(); ++i) {
         if (p_rows.asset_ids[i] != gs_hlod_bundle::WORLD_ASSET_ID) { ids.push_back(p_rows.asset_ids[i]); }
     }
     std::sort(ids.ptr(), ids.ptr() + ids.size());
-    const uint32_t position_bits = MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX);
-    const uint32_t scale_bits = MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX);
     for (uint32_t i = 0; i < ids.size(); ++i) {
         if (i > 0 && ids[i] == ids[i - 1]) { continue; }
-        Ref<GaussianData> data;
+        const InstanceAssetRegistration *source = nullptr;
         for (const InstanceAssetRegistration &entry : p_registered) {
-            if (entry.asset_id == ids[i]) { data = entry.data; break; }
+            if (entry.asset_id == ids[i]) { source = &entry; break; }
         }
-        if (data.is_null() || data->get_count() <= 0) { r_reason = "hlod_instance_asset_unavailable"; return false; }
+        if (!source || source->data.is_null() || source->data->get_count() <= 0) {
+            return false;
+        }
         gs_hlod_bundle::InstanceAsset asset;
-        asset.capture_source(**data);
+        asset.asset_id = ids[i];
+        asset.capture_source(**source->data);
+        uint32_t end = i + 1;
+        while (end < ids.size() && ids[end] == ids[i]) { ++end; }
+        asset.detail_source = { uint32_t(source->data->get_count()), end - i,
+            source->allows_object_detail && !source->data->get_2d_mode() };
+        r_sources.push_back(source);
+        r_region.assets.push_back(asset);
+    }
+    r_region.detail_divisor = gs_object_detail::choose(r_region.assets, p_budget);
+    return true;
+}
+
+// Predict whether to attempt a refresh. The exact merged size can differ (including
+// unmergeable chunks). refresh_hlod_instance_region rechecks actual records before writing.
+uint64_t hlod_instance_records(GaussianSplatSceneDirector *p_director, const GaussianSplatRenderer *p_renderer, bool p_objects_only = false) {
+    gs_hlod_bundle::Rows rows;
+    LocalVector<uint64_t> keys;
+    LocalVector<InstanceAssetRegistration> registered;
+    p_renderer->hlod_build_admitted_rows(p_director, rows.instances, rows.grading, rows.asset_ids, keys, p_objects_only);
+    p_renderer->hlod_collect_admitted_assets(p_director, registered);
+    const auto &state = p_renderer->get_resource_state();
+    const auto budget = object_detail_budget(p_renderer, p_objects_only ? 0 : HlodWorld::prepared(state).generation, state.hlod_relative.quantized);
+    gs_hlod_bundle::InstanceRegion plan;
+    LocalVector<const InstanceAssetRegistration *> sources;
+    if (!object_detail_plan(registered, rows, budget, plan, sources)) { return UINT64_MAX; }
+    uint64_t records = 0;
+    for (const auto &asset : plan.assets) {
+        const auto &source = asset.detail_source;
+        records += gs_object_detail::target(source.count, source.eligible ? plan.detail_divisor : 1);
+    }
+    return records;
+}
+
+static bool capture_object_chunk(const Ref<GaussianData> &p_data, const ResidentChunkDescriptor &p_chunk,
+        LocalVector<Gaussian> &r_points, LocalVector<Vector3> &r_sh, uint32_t &r_first, uint32_t &r_high) {
+    const bool captured = p_chunk.source_index_remapped
+            ? p_data->capture_indexed_chunk_snapshot(p_chunk.source_indices.ptr(), p_chunk.count, r_points, r_sh, r_first, r_high)
+            : p_data->capture_chunk_snapshot(p_chunk.start_idx, p_chunk.count, r_points, r_sh, r_first, r_high);
+    return captured && r_points.size() == p_chunk.count && p_chunk.count != 0;
+}
+
+// The chunks of an object for packing. A chunk is a run of the file. Without an order in space every run covers the whole object,
+// and merging run by run would be coarser than needed. So an object that is merged is split by place, into chunks of the same sizes.
+static bool object_chunks(const Ref<GaussianData> &p_data, bool p_merge, LocalVector<ResidentChunkDescriptor> &r_chunks) {
+    ResidentAssetDescriptor asset;
+    asset.data = p_data;
+    if (!_append_chunk_descriptors_for_asset(asset, r_chunks) || r_chunks.is_empty()) { return false; }
+    if (!p_merge || r_chunks.size() == 1) { return true; }
+    Vector<Vector3> positions;
+    Vector<uint32_t> order;
+    uint32_t count = 0;
+    if (!gs_resize_or_fail(positions, int64_t(p_data->get_count()), "HLOD instance merge positions")) { return false; }
+    for (const ResidentChunkDescriptor &chunk : r_chunks) {
+        LocalVector<Gaussian> points;
+        LocalVector<Vector3> sh;
+        uint32_t first = 0, high = 0;
+        if (!capture_object_chunk(p_data, chunk, points, sh, first, high) || points.size() > uint32_t(positions.size()) - count) { return false; }
+        Vector3 *to = positions.ptrw();
+        for (const Gaussian &g : points) { to[count++] = g.position; }
+    }
+    if (count != uint32_t(positions.size()) || !gs_object_detail::order_by_place(positions, order)) { return false; }
+    for (ResidentChunkDescriptor &chunk : r_chunks) {
+        if (!gs_resize_or_fail(chunk.source_indices, int64_t(chunk.count), "HLOD instance merge order")) { return false; }
+        memcpy(chunk.source_indices.ptrw(), order.ptr() + chunk.start_idx, size_t(chunk.count) * sizeof(uint32_t));
+        chunk.source_index_remapped = true;
+    }
+    return true;
+}
+
+// Pack exactly one level per distinct object. Each chunk represents its whole
+// source extent. The region, ledger, visibility and caster plans see actual counts.
+bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_registered, const gs_hlod_bundle::Rows &p_rows,
+        uint32_t p_node_count, bool p_quantized, gs_object_detail::Budget p_budget, HlodInstancePayload &r_payload, String &r_reason) {
+    r_payload = HlodInstancePayload();
+    LocalVector<const InstanceAssetRegistration *> sources;
+    if (!object_detail_plan(p_registered, p_rows, p_budget, r_payload.region, sources)) {
+        r_reason = "hlod_instance_asset_unavailable"; return false;
+    }
+    const uint32_t position_bits = MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX);
+    const uint32_t scale_bits = MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX);
+    uint32_t dense_id = 0;
+    for (gs_hlod_bundle::InstanceAsset &asset : r_payload.region.assets) {
+        const Ref<GaussianData> &data = sources[dense_id]->data;
         ResidentAssetDescriptor descriptor_asset;
-        descriptor_asset.submission_asset_id = ids[i];
-        descriptor_asset.dense_asset_id = r_payload.region.assets.size() + 1u;
+        descriptor_asset.submission_asset_id = asset.asset_id;
+        descriptor_asset.dense_asset_id = ++dense_id;
         descriptor_asset.data = data;
         LocalVector<ResidentChunkDescriptor> chunks;
-        if (!_append_chunk_descriptors_for_asset(descriptor_asset, chunks) || chunks.is_empty()) {
+        const bool merge = asset.detail_source.eligible && r_payload.region.detail_divisor > 1;
+        if (!object_chunks(data, merge, chunks)) {
             r_reason = "hlod_instance_chunk_descriptor_failed"; return false;
         }
-        asset.asset_id = ids[i];
         asset.first_chunk = r_payload.region.chunk_count;
         asset.first_record = r_payload.region.records;
         const AABB bounds = data->get_aabb();
@@ -1734,10 +1826,18 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
             LocalVector<Gaussian> gaussians;
             LocalVector<Vector3> sh;
             uint32_t first_order = 0, high_order = 0;
-            const bool captured = chunk.source_index_remapped
-                    ? data->capture_indexed_chunk_snapshot(chunk.source_indices.ptr(), chunk.count, gaussians, sh, first_order, high_order)
-                    : data->capture_chunk_snapshot(chunk.start_idx, chunk.count, gaussians, sh, first_order, high_order);
-            if (!captured || gaussians.size() != chunk.count || chunk.count == 0) { r_reason = "hlod_instance_chunk_snapshot_failed"; return false; }
+            if (!capture_object_chunk(data, chunk, gaussians, sh, first_order, high_order)) {
+                r_reason = "hlod_instance_chunk_snapshot_failed"; return false;
+            }
+            const AABB chunk_bounds = _compute_contiguous_chunk_bounds(gaussians, 0, gaussians.size());
+            if (merge) {
+                const Error merged = gs_object_detail::reduce(gaussians, sh, high_order, chunk_bounds, r_payload.region.detail_divisor);
+                if (merged == ERR_OUT_OF_MEMORY) { r_reason = "hlod_instance_payload_allocation_failed"; return false; }
+                // A region/encoding floor can prevent a merge. Keep the original
+                // complete chunk and let actual admission decide, never truncate it.
+                if (merged != OK) { ++r_payload.region.detail_unmerged_chunks; }
+            }
+            const uint32_t packed_count = gaussians.size();
             // Index into the bundle's chunk tables. PackedGaussianQuantized stores all 32 bits of it (#1413), so a world
             // with more than 65,535 nodes keeps its node instances on the quantized route.
             const uint32_t chunk_id = p_node_count + r_payload.region.chunk_count;
@@ -1748,11 +1848,11 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
             ChunkMetaGPU chunk_meta = {};
             if (p_quantized) {
                 ChunkQuantizationInfo quant;
-                quant.compute_from_gaussians(gaussians, 0, chunk.count, position_bits, scale_bits, /*quantize_scale=*/true);
-                if (!gs_resize_or_fail(r_payload.quantized, int64_t(base + chunk.count), "HLOD instance packed quantized")) {
+                quant.compute_from_gaussians(gaussians, 0, packed_count, position_bits, scale_bits, /*quantize_scale=*/true);
+                if (!gs_resize_or_fail(r_payload.quantized, int64_t(base + packed_count), "HLOD instance packed quantized")) {
                     r_reason = "hlod_instance_payload_allocation_failed"; return false;
                 }
-                pack_gaussians_range_quantized(gaussians, 0, chunk.count, quant, chunk_id,
+                pack_gaussians_range_quantized(gaussians, 0, packed_count, quant, chunk_id,
                         r_payload.quantized.ptrw() + base, metrics, sh_coeffs, first_order, high_order);
                 ChunkQuantizationGPU q = {};
                 for (int a = 0; a < 3; ++a) {
@@ -1764,28 +1864,40 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
                 q.position_bits = quant.position_bits;
                 q.scale_bits = quant.scales_quantized ? quant.scale_bits : 0u;
                 q.start_index = uint32_t(base);
-                q.count = chunk.count;
+                q.count = packed_count;
                 r_payload.quantization.push_back(q);
                 chunk_meta.quant_base = chunk_id;
                 chunk_meta.quant_count = 1u;
             } else {
                 Vector<PackedGaussian> packed;
-                if (!pack_gaussians_range(gaussians, 0, chunk.count, packed, metrics, sh_coeffs, first_order, high_order) ||
-                        uint32_t(packed.size()) != chunk.count ||
-                        !gs_resize_or_fail(r_payload.raw, int64_t(base + chunk.count), "HLOD instance packed raw")) {
+                if (!pack_gaussians_range(gaussians, 0, packed_count, packed, metrics, sh_coeffs, first_order, high_order) ||
+                        uint32_t(packed.size()) != packed_count ||
+                        !gs_resize_or_fail(r_payload.raw, int64_t(base + packed_count), "HLOD instance packed raw")) {
                     r_reason = "hlod_instance_payload_allocation_failed"; return false;
                 }
-                memcpy(r_payload.raw.ptrw() + base, packed.ptr(), size_t(chunk.count) * sizeof(PackedGaussian));
+                memcpy(r_payload.raw.ptrw() + base, packed.ptr(), size_t(packed_count) * sizeof(PackedGaussian));
             }
             chunk_meta.atlas_base = uint32_t(base);
-            chunk_meta.splat_count = chunk.count;
+            chunk_meta.splat_count = packed_count;
             chunk_meta.reserved_node_y = asset.chunk_count; // Asset-local, independent of other assets' table offsets.
             chunk_meta.reserved_node_z = gs_splat_identity::world_local_bits(gs_chunk::CHUNK_SIZE) |
                     (index_bits << GS_CHUNK_INDEX_BITS_SHIFT);
-            const AABB chunk_bounds = chunk.bounds_of(gaussians);
             const Vector3 chunk_center = chunk_bounds.get_center();
             for (int a = 0; a < 3; ++a) { chunk_meta.bounds_center_local[a] = chunk_center[a]; }
             chunk_meta.bounds_radius_local = (chunk_bounds.size * 0.5f).length();
+            if (packed_count < chunk.count) {
+                // Moment matching can extend support beyond the source AABB. Bound the
+                // actual packed records (including quantization) for both views and lights.
+                real_t radius = 0;
+                const bool bounded = p_quantized
+                        ? gs_shadow_face_cull::quantized_local_support_radius(r_payload.quantized.ptr() + base, packed_count,
+                                  r_payload.quantization[chunk_id - p_node_count], chunk_center, radius)
+                        : gs_shadow_face_cull::local_support_radius(r_payload.raw.ptr() + base, packed_count, chunk_center, radius);
+                if (!bounded) { r_reason = "hlod_instance_footprint_invalid"; return false; }
+                chunk_meta.bounds_radius_local = MAX(chunk_meta.bounds_radius_local, float(radius));
+                asset.bounds_radius = MAX(asset.bounds_radius, asset.bounds_center.distance_to(chunk_center) + radius);
+                meta.bounds_radius_local = asset.bounds_radius;
+            }
             chunk_meta.asset_id = descriptor_asset.dense_asset_id;
             chunk_meta.lod_level = 0;
             chunk_meta.flags = meta.flags;
@@ -1797,11 +1909,11 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
                 std::sort(s, s + 3);
                 asset.footprint += 36.0 * s[1] * s[2];
             }
-            asset.max_chunk_splats = MAX(asset.max_chunk_splats, chunk.count);
+            asset.max_chunk_splats = MAX(asset.max_chunk_splats, packed_count);
             ++asset.chunk_count;
-            asset.splat_count += chunk.count;
+            asset.splat_count += packed_count;
             ++r_payload.region.chunk_count;
-            r_payload.region.records += chunk.count;
+            r_payload.region.records += packed_count;
         }
         // Never label a mixture of chunk snapshots with a single revision.
         if (data->get_content_revision() != asset.data_revision) { r_reason = "hlod_instance_chunk_snapshot_failed"; return false; }
@@ -1811,7 +1923,6 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
         meta.lod_ranges[0].count = asset.chunk_count;
         r_payload.asset_meta.push_back(meta);
         r_payload.region.max_chunk_splats = MAX(r_payload.region.max_chunk_splats, asset.max_chunk_splats);
-        r_payload.region.assets.push_back(asset);
     }
     if (!gs_hlod_bundle::tally_rows(p_rows, r_payload.region)) { r_reason = "hlod_bundle_row_asset_not_packed"; return false; }
     return true;
@@ -1834,12 +1945,13 @@ bool hlod_create_buffer(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd
     // vector held its size twice on the host (the vector, then RenderingDevice's transfer staging buffer): 1.85 GB for
     // the 925.6 MB streamed atlas of T0.
     const uint64_t staged_bytes = gs_hlod_bundle::creation_host_staged_bytes(p_bytes, p_data != nullptr);
-    Vector<uint8_t> initial;
-    if (staged_bytes != 0) {
-        if (!gs_resize_or_fail(initial, p_bytes, "HLOD candidate upload")) { return false; }
-        if (p_data) { memcpy(initial.ptrw(), p_data, p_bytes); } else { initial.fill(0); }
+    Vector<uint8_t> zeros;
+    if (staged_bytes != 0 && !p_data) {
+        if (!gs_resize_or_fail(zeros, p_bytes, "HLOD candidate upload")) { return false; }
+        zeros.fill(0);
     }
-    r_rid = p_rd->storage_buffer_create(uint32_t(p_bytes), initial,
+    // The device copies a payload into its own staging memory before this returns.
+    r_rid = p_rd->storage_buffer_create(uint32_t(p_bytes), p_data ? Span<uint8_t>(static_cast<const uint8_t *>(p_data), p_bytes) : zeros.span(),
             p_indirect ? RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT : 0);
     if (!r_rid.is_valid()) { return false; }
     p_renderer->track_resource_owner(r_rid, p_rd);
@@ -1945,7 +2057,9 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
     const gs_hlod_pack::PackedWorld *packed = !p_streaming && p_incoming && p_incoming->packed &&
             p_incoming->packed->is_for(p_world.data, pack_params) ? p_incoming->packed.get() : nullptr;
     const bool uploaded = packed && p_incoming->can_give_atlas(p_world.data, pack_params, total_records, p_rd->get_device_instance_id());
-    const uint32_t initial_records = p_streaming || uploaded || p_previous ? 0u : uint32_t(total_records);
+    // Without a world and a reserve the packed objects are the atlas as they are.
+    const bool only_instances = records == 0 && total_records == region.records;
+    const uint32_t initial_records = p_streaming || uploaded || p_previous || only_instances ? 0u : uint32_t(total_records);
     if (!gs_resize_or_fail(metadata, table_count, "HLOD candidate metadata") ||
             !gs_resize_or_fail(indices, table_count, "HLOD candidate indices") ||
             !gs_resize_or_fail(r_bundle.draw_entries, p_relative ? visible_chunks : 0, "HLOD candidate draw list") || // Canonical bundle: the GPU culler writes its list; no CPU copy (DrawnNodeGPU is 4x VisibleChunkRefGPU).
@@ -1953,6 +2067,10 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
                                    !gs_resize_or_fail(quantization, table_count, "HLOD candidate quantization")) :
                            !gs_resize_or_fail(raw, initial_records, "HLOD candidate packed raw"))) {
         return false;
+    }
+    if (only_instances) {
+        raw = p_instances.raw;
+        quantized = p_instances.quantized;
     }
     metadata.fill(ChunkMetaGPU{});
     if (p_quantized) { quantization.fill(ChunkQuantizationGPU{}); }
@@ -2011,9 +2129,9 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
         // Hash the immutable chunk once at bundle creation. Atlas placement and other chunks never enter its key.
         const uint64_t metadata_hash = gs_shadow_refresh::hash_value(gs_shadow_refresh::HASH_SEED, meta.splat_count);
         geometry.payload = p_quantized
-                ? gs_shadow_refresh::hash_bytes(metadata_hash, p_instances.quantized.ptr() + meta.atlas_base,
+                ? gs_shadow_refresh::hash_payload(metadata_hash, p_instances.quantized.ptr() + meta.atlas_base,
                         size_t(meta.splat_count) * sizeof(PackedGaussianQuantized))
-                : gs_shadow_refresh::hash_bytes(metadata_hash, p_instances.raw.ptr() + meta.atlas_base,
+                : gs_shadow_refresh::hash_payload(metadata_hash, p_instances.raw.ptr() + meta.atlas_base,
                         size_t(meta.splat_count) * sizeof(PackedGaussian));
         geometry.payload = gs_shadow_refresh::hash_value(geometry.payload, meta.flags);
         // Per-view caster lists (hlod_shadow_face_cull.h) bound the chunk by its payload's own three-sigma support.
@@ -2493,6 +2611,9 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     // K_res (hlod_splat_capacity), not max_splats, so a max_splats change inside the reserve rebuilds nothing; a need above
     // it (a new admission) rebuilds.
     const gs_hlod_bundle::InstanceRegion &region = state.hlod_instance_region;
+    if (!held && !object_detail_current(this, region, world.present() ? world.generation : 0, quantized)) {
+        return resources_changed("object_detail");
+    }
     const uint32_t relative_capacity = held ? state.hlod_relative_capacity : hlod_splat_capacity(world.leaves(),
             world.present() ? world.generation : HLOD_OBJECTS_ONLY_RESERVE_KEY, region, world.present());
     if (relative_capacity != state.hlod_relative_capacity) { return resources_changed("capacity"); }
@@ -2816,10 +2937,17 @@ static constexpr uint64_t HLOD_POOL_PRICED_BESIDE = UINT64_MAX;
 // count); a root that is not resident by then is counted (hlod_candidate_root_prime_failures) and streams in like any other.
 static constexpr uint64_t HLOD_REPRICED_ROOT_MAX_USEC = 50000;
 
-// The object admission's fingerprint: the director asset generation alone (a refusal belongs to the object set it was made for).
-static gs_hlod_route_policy::Fingerprint hlod_admission_fingerprint(uint64_t p_asset_generation) {
+// Include external detail settings, never the transient atlas state or moving transforms.
+static gs_hlod_route_policy::Fingerprint hlod_admission_fingerprint(const GaussianSplatRenderer *p_renderer, uint64_t p_asset_generation) {
     gs_hlod_route_policy::Fingerprint fingerprint;
     fingerprint.objects = p_asset_generation;
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    if (gs::settings::get_automatic_object_detail(ps) && p_renderer->get_lod_enabled()) {
+        fingerprint.detail_cap = p_renderer->get_hlod_view_splat_cap();
+        fingerprint.detail_quantized = g_quantization_config.per_chunk_quantization;
+        fingerprint.detail_atlas_mb = gs::settings::get_uint(ps, "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u);
+        fingerprint.detail_owned_mb = gs::settings::get_uint(ps, "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb", 0u);
+    }
     return fingerprint;
 }
 
@@ -2854,7 +2982,7 @@ static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const Gau
     p_renderer->hlod_give_up_transparent_order();
     const uint64_t raw = p_director->get_instance_asset_generation_for_renderer(p_renderer);
     // A refusal of the same generation's retry backs off (review M2); a new generation starts over and warns once.
-    const bool retry = !active && !state.hlod_admission_refused_assets.is_empty() && state.hlod_admission_retry.fingerprint() == hlod_admission_fingerprint(raw);
+    const bool retry = !active && !state.hlod_admission_refused_assets.is_empty() && state.hlod_admission_retry.fingerprint() == hlod_admission_fingerprint(p_renderer, raw);
     if (!active) { state.hlod_admission_refused_assets.clear(); }
     for (uint64_t id : added) {
         if (!state.hlod_admission_refused_assets.has(id)) { state.hlod_admission_refused_assets.push_back(id); }
@@ -2863,7 +2991,7 @@ static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const Gau
     // until then), at the earliest, and later after each refused retry.
     RenderingDevice *rd = p_renderer->get_device_state().rd;
     const uint32_t settle = (rd ? rd->get_frame_delay() : 0u) + 1u;
-    state.hlod_admission_retry.refused(hlod_admission_fingerprint(raw), 0, state.hlod_route_clock.now(),
+    state.hlod_admission_retry.refused(hlod_admission_fingerprint(p_renderer, raw), 0, state.hlod_route_clock.now(),
             gs_hlod_route_policy::Backoff{ settle, gs_hlod_route_policy::ADMISSION_MAX_WAIT });
     {
         MutexLock lock(state.hlod_instance_refusal_mutex);
@@ -2917,7 +3045,8 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     HlodInstancePayload payload;
     String reason;
     const bool quantized = state.hlod_relative.quantized;
-    if (!hlod_pack_instance_assets(registered, rows, world.nodes(), quantized, payload, reason)) { return refresh_failed(); }
+    if (!hlod_pack_instance_assets(registered, rows, world.nodes(), quantized,
+                object_detail_budget(this, standalone ? 0 : world.generation, quantized), payload, reason)) { return refresh_failed(); }
     payload.region.reserved_records = state.hlod_instance_region.reserved_records;
     // Do not change the projection layout or the admitted draw size while
     // replacing a standalone atlas. Rebuild normally for a split or growth.
@@ -3111,7 +3240,7 @@ static bool hlod_pending_holds_out(const GaussianRenderFacadeState::ResourceStat
 bool GaussianSplatRenderer::hlod_admission_refusal_active(const GaussianSplatSceneDirector *p_director) const {
     const auto &state = get_resource_state();
     return p_director && !state.hlod_admission_refused_assets.is_empty() &&
-            state.hlod_admission_retry.fingerprint() == hlod_admission_fingerprint(p_director->get_instance_asset_generation_for_renderer(this)) &&
+            state.hlod_admission_retry.fingerprint() == hlod_admission_fingerprint(this, p_director->get_instance_asset_generation_for_renderer(this)) &&
             state.hlod_admission_retry.waiting();
 }
 
@@ -4379,7 +4508,8 @@ uint32_t GaussianSplatRenderer::hlod_splat_capacity(uint32_t p_leaf_count, uint6
     const uint64_t world_min = p_world_present ? hlod_world_min_for(get_lod_enabled(), p_world_key) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
     const uint32_t need = gs_hlod_bundle::reserve_need(p_leaf_count, get_performance_settings().max_splats, view_cap, p_region,
             p_world_present, world_min);
-    if (state.hlod_route_splat_reserve != 0 && state.hlod_route_splat_reserve_key == p_world_key && need <= state.hlod_route_splat_reserve) {
+    if (state.hlod_route_splat_reserve != 0 && state.hlod_route_splat_reserve_key == p_world_key &&
+            state.hlod_reserve_detail_divisor == p_region.detail_divisor && need <= state.hlod_route_splat_reserve) {
         return state.hlod_route_splat_reserve; // Inside the reserve: the bundle and the sort stay as they are.
     }
     return gs_hlod_bundle::route_splat_reserve(need, view_cap, p_world_present); // What the admission of this world fixes.
@@ -4387,18 +4517,20 @@ uint32_t GaussianSplatRenderer::hlod_splat_capacity(uint32_t p_leaf_count, uint6
 
 void GaussianSplatRenderer::hlod_latch_splat_reserve(uint32_t p_reserve, uint64_t p_world_key) {
     auto &state = get_resource_state();
-    if (p_reserve == 0 || (state.hlod_route_splat_reserve_key == p_world_key && state.hlod_route_splat_reserve >= p_reserve)) {
-        return; // Never lowered for the same world: only another admission lowers it.
+    const bool same_level = state.hlod_reserve_detail_divisor == state.hlod_instance_region.detail_divisor;
+    if (p_reserve == 0 || (same_level && state.hlod_route_splat_reserve_key == p_world_key && state.hlod_route_splat_reserve >= p_reserve)) {
+        return; // A newly admitted representation may lower the reserve. Ordinary cap changes cannot.
     }
     // Final review M-A: the floor the capacity was sized with (hlod_splat_capacity -> hlod_world_min_for for this key),
     // read before the reserve fields move, so the frame's share and the reserve agree.
     const uint64_t sizing_floor = p_world_key == HLOD_OBJECTS_ONLY_RESERVE_KEY ? gs_hlod_bundle::WORLD_MIN_UNKNOWN
                                                                               : hlod_world_min_for(get_lod_enabled(), p_world_key);
-    if (state.hlod_route_splat_reserve_key == p_world_key && state.hlod_route_splat_reserve != 0) {
+    if (same_level && state.hlod_route_splat_reserve_key == p_world_key && state.hlod_route_splat_reserve != 0) {
         ++state.hlod_route_splat_reserve_regrowths;
     } else {
         ++state.hlod_route_splat_reserve_admissions;
     }
+    state.hlod_reserve_detail_divisor = state.hlod_instance_region.detail_divisor;
     state.hlod_route_splat_reserve = p_reserve;
     state.hlod_route_splat_reserve_key = p_world_key;
     state.hlod_route_splat_reserve_world_min = sizing_floor;
@@ -4543,7 +4675,68 @@ bool GaussianSplatRenderer::hlod_validate_contract_splat_budget(const Ref<Gaussi
     return hlod_validate_splat_budget_on(data, resident, residency, uint64_t(MAX(1, p_max_splats)), p_lod_enabled, r_reason, selected);
 }
 
-bool GaussianSplatRenderer::hlod_reserve_growth_fits(uint32_t p_capacity, uint64_t *r_required) {
+// A retained bundle can change resolution without growing its sort reserve.
+// Rehearse a reduced-to-reduced transition on one source chunk at a time:
+// counting the full source would veto a perfectly valid smaller atlas, while
+// counting only the requested target would miss unmergeable region groups.
+// The preflight never replaces the live region or allocates GPU storage.
+static bool detail_replacement(const GaussianSplatRenderer *p_renderer, const gs_hlod_bundle::InstanceRegion &p_region,
+        uint64_t p_view_cap, bool p_world, uint64_t p_world_min, bool p_lod, gs_hlod_bundle::InstanceRegion &r_candidate) {
+    r_candidate.row_splats = p_region.row_splats;
+    if (p_region.detail_divisor == 1) { return true; }
+    gs_object_detail::Budget budget;
+    if (p_lod && gs::settings::get_automatic_object_detail(ProjectSettings::get_singleton())) {
+        budget.rows = gs_hlod_bundle::object_share_splats(p_view_cap, p_world, p_world_min);
+        if (!p_world) { budget.atlas = object_atlas_limit(p_renderer, p_renderer->get_resource_state().hlod_relative.quantized); }
+    }
+    const uint32_t divisor = gs_object_detail::choose(p_region.assets, budget);
+    if (divisor == p_region.detail_divisor) { return true; }
+    r_candidate = p_region;
+    r_candidate.detail_divisor = divisor;
+    r_candidate.records = 0;
+    r_candidate.row_splats = 0;
+    LocalVector<InstanceAssetRegistration> registered;
+    if (divisor > 1) {
+        auto *director = GaussianSplatSceneDirector::get_singleton();
+        if (!director) { return false; }
+        director->collect_registered_assets_for_renderer(p_renderer, registered);
+    }
+    for (auto &asset : r_candidate.assets) {
+        const auto &source = asset.detail_source;
+        uint64_t count = source.count;
+        if (divisor > 1 && source.eligible) {
+            ResidentAssetDescriptor descriptor;
+            for (const auto &entry : registered) {
+                if (entry.asset_id == asset.asset_id) { descriptor.data = entry.data; break; }
+            }
+            const Ref<GaussianData> &data = descriptor.data;
+            if (data.is_null() || uint64_t(data->get_instance_id()) != asset.data_id ||
+                    data->get_content_revision() != asset.data_revision || uint32_t(data->get_count()) != source.count) { return false; }
+            LocalVector<ResidentChunkDescriptor> chunks;
+            if (!object_chunks(data, true, chunks) || chunks.size() != asset.chunk_count) { return false; }
+            count = 0;
+            for (const ResidentChunkDescriptor &chunk : chunks) {
+                LocalVector<Gaussian> points;
+                LocalVector<Vector3> sh;
+                uint32_t first = 0, high = 0;
+                if (!capture_object_chunk(data, chunk, points, sh, first, high)) { return false; }
+                const Error merged = gs_object_detail::reduce(points, sh, high, _compute_contiguous_chunk_bounds(points, 0, points.size()), divisor);
+                if (merged == ERR_OUT_OF_MEMORY) { return false; }
+                // Same fallback as packing: a failed reduction keeps its entire source chunk.
+                count += points.size();
+            }
+            if (data->get_content_revision() != asset.data_revision) { return false; }
+        }
+        asset.splat_count = count;
+        r_candidate.records += count;
+        r_candidate.row_splats += count * source.copies;
+    }
+    // More splats than the limit is no reason to refuse it: as with the setting off, the objects that do not fit are left out.
+    // hlod_reserve_growth_fits() checks the memory.
+    return true;
+}
+
+bool GaussianSplatRenderer::hlod_reserve_growth_fits(uint32_t p_capacity, uint64_t *r_required, const gs_hlod_bundle::InstanceRegion &p_candidate) {
     auto &state = get_resource_state();
     if (r_required) { *r_required = 0; }
     RenderingDevice *rd = get_device_state().rd;
@@ -4556,7 +4749,26 @@ bool GaussianSplatRenderer::hlod_reserve_growth_fits(uint32_t p_capacity, uint64
     in.owned_cap = hlod_owned_cap_for(true, in.limit);
     const bool quantized = state.hlod_relative.quantized;
     const uint64_t stride = quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
-    if (!state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid()) {
+    const bool replacing = !p_candidate.assets.is_empty();
+    if (replacing) {
+        const auto &candidate = p_candidate;
+        const HlodWorld world = HlodWorld::prepared(state);
+        const uint64_t world_records = state.hlod_streaming ? uint64_t(state.hlod_stream_atlas_records) :
+                uint64_t(world.leaves()) + world.parents();
+        const uint64_t total_records = world_records + MAX(candidate.records, candidate.reserved_records);
+        const uint32_t override_mb = gs::settings::get_uint(ProjectSettings::get_singleton(),
+                "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u);
+        const uint64_t binding = device_storage_buffer_binding_limit(state, rd);
+        const uint64_t atlas = state.hlod_streaming
+                ? hlod_streamed_atlas_limit(rd->get_device_memory_budget(), in.limit, override_mb, tile_renderer_state.renderer,
+                          p_capacity, binding, hlod_applied_pool_reserve(state, in.limit)).bytes
+                : MIN(DeviceVramLedger::atlas_limit_for_device(rd->get_device_memory_budget(), override_mb), binding);
+        if (total_records > atlas / stride) { return false; }
+        in.owned_cap = state.hlod_objects_only ? hlod_objects_only_cap_for(in.limit) : hlod_owned_cap_for(state.hlod_streaming, in.limit);
+        in.candidate_bundle_bytes = hlod_bundle_bytes(HlodWorld::prepared(state), true, quantized, p_capacity,
+                state.hlod_instance_rows, candidate, state.hlod_stream_atlas_records);
+        in.retained_atlas_bytes = 0;
+    } else if (!state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid()) {
         in.candidate_bundle_bytes = hlod_bundle_bytes(*state.hlod_prepared_snapshot.ptr(), true, quantized, p_capacity, state.hlod_instance_rows,
                 state.hlod_instance_region, state.hlod_stream_atlas_records);
         in.retained_atlas_bytes = MIN<uint64_t>(uint64_t(state.hlod_relative.buffers.atlas_gaussian_count) * stride, in.candidate_bundle_bytes);
@@ -4568,7 +4780,7 @@ bool GaussianSplatRenderer::hlod_reserve_growth_fits(uint32_t p_capacity, uint64
     // The whole new sort (GPUSortingPipeline::estimate_buffer_bytes, scaled from what is allocated now): the old one is freed
     // only after the frames in flight, so it is charged on top of the live bytes, which still hold the old one.
     uint64_t new_sort_bytes = 0;
-    if (!sorter->estimate_buffer_bytes(p_capacity, new_sort_bytes)) { return false; }
+    if ((!replacing || p_capacity > hlod_route_splat_reserve()) && !sorter->estimate_buffer_bytes(p_capacity, new_sort_bytes)) { return false; }
     // The frame scratch is sized from the capacity too (TileRenderer::get_hlod_scratch_reservation): its growth.
     uint64_t scratch_new = 0, scratch_old = 0, per_record = 0;
     TileRenderer::get_hlod_scratch_reservation(p_capacity, scratch_new, per_record);
@@ -4585,7 +4797,8 @@ bool GaussianSplatRenderer::hlod_reserve_growth_fits(uint32_t p_capacity, uint64
     return required <= in.limit;
 }
 
-uint32_t GaussianSplatRenderer::hlod_reserve_need_for(int p_count, bool p_lod_enabled, uint64_t &r_world_min, uint32_t &r_new_reserve) const {
+bool GaussianSplatRenderer::hlod_reserve_need_for(int p_count, bool p_lod_enabled, uint64_t &r_world_min, uint32_t &r_new_reserve,
+        uint32_t &r_need, gs_hlod_bundle::InstanceRegion &r_candidate) const {
     const auto &state = get_resource_state();
     const int count = MAX(1, p_count);
     const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid();
@@ -4593,10 +4806,11 @@ uint32_t GaussianSplatRenderer::hlod_reserve_need_for(int p_count, bool p_lod_en
     // The floor the frame will use for this LOD mode (never below the one the reserve was fixed with), so a value accepted
     // here is one the publication's capacity (hlod_splat_capacity) also holds inside the reserve.
     r_world_min = world_present ? hlod_world_min_for(p_lod_enabled, hlod_prepared_reserve_key()) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
-    const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
-            state.hlod_instance_region, world_present, r_world_min);
-    r_new_reserve = gs_hlod_bundle::route_splat_reserve(need, view_cap, world_present);
-    return need;
+    if (!detail_replacement(this, state.hlod_instance_region, view_cap, world_present, r_world_min, p_lod_enabled, r_candidate)) { return false; }
+    r_need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
+            r_candidate, world_present, r_world_min);
+    r_new_reserve = gs_hlod_bundle::route_splat_reserve(r_need, view_cap, world_present);
+    return true;
 }
 
 GaussianSplatRenderer::MaxSplatsAdmission GaussianSplatRenderer::hlod_admit_max_splats(int p_count, bool p_lod_enabled, String &r_reason) {
@@ -4612,12 +4826,19 @@ GaussianSplatRenderer::MaxSplatsAdmission GaussianSplatRenderer::hlod_admit_max_
     const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid();
     uint64_t world_min = gs_hlod_bundle::WORLD_MIN_UNKNOWN;
     uint32_t new_reserve = 0;
-    const uint32_t need = hlod_reserve_need_for(count, p_lod_enabled, world_min, new_reserve);
-    if (need <= reserve) { return MaxSplatsAdmission::WITHIN_RESERVE; }
+    uint32_t need = 0;
+    gs_hlod_bundle::InstanceRegion candidate;
+    if (!hlod_reserve_need_for(count, p_lod_enabled, world_min, new_reserve, need, candidate)) {
+        r_reason = gs_hlod_budget::max_splats_refusal_reason(gs_hlod_budget::MaxSplatsRefusal::ABOVE_ROUTE_RESERVE);
+        return MaxSplatsAdmission::REFUSED;
+    }
+    if (need <= reserve && (candidate.assets.is_empty() || hlod_reserve_growth_fits(reserve, nullptr, candidate))) {
+        return MaxSplatsAdmission::WITHIN_RESERVE;
+    }
     // Owner decision 10: above the reserve, the new reserve's sort is built next to the old one when it fits the route's limit
     // (L, or the test override; G from c3) together with the bundle the next publication builds at the new reserve, both
     // next to the old ones (review D1). The old sort sorts until the new one stands. Otherwise refused, keyed.
-    if (!hlod_reserve_growth_fits(new_reserve) || !rebuild_gpu_sorter_beside(new_reserve, "set_max_splats(route reserve)")) {
+    if (need <= reserve || !hlod_reserve_growth_fits(new_reserve, nullptr, candidate) || !rebuild_gpu_sorter_beside(new_reserve, "set_max_splats(route reserve)")) {
         r_reason = gs_hlod_budget::max_splats_refusal_reason(gs_hlod_budget::MaxSplatsRefusal::ABOVE_ROUTE_RESERVE);
         return MaxSplatsAdmission::REFUSED;
     }
@@ -4635,16 +4856,22 @@ bool GaussianSplatRenderer::hlod_admit_contract_max_splats(const Ref<GaussianSpl
     // snapshot is priced here, with the contract's own view cap, before any setter runs (review M3). The contract is installed
     // off the render thread, so this only prices (as the validation before it reads, m1); the sort next to the old one is built
     // by the contract's set_max_splats on the render thread, which admits the same value against the same view cap.
-    if (p_snapshot.is_null() || p_snapshot != state.hlod_snapshot) { return true; }
+    // Two empty snapshots can retain the same objects-only atlas too.
+    if (p_snapshot != state.hlod_snapshot || (p_snapshot.is_null() &&
+            (!state.hlod_objects_only || state.hlod_instance_region.detail_divisor == 1))) { return true; }
     const uint32_t reserve = hlod_route_splat_reserve();
     if (reserve == 0) { return true; }
     const int count = MAX(1, p_max_splats);
     const uint64_t view_cap = p_view_max_splats > 0 ? uint64_t(MAX(count, p_view_max_splats)) : uint64_t(count);
     const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid();
     const uint64_t world_min = world_present ? hlod_world_min_for(p_lod_enabled, hlod_prepared_reserve_key()) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
-    const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
-            state.hlod_instance_region, world_present, world_min);
-    if (need <= reserve || hlod_reserve_growth_fits(gs_hlod_bundle::route_splat_reserve(need, view_cap, world_present))) { return true; }
+    gs_hlod_bundle::InstanceRegion candidate;
+    if (detail_replacement(this, state.hlod_instance_region, view_cap, world_present, world_min, p_lod_enabled, candidate)) {
+        const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
+                candidate, world_present, world_min);
+        if (need <= reserve ? candidate.assets.is_empty() || hlod_reserve_growth_fits(reserve, nullptr, candidate)
+                            : hlod_reserve_growth_fits(gs_hlod_bundle::route_splat_reserve(need, view_cap, world_present), nullptr, candidate)) { return true; }
+    }
     r_reason = gs_hlod_budget::max_splats_refusal_reason(gs_hlod_budget::MaxSplatsRefusal::ABOVE_ROUTE_RESERVE);
     return false;
 }
@@ -4655,6 +4882,7 @@ void GaussianSplatRenderer::hlod_arm_refusal_latch(bool p_lod_enabled) {
     Vector<uint8_t> resident;
     uint64_t residency = 0;
     if (!hlod_validation_input(state.hlod_snapshot, data, resident, residency, true)) { residency = 0; }
+    state.max_splats_latch_detail = hlod_admission_fingerprint(this, 0);
     state.max_splats_latch_lod_enabled = p_lod_enabled;
     state.max_splats_latch_residency = residency;
 }
@@ -4666,7 +4894,8 @@ void GaussianSplatRenderer::hlod_release_stale_refusal_latch() {
     Vector<uint8_t> resident;
     uint64_t residency = 0;
     if (!hlod_validation_input(state.hlod_snapshot, data, resident, residency, true)) { residency = 0; }
-    if (residency != state.max_splats_latch_residency || get_lod_enabled() != state.max_splats_latch_lod_enabled) {
+    if (residency != state.max_splats_latch_residency || get_lod_enabled() != state.max_splats_latch_lod_enabled ||
+            state.max_splats_latch_detail != hlod_admission_fingerprint(this, 0)) {
         clear_max_splats_refusal_latch(); // What was refused may hold now: the next set asks the render thread again.
     }
 }
@@ -4692,8 +4921,10 @@ void GaussianSplatRenderer::clear_max_splats_refusal_latch() {
 #ifdef TESTS_ENABLED
 uint64_t GaussianSplatRenderer::test_hlod_reserve_growth_required(int p_max_splats, uint32_t &r_new_reserve) {
     uint64_t world_min = 0, required = 0;
-    hlod_reserve_need_for(p_max_splats, get_lod_enabled(), world_min, r_new_reserve);
-    hlod_reserve_growth_fits(r_new_reserve, &required);
+    uint32_t need = 0;
+    gs_hlod_bundle::InstanceRegion candidate;
+    if (!hlod_reserve_need_for(p_max_splats, get_lod_enabled(), world_min, r_new_reserve, need, candidate)) { return UINT64_MAX; }
+    hlod_reserve_growth_fits(r_new_reserve, &required, candidate);
     return required;
 }
 
@@ -5092,11 +5323,10 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // every transform update, frustum flip and sphere effector, none of which changes what the attempt prices: a moving object
     // released the latch in every attempt and a standing brake rebuilt its candidate every frame.
     const Vector2i requested_view = state.hlod_view_extent.allocated;
-    gs_hlod_route_policy::Fingerprint price;
+    auto price = hlod_admission_fingerprint(this, director ? director->get_instance_asset_generation_for_renderer(this) : 0u);
     price.world = input.is_valid() ? uint64_t(input->get_instance_id()) : 0u;
     price.limit = hlod_route_limit_clamp(state);
     price.view = uint64_t(uint32_t(requested_view.x)) << 32 | uint32_t(requested_view.y);
-    price.objects = director ? director->get_instance_asset_generation_for_renderer(this) : 0u;
     // The latch waits in publication attempts (one per frame the route is asked to draw), never in renderer frames: a brake
     // that draws nothing skips the renderer frame (gaussian_splat_renderer.cpp, the resident skip), so frame_counter stands
     // still while the latch repeats an empty brake, and a wait measured in it never ended (a world refused once stayed dark
@@ -5422,7 +5652,8 @@ bool GaussianSplatRenderer::_open_paged_stream(bool p_donor_root) {
     if (rows.count() > 1) { hlod_collect_admitted_assets(director, registered); }
     HlodInstancePayload payload;
     String pack_reason;
-    if (!hlod_pack_instance_assets(registered, rows, uint32_t(data.nodes.size()), next.quantized, payload, pack_reason) ||
+    if (!hlod_pack_instance_assets(registered, rows, uint32_t(data.nodes.size()), next.quantized,
+                object_detail_budget(this, uint64_t(data.get_instance_id()), next.quantized), payload, pack_reason) ||
             gs_hlod_bundle::rows_refusal(rows, uint64_t(data.nodes.size()), payload.region) != nullptr) {
         return false;
     }
@@ -5565,6 +5796,7 @@ bool GaussianSplatRenderer::_is_incoming_stream_current() const {
     const auto &stream = state.hlod_incoming.stream;
     RenderingDevice *rd = get_device_state().rd;
     return stream.active && rd && stream.device_id == rd->get_device_instance_id() && stream.pool_reserve_g == hlod_route_limit_of(state, rd) &&
+            stream.snapshot.is_valid() && object_detail_current(this, stream.region, uint64_t(stream.snapshot->get_instance_id()), stream.quantized) &&
             hlod_settings_current(state, stream.grading_generation, state.hlod_owner_key, stream.quantized, stream.position_bits, stream.scale_bits, stream.quantize_scales);
 }
 
@@ -5906,6 +6138,7 @@ void GaussianSplatRenderer::commit_hlod_candidate(ResourceState::HlodPendingCand
     state.hlod_instance_generation = p_candidate.instance_generation;
     state.hlod_instance_asset_generation = p_candidate.instance_asset_generation;
     state.hlod_instance_rows = p_candidate.rows;
+    if (state.hlod_instance_region.detail_divisor != p_candidate.region.detail_divisor) { clear_max_splats_refusal_latch(); }
     state.hlod_instance_region = p_candidate.region;
     state.hlod_instance_row_data = p_candidate.row_data;
     state.hlod_instance_row_keys = p_candidate.row_keys;
@@ -6001,7 +6234,7 @@ void GaussianSplatRenderer::finish_hlod_resize(gs_hlod_route_clock::ServerFrame 
         // admit any row. Packed asset identities and addresses must match,
         // although the atlas base and the unused tail can change.
         const auto &old_region = state.hlod_instance_region;
-        if (pending.region.records != old_region.records || pending.region.chunk_count != old_region.chunk_count ||
+        if (pending.region.detail_divisor != old_region.detail_divisor || pending.region.records != old_region.records || pending.region.chunk_count != old_region.chunk_count ||
                 pending.region.assets.size() != old_region.assets.size() ||
                 uint64_t(pending.stream_records) + MAX(pending.region.records, pending.region.reserved_records) != output.buffers.atlas_gaussian_count) { return false; }
         for (uint32_t i = 0; i < old_region.assets.size(); ++i) {
@@ -6095,7 +6328,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         if (rows_latched && !undrawable && state.hlod_admission_retry.waiting() && state.hlod_route_clock.now() >= state.hlod_admission_retry.due()) {
             request_unlatched_rows();
         }
-        state.hlod_admission_retry.decide(hlod_admission_fingerprint(director->get_instance_asset_generation_for_renderer(this)),
+        state.hlod_admission_retry.decide(hlod_admission_fingerprint(this, director->get_instance_asset_generation_for_renderer(this)),
                 state.hlod_route_clock.now(), !undrawable && !rows_latched);
         if (state.hlod_admission_retry.phase() == gs_hlod_route_policy::Phase::OPEN) {
             state.hlod_admission_refused_assets.clear();
@@ -6177,6 +6410,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 input->source_data == get_scene_state().gaussian_data && pending_rd->get_device_instance_id() == pending.device_id &&
                 subsystem_state.sorting_pipeline.is_valid() && subsystem_state.sorting_pipeline->get_sort_resource_device() == pending_rd &&
                 director->get_instance_asset_generation_for_renderer(this) == pending.raw_asset_generation &&
+                object_detail_current(this, pending.region, uint64_t(input->get_instance_id()), pending.quantized) &&
                 hlod_settings_current(state, pending.grading_generation, pending.owner_key, pending.quantized, pending.position_bits,
                         pending.scale_bits, pending.quantize_scales) &&
                 pending.streamer.is_valid() && pending.streamer->is_active() && state.hlod_prepared_snapshot.is_valid() &&
@@ -6475,7 +6709,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
 #else
         const LocalVector<InstanceAssetRegistration> &pack_assets = registered;
 #endif
-        if (!hlod_pack_instance_assets(pack_assets, rows, uint32_t(input->nodes.size()), quantized, instance_payload, pack_reason)) {
+        if (!hlod_pack_instance_assets(pack_assets, rows, uint32_t(input->nodes.size()), quantized,
+                    object_detail_budget(this, uint64_t(input->get_instance_id()), quantized), instance_payload, pack_reason)) {
             state.hlod_reason = pack_reason;
             return beside_brake(BrakeCause::ROWS_UNAVAILABLE);
         }
@@ -7256,6 +7491,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 rd != get_device_state().rd || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd ||
                 instance_generation != hlod_row_generation(director) ||
                 instance_asset_generation != hlod_admitted_asset_generation(director) ||
+                !object_detail_current(this, instance_payload.region, uint64_t(input->get_instance_id()), quantized) ||
                 !hlod_settings_current(state, grading_generation, owner_key, quantized, position_bits, scale_bits, quantize_scales);
         if (identity_changed && p_retry_allowed) {
             discard_streamer();
@@ -7616,7 +7852,8 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     hlod_collect_admitted_assets(director, registered);
     HlodInstancePayload instance_payload;
     String pack_reason;
-    if (!hlod_pack_instance_assets(registered, rows, 0u, quantized, instance_payload, pack_reason)) {
+    if (!hlod_pack_instance_assets(registered, rows, 0u, quantized,
+                object_detail_budget(this, 0, quantized), instance_payload, pack_reason)) {
         state.hlod_reason = pack_reason;
         return brake(BrakeCause::ROWS_UNAVAILABLE);
     }
@@ -7697,6 +7934,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
                 rd != get_device_state().rd || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd ||
                 instance_generation != hlod_row_generation(director) ||
                 instance_asset_generation != hlod_admitted_asset_generation(director) ||
+                !object_detail_current(this, instance_payload.region, 0, quantized) ||
                 !hlod_settings_current(state, grading_generation, owner_key, quantized, position_bits, scale_bits, quantize_scales);
     };
     if (!candidate_fits) {
@@ -7768,6 +8006,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     state.hlod_instance_generation = instance_generation;
     state.hlod_instance_asset_generation = instance_asset_generation;
     state.hlod_instance_rows = row_count;
+    if (state.hlod_instance_region.detail_divisor != instance_payload.region.detail_divisor) { clear_max_splats_refusal_latch(); }
     state.hlod_instance_region = instance_payload.region;
     state.hlod_instance_row_data = rows;
     state.hlod_instance_row_keys = row_keys;
@@ -8280,9 +8519,13 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     const uint64_t splat_cap = MIN<uint64_t>(state.hlod_relative_capacity, MAX<uint64_t>(get_hlod_view_splat_cap(), gs_hlod_bundle::world_need_splats(world.leaves(), max_splats)));
     uint32_t view_limit = 0, overlap_cap = 0;
     if (streamed_admission) {
-        uint64_t world_min = 0;
-        uint32_t reserve = 0;
-        hlod_reserve_need_for(max_splats, get_lod_enabled(), world_min, reserve);
+        // A draw uses the bound level. Only a proposed settings change needs
+        // to test a replacement, never the per-view overlap estimate.
+        const uint64_t world_min = hlod_world_min_for(get_lod_enabled(), hlod_prepared_reserve_key());
+        const uint64_t view_cap = hlod_view_cap_for(state, max_splats);
+        const uint32_t need = gs_hlod_bundle::reserve_need(world.leaves(), max_splats, view_cap,
+                state.hlod_instance_region, true, world_min);
+        const uint32_t reserve = gs_hlod_bundle::splat_reserve(need, view_cap);
         const uint32_t seed = tile->clamp_hlod_overlap_records(
                 gs_hlod_bundle::world_overlap_seed_records(world.leaves(), int(MIN(reserve, uint32_t(INT32_MAX)))));
         overlap_cap = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(UINT32_MAX,

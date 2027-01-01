@@ -149,11 +149,12 @@ void register_lod_project_settings() {
     // This function is called during module initialization to register
     // LOD-related project settings with default values
     GLOBAL_DEF(LOD_CONFIG_ENABLED_PATH, true);
+    GLOBAL_DEF(LOD_CONFIG_AUTOMATIC_OBJECT_DETAIL_PATH, false);
     GLOBAL_DEF(LOD_CONFIG_MAX_DISTANCE_PATH, -1.0f);
     GLOBAL_DEF(LOD_CONFIG_BASE_THRESHOLD_PATH, -1.0f);
 
     // Legacy LOD settings (kept for compatibility)
-    // Placed objects have no coarser cut to fill a rejected pixel-sized surface.
+    // A placed object has one packed level. Culling a splat cannot replace it with a coarser one.
     // This diameter is independent of the resolution limit for world refinement.
     GLOBAL_DEF(LOD_CONFIG_MIN_SCREEN_SIZE_PIXELS_PATH, 1.0f);
     GLOBAL_DEF(LOD_CONFIG_BIAS_PATH, 1.0f);
