@@ -5332,7 +5332,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	GS_ROUTE_BUDGET_PREAMBLE();
 	using gs_hlod_budget::WorldAdmission;
 	constexpr uint32_t LARGE = 200000; // 34 MiB.
-	constexpr uint64_t ROOM = 12 * gs_hlod_budget::MIB; // For what the route holds from before: its sorter, its overlap storage.
+	constexpr uint64_t ROOM = 2 * gs_hlod_budget::MIB;
 	const Ref<GaussianSplatWorld> first = dense_wall_world(4096, 0.06f), next = dense_wall_world(20000, 0.02f);
 	Ref<GaussianSplatHlodRuntimeData> snapshot;
 	String reason;
@@ -5344,18 +5344,25 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		const auto &state = stage.state();
 		const auto &renderer = stage.renderer;
 		const auto whole = [&]() { return !state.hlod_streaming && !state.hlod_instance_region.unused_assets; };
-		if (!stage.settle(whole).ready()) { FAIL(arm, ": premise: ", state.hlod_reason); continue; }
+		// Both arms draw the large object once and hide it, so the route holds the same sorter and storage. The control packs it out.
+		const auto hide = [&]() {
+			if (!stage.hide_large(LARGE)) { return false; }
+			if (!hidden) {
+				stage.renderer->hlod_yield_unused_assets();
+				if (!stage.settle(whole).ready()) { return false; }
+			}
+			stage.count_from_here();
+			return true;
+		};
+		const auto held = [&]() { return state.hlod_route_ledger.total() - state.hlod_instance_region.unused_records * sizeof(PackedGaussian); };
+		if (!hide()) { FAIL(arm, ": premise: not hidden: ", state.hlod_reason); continue; }
 
 		// A lower budget.
 		int64_t mb = 1;
 		while (mb < 4096 && renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats(), mb).kind != WorldAdmission::WHOLE) { ++mb; }
-		mb += int64_t(ROOM / gs_hlod_budget::MIB);
-		if (hidden) {
-			if (!stage.hide_large(LARGE)) { FAIL(arm, ": premise: not hidden: ", state.hlod_reason); continue; }
-			CHECK_MESSAGE(state.hlod_route_ledger.total() > uint64_t(mb) * gs_hlod_budget::MIB, "premise: the hidden splats fit the lower budget");
-		}
+		mb = MAX(mb, int64_t((held() + ROOM) / gs_hlod_budget::MIB));
+		CHECK_MESSAGE((state.hlod_route_ledger.total() > uint64_t(mb) * gs_hlod_budget::MIB) == hidden, "premise: ", arm, " ", state.hlod_route_ledger.total(), " B, ", mb, " MiB");
 		const uint64_t refusals = state.hlod_budget_change_refusals;
-		stage.count_from_here();
 		settings.budget.set(mb);
 		const auto lowered = stage.settle([&]() { return state.hlod_budget_g_bytes == uint64_t(mb) * gs_hlod_budget::MIB; });
 		CHECK_MESSAGE(lowered.ready(), arm, ": ", mb, " MiB: ", state.hlod_budget_change_last_refusal, " ", lowered.describe());
@@ -5369,23 +5376,22 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		if (!stage.settle([&]() { return state.hlod_budget_g_bytes > uint64_t(mb) * gs_hlod_budget::MIB && whole(); }).ready()) { FAIL(arm, ": premise: not back: ", state.hlod_reason); continue; }
 
 		// Another world.
+		if (!hide()) { FAIL(arm, ": premise: not hidden again: ", state.hlod_reason); continue; }
 		uint64_t lo = 0, hi = state.hlod_budget_g_bytes;
 		while (hi - lo > 65536) {
 			const uint64_t mid = lo + (hi - lo) / 2;
 			(probe_kind(renderer, snapshot, mid) == WorldAdmission::WHOLE ? hi : lo) = mid;
 		}
-		hi += ROOM;
+		hi = MAX(hi, held() + uint64_t(snapshot->leaf_count + snapshot->parent_count) * sizeof(PackedGaussian)) + ROOM;
 		renderer->test_set_hlod_route_limit_override(0);
-		if (hidden) {
-			stage.large->set_visible(true);
-			if (!stage.settle([&]() { return state.hlod_instance_region.records >= LARGE; }).ready()) { FAIL("premise: the large object does not draw: ", state.hlod_reason); continue; }
-			CHECK_MESSAGE(probe_kind(renderer, snapshot, hi) == WorldAdmission::REFUSED, "premise: the world fits beside the drawn object");
-			renderer->test_set_hlod_route_limit_override(0);
-			if (!stage.hide_large(LARGE)) { FAIL("premise: not hidden again: ", state.hlod_reason); continue; }
-		}
+		stage.large->set_visible(true);
+		if (!stage.settle([&]() { return state.hlod_instance_region.records >= LARGE; }).ready()) { FAIL("premise: the large object does not draw: ", state.hlod_reason); continue; }
+		CHECK_MESSAGE(probe_kind(renderer, snapshot, hi) == WorldAdmission::REFUSED, "premise: the world fits beside the drawn object");
+		renderer->test_set_hlod_route_limit_override(0);
+		if (!hide()) { FAIL(arm, ": premise: not hidden at last: ", state.hlod_reason); continue; }
 		renderer->test_set_hlod_route_limit_override(int64_t(hi));
-		stage.count_from_here();
 		stage.scene.world_node->set_world(next);
+		stage.scene.world_node->apply_world(); // At once, not prepared beside the drawn one.
 		const auto replaced = stage.settle([&]() { return state.hlod_snapshot.is_valid() && state.hlod_snapshot->leaf_count == 20000 && whole(); });
 		CHECK_MESSAGE(replaced.ready(), arm, ": leaves ", state.hlod_snapshot.is_valid() ? state.hlod_snapshot->leaf_count : 0u, ", ", state.hlod_reason, ", ",
 				state.hlod_world_admission_last_refusal, " ", replaced.describe());
