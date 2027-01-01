@@ -651,6 +651,19 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 			_scene.remove_child(capacity_node)
 			capacity_node.free()
 			capacity_node = null
+			# The splats of a removed object stay packed behind the world until the next full packing (#2048), and the world
+			# draws on. The atlas is read back whole and has to be the world alone, so a new grading, as above, packs it anew.
+			var kept := false
+			var kept_deadline := _step_deadline()
+			while Time.get_ticks_msec() < kept_deadline and not kept:
+				await RenderingServer.frame_post_draw
+				var ks: Dictionary = _renderer.get_render_stats()
+				kept = bool(ks.get("hlod_active", false)) and int(ks.get("hlod_world_draw_records", 0)) > 0 and int(ks.get("hlod_instance_unused_records", -1)) == capacity_reserve + 64
+			if not _check(kept, "Capacity control: the world does not draw over the kept splats of the removed object"):
+				return false
+			var same_grading := ColorGradingResource.new()
+			same_grading.exposure = 0.25
+			_renderer.test_set_hlod_grading(same_grading)
 			if not _check(int(refused["max_splats"]) == previous_max, "Capacity control changed max_splats"):
 				return false
 		deadline = _step_deadline()
