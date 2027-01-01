@@ -222,7 +222,8 @@ detail. The shared atlas uses one representation per asset across all camera
 and shadow passes. At packing time, the smallest power-of-two divisor that
 fits the object share across registered rows sets a target for every 3D asset
 except an import with LOD disabled. An objects-only atlas also checks storage once per asset.
-Fixed assets contribute their full cost. The packer retains a whole source
+Fixed assets contribute their full cost. An asset of several chunks is split by
+place before it is merged, not by the order of its file. The packer retains a whole source
 chunk when it cannot merge without crossing a semantic or encoding boundary.
 The ledger and admission still check actual sizes. There is no prefix draw,
 change to the source file, or relaxation of the world floor or refusal rules.
