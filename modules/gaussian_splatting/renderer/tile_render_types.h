@@ -1021,10 +1021,10 @@ inline Vector2i tile_cluster_grid_viewport(const TileRenderParams &p_params) {
 }
 
 // #2011: the list of splats over many tiles that COUNT hands to the block pass (LargeSplatList in shaders/tile_binning.glsl,
-// binding 29): this header, TileRenderer::LARGE_SPLAT_ENTRIES entries, TileRenderer::LARGE_SPLAT_BLOCKS blocks.
+// binding 29): this header and TileRenderer::LARGE_SPLAT_ENTRIES entries.
 struct TileLargeSplatHeaderGPU {
 	uint32_t groups[3];
-	uint32_t block_end;
+	uint32_t used; // listed entries << TILE_LARGE_SPLAT_BLOCK_BITS | their blocks
 	uint32_t entry_count;
 	uint32_t block_count;
 	uint32_t entry_capacity;
@@ -1032,7 +1032,7 @@ struct TileLargeSplatHeaderGPU {
 };
 static_assert(sizeof(TileLargeSplatHeaderGPU) == 32, "TileLargeSplatHeaderGPU must match LargeSplatList");
 static constexpr uint32_t TILE_LARGE_SPLAT_ENTRY_BYTES = 64; // LargeSplat: 16 words
-static constexpr uint32_t TILE_LARGE_SPLAT_BLOCK_BYTES = 8; // uvec2
+static constexpr uint32_t TILE_LARGE_SPLAT_BLOCK_BITS = 19; // GS_LARGE_SPLAT_BLOCK_BITS
 
 struct BufferOwnership {
 	RenderingDevice *device = nullptr;

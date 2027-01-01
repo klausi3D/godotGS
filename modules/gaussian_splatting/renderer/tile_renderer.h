@@ -41,14 +41,17 @@ public:
     static constexpr int MAX_SPLATS_PER_TILE = 1024;  // Shared cache window; tiles can rasterize beyond this via global-buffer fallback
     static constexpr uint32_t BINNING_GROUP_SIZE = 256;
     // #2011: a splat whose tile box has more tiles than this goes to the block pass, in blocks of this many tiles squared.
-    // The two capacities are reserved for good (LARGE_SPLAT_BYTES); a splat that finds no room is walked by COUNT and EMIT.
+    // The entries are reserved for good (LARGE_SPLAT_BYTES), the blocks take no memory; a splat that finds no room is walked by
+    // COUNT and EMIT.
     // At 64 or 128 tiles the splats just above the limit cost an ordinary scene more than the block pass saves there.
     static constexpr uint32_t LARGE_SPLAT_TILES = 256;
     static constexpr uint32_t LARGE_SPLAT_BLOCK_TILES = 8;
-    static constexpr uint32_t LARGE_SPLAT_ENTRIES = 32768;
+    static constexpr uint32_t LARGE_SPLAT_ENTRIES = 4096;
     static constexpr uint32_t LARGE_SPLAT_BLOCKS = 262144;
     static constexpr uint32_t LARGE_SPLAT_LIST_BYTES = uint32_t(sizeof(GaussianSplatting::TileLargeSplatHeaderGPU)) +
-            LARGE_SPLAT_ENTRIES * GaussianSplatting::TILE_LARGE_SPLAT_ENTRY_BYTES + LARGE_SPLAT_BLOCKS * GaussianSplatting::TILE_LARGE_SPLAT_BLOCK_BYTES;
+            LARGE_SPLAT_ENTRIES * GaussianSplatting::TILE_LARGE_SPLAT_ENTRY_BYTES;
+    static_assert(LARGE_SPLAT_BLOCKS < (1u << GaussianSplatting::TILE_LARGE_SPLAT_BLOCK_BITS) &&
+            LARGE_SPLAT_ENTRIES < (1u << (32u - GaussianSplatting::TILE_LARGE_SPLAT_BLOCK_BITS)), "TileLargeSplatHeaderGPU::used would run over");
     static constexpr uint32_t LARGE_SPLAT_INDIRECT_BYTES = 3u * uint32_t(sizeof(uint32_t));
     static constexpr uint32_t LARGE_SPLAT_BYTES = LARGE_SPLAT_LIST_BYTES + LARGE_SPLAT_INDIRECT_BYTES;
     static constexpr int DENSITY_BUCKET_COUNT = 5;

@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `191` documented functions, `45` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `192` documented functions, `46` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1455,6 +1455,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_get_visible_gaussian_count()</code></pre></td>
       <td>Return the number of visible Gaussians scheduled for this dispatch.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_find_large_splat(uint block, uint entry_count)</code></pre></td>
+      <td>The last entry that starts at or before the block: entry 0 starts at 0 and every entry has at least one block.</td>
     </tr>
     <tr>
       <td><pre><code>gs_list_large_splat(uint global_idx, uint gaussian_idx, uint instance_id, ivec2 tile_min, ivec2 tile_max, out uint entry)</code></pre></td>

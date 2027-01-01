@@ -2202,16 +2202,21 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_large_sp
 
     // The scene must need the list, and the two short lists must have run out, or the comparison below proves nothing.
     const GaussianSplatting::TileLargeSplatHeaderGPU &on = drawn[1].list;
-    if (on.entry_count <= FEW_ENTRIES || on.block_count <= FEW_BLOCKS || on.block_end != on.block_count || on.groups[0] != (on.block_end + 255u) / 256u) {
+    uint32_t listed[5], block_end[5];
+    for (int i = 0; i < 5; i++) {
+        listed[i] = drawn[i].list.used >> GaussianSplatting::TILE_LARGE_SPLAT_BLOCK_BITS;
+        block_end[i] = drawn[i].list.used & ((1u << GaussianSplatting::TILE_LARGE_SPLAT_BLOCK_BITS) - 1u);
+    }
+    if (on.entry_count <= FEW_ENTRIES || on.block_count <= FEW_BLOCKS || block_end[1] != on.block_count || listed[1] != on.entry_count ||
+            on.groups[0] != (block_end[1] + 255u) / 256u) {
         result.error_message = vformat("The list holds %d splats in %d blocks (end %d, groups %d): not the scene this test needs", int(on.entry_count),
-                int(on.block_count), int(on.block_end), int(on.groups[0]));
+                int(on.block_count), int(block_end[1]), int(on.groups[0]));
         return result;
     }
-    if (drawn[0].list.entry_count != 0u || drawn[0].list.groups[0] != 0u || drawn[2].list.entry_count < FEW_ENTRIES || drawn[2].list.block_end == 0u ||
-            drawn[2].list.block_end >= on.block_end || drawn[3].list.block_count <= FEW_BLOCKS || drawn[3].list.block_end == 0u ||
-            drawn[3].list.block_end > FEW_BLOCKS) {
+    if (drawn[0].list.entry_count != 0u || drawn[0].list.groups[0] != 0u || drawn[2].list.entry_count < FEW_ENTRIES || listed[2] != FEW_ENTRIES ||
+            block_end[2] >= block_end[1] || drawn[3].list.block_count <= FEW_BLOCKS || block_end[3] == 0u || block_end[3] > FEW_BLOCKS) {
         result.error_message = vformat("The short lists did not run out as set: off %d; few entries %d (end %d); few blocks %d (end %d)", int(drawn[0].list.entry_count),
-                int(drawn[2].list.entry_count), int(drawn[2].list.block_end), int(drawn[3].list.block_count), int(drawn[3].list.block_end));
+                int(drawn[2].list.entry_count), int(block_end[2]), int(drawn[3].list.block_count), int(block_end[3]));
         return result;
     }
     if (drawn[0].records == 0u || compute_texture_metrics(drawn[0].picture).non_zero_pixels == 0u) {
@@ -2238,7 +2243,7 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_large_sp
         return result;
     }
     print_line(vformat("[2011] records=%d listed=%d blocks=%d; few entries: end %d; few blocks: end %d", int(drawn[0].records), int(on.entry_count),
-            int(on.block_count), int(drawn[2].list.block_end), int(drawn[3].list.block_end)));
+            int(on.block_count), int(block_end[2]), int(block_end[3])));
     result.passed = true;
     return result;
 }

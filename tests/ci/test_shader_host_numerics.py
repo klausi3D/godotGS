@@ -14,9 +14,11 @@ from __future__ import annotations
 import importlib.util
 import itertools
 import math
+import random
 import re
 import struct
 import sys
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -847,6 +849,141 @@ class NearSheetNumerics(unittest.TestCase):
                     counted = program.fn("count_conic")(raw)
                     self.assertEqual(intersects(centre, counted, sigma2, 200, 125), pixel < sigma2)
                     self.assertEqual(counted.c, raster.c)
+
+
+class LargeSplatListNumerics(unittest.TestCase):
+    """#2011: the shader's own list functions, run by interleaved threads that take turns at every atomic."""
+
+    @classmethod
+    def setUpClass(cls):
+        source = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        start = source.index("uvec2 gs_large_splat_grid(")
+        code = source[start:source.index("\n}\n", source.index("bool gs_list_large_splat(", start)) + 3]
+        code = re.sub(r"(atomic\w+)\(large_splats\.(\w+)(?:\[0\])?, ", r"\1_\2(", code)
+        cls.code = code + "#endif\n"
+        cls.defines = dict(re.findall(r"^#define (GS_LARGE_SPLAT_\w+) (.+?)(?: //.*)?$", source, re.M))
+
+    def _run(self, boxes, entry_capacity, block_capacity, seed, code=None):
+        """boxes: (min x, min y, max x, max y). Returns the list and every splat's (listed, entry)."""
+        program = glsl.GlslProgram(code or self.code, self.defines | {"GS_TILE_GLOBAL_SORT_COUNT_PASS": "1"})
+        u32, ivec2 = glsl.U32, program.namespace["ivec2"]
+        cells = int(self.defines["GS_LARGE_SPLAT_ENTRIES"])
+        large = SimpleNamespace(groups=[u32(0), u32(1), u32(1)], used=u32(0), entry_count=u32(0), block_count=u32(0),
+                entry_capacity=u32(entry_capacity), block_capacity=u32(block_capacity),
+                entries=[SimpleNamespace(block_start=u32(0), footprint=[u32(0)] * 9) for _ in range(cells)])
+        turns = [threading.Semaphore(0) for _ in boxes]
+        waiting, back = {}, threading.Semaphore(0)
+        local = threading.local()
+
+        def turn():
+            waiting[local.index] = True
+            back.release()
+            turns[local.index].acquire()
+
+        def add(name):
+            def atomic(value):
+                turn()
+                old = getattr(large, name)
+                setattr(large, name, old + value)
+                return old
+            return atomic
+
+        def highest(value):
+            turn()
+            large.groups[0] = max(large.groups[0], value)
+
+        program.namespace.update(large_splats=large, atomicMax_groups=highest, gl_WorkGroupSize=program.namespace["uvec3"](256, 1, 1),
+                projection_buffer=SimpleNamespace(projected_gaussians=[SimpleNamespace(data=[u32(i)] * 9) for i in range(len(boxes))]),
+                **{"atomicAdd_" + name: add(name) for name in ("entry_count", "block_count", "used")})
+        listed = [None] * len(boxes)
+
+        def invocation(index):
+            local.index = index
+            turn()
+            x0, y0, x1, y1 = boxes[index]
+            try:
+                listed[index] = program.fn("gs_list_large_splat")(u32(index), u32(0), u32(0), ivec2(x0, y0), ivec2(x1, y1), u32(0))
+            except Exception as error:  # reported by the assertions; the other threads must go on
+                listed[index] = error
+            back.release()
+
+        threads = [threading.Thread(target=invocation, args=(i,), daemon=True) for i in range(len(boxes))]
+        for thread in threads:
+            thread.start()
+        for _ in threads:
+            back.acquire()
+        order = random.Random(seed)
+        while waiting:
+            index = order.choice(sorted(waiting))
+            del waiting[index]
+            turns[index].release()
+            back.acquire()
+        return program, large, listed
+
+    def _problems(self, boxes, entry_capacity, block_capacity, seed, code=None):
+        """What is wrong with the list: gaps, lost or doubled tiles, entries the search misses."""
+        program, large, listed = self._run(boxes, entry_capacity, block_capacity, seed, code)
+        failed = [x for x in listed if not isinstance(x, tuple)]
+        if failed:
+            return [repr(failed[0])], listed
+        bits = int(self.defines["GS_LARGE_SPLAT_BLOCK_BITS"])
+        count, blocks = int(large.used) >> bits, int(large.used) & ((1 << bits) - 1)
+        inside = {int(entry): i for i, (ok, entry) in enumerate(listed) if ok}
+        problems = []
+        if sorted(inside) != list(range(count)) or count > entry_capacity or blocks > block_capacity:
+            return [f"entries {sorted(inside)} of {count}, blocks {blocks}"], listed
+        if int(large.groups[0]) != (blocks + 255) // 256:
+            problems.append("groups")
+        seen = {i: [] for i in inside.values()}
+        for block in range(blocks):
+            entry = int(program.fn("gs_find_large_splat")(glsl.U32(block), glsl.U32(count)))
+            splat = inside[entry]
+            x0, y0, x1, y1 = boxes[splat]
+            grid = program.fn("gs_large_splat_grid")(program.namespace["ivec2"](x0, y0), program.namespace["ivec2"](x1, y1))
+            at = block - int(large.entries[entry].block_start)
+            if int(large.entries[entry].global_idx) != splat or not 0 <= at < int(grid.x) * int(grid.y):
+                return problems + [f"block {block} went to entry {entry}"], listed
+            left, top = x0 + at % int(grid.x) * 8, y0 + at // int(grid.x) * 8
+            seen[splat] += [(x, y) for y in range(top, min(top + 7, y1) + 1) for x in range(left, min(left + 7, x1) + 1)]
+        for splat, tiles in seen.items():
+            x0, y0, x1, y1 = boxes[splat]
+            if sorted(tiles) != [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]:
+                problems.append(f"tiles of splat {splat}")
+        return problems, listed
+
+    def test_every_tile_of_a_listed_splat_has_one_block_in_any_order(self):
+        order = random.Random(2011)
+        boxes = [(x, y, x + order.randrange(9, 60), y + order.randrange(9, 60)) for x, y in ((order.randrange(40), order.randrange(40)) for _ in range(24))]
+        for seed in range(6):
+            for entries, blocks in ((4096, 262144), (5, 262144), (4096, 90), (0, 262144)):
+                with self.subTest(seed=seed, entries=entries, blocks=blocks):
+                    problems, listed = self._problems(boxes, entries, blocks, seed)
+                    self.assertEqual(problems, [])
+                    count = sum(ok for ok, _ in listed)
+                    large = sum((x1 - x0 + 1) * (y1 - y0 + 1) > 256 for x0, y0, x1, y1 in boxes)
+                    self.assertGreater(large, 5)
+                    if (entries, blocks) == (4096, 262144):
+                        self.assertEqual(count, large)
+                    elif entries == 5:
+                        self.assertEqual(count, 5)
+                    else:
+                        self.assertLess(count, large)
+
+    def test_an_8k_screen_full_of_splats_cannot_run_the_counter_over(self):
+        # 480 x 270 tiles are 2,040 blocks a splat. 128 fit into 262,144 blocks; 300 would need more than the 19 bits hold.
+        screen = (0, 0, 479, 269)
+        _, large, listed = self._run([screen] * 300, 4096, 262144, 1)
+        self.assertEqual(sum(ok for ok, _ in listed), 128)
+        self.assertEqual(int(large.used), (128 << 19) + 128 * 2040)
+        self.assertEqual(int(large.groups[0]), 1020)
+
+    def test_entry_and_first_block_from_two_counters_would_be_caught(self):
+        broken = self.code.replace("    if (atomicAdd_entry_count(1u) >= entry_capacity) {", "    uint ticket = atomicAdd_entry_count(1u);\n    if (ticket >= entry_capacity) {")
+        broken = broken.replace("    entry = slot >> GS_LARGE_SPLAT_BLOCK_BITS;", "    entry = ticket;")
+        self.assertEqual(broken.count("ticket"), 3)
+        boxes = [(0, 0, 19 + 3 * i, 29) for i in range(12)]
+        problems = [p for seed in range(6) for p in self._problems(boxes, 4096, 262144, seed, broken)[0]]
+        self.assertTrue(any(re.match(r"block \d+ went to entry", p) for p in problems), problems)
 
 
 class CRegionOverrideNumerics(unittest.TestCase):

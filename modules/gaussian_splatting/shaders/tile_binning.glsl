@@ -377,22 +377,26 @@ void gs_load_binning_footprint(uint idx, out vec2 center, out vec3 conic, out fl
 // their whole workgroup, and with it the pass, waiting: a wall at 12 cm took 8 ms at 1080p and 27 ms at 4K. COUNT now lists a
 // splat whose tile box has more than GS_LARGE_SPLAT_TILES tiles and cuts the box into square blocks; a second, indirect
 // dispatch of the same shader (GS_LARGE_SPLAT_WALK, a second pipeline) then gives every block its own invocation, in COUNT
-// and again in EMIT. Nothing is lost when the list is full: COUNT walks such a splat itself, as before. COUNT alone decides,
-// and EMIT reads the decision from subpixel_visibility.visible[], so both passes take the same way for every splat.
-// Host: TileRenderer::LARGE_SPLAT_*, TileLargeSplatHeaderGPU, TileLargeSplatEntryGPU (renderer/tile_render_types.h).
+// and again in EMIT. The list keeps no blocks: the entries stand in the order of their first block, so an invocation finds the
+// entry of its block by bisection and the tiles from the entry's box. Nothing is lost when the list is full: COUNT walks such a
+// splat itself, as before. COUNT alone decides, and EMIT reads the decision from subpixel_visibility.visible[], so both passes
+// take the same way for every splat.
+// Host: TileRenderer::LARGE_SPLAT_*, TileLargeSplatHeaderGPU, TILE_LARGE_SPLAT_* (renderer/tile_render_types.h).
 #ifndef GS_LARGE_SPLAT_TILES
 #define GS_LARGE_SPLAT_TILES 256
 #define GS_LARGE_SPLAT_BLOCK_TILES 8
-#define GS_LARGE_SPLAT_ENTRIES 32768
-#define GS_LARGE_SPLAT_BLOCKS 262144
+#define GS_LARGE_SPLAT_ENTRIES 4096
 #endif
+#define GS_LARGE_SPLAT_BLOCK_BITS 19 // of LargeSplatList.used; the entries have the 13 bits above
+#define GS_LARGE_SPLAT_BLOCK_MASK ((1u << GS_LARGE_SPLAT_BLOCK_BITS) - 1u)
+#define GS_LARGE_SPLAT_EMITTED 0x80000000u
 layout(constant_id = 0) const bool GS_LARGE_SPLAT_WALK = false;
 
 struct LargeSplat {
     uint global_idx;
     uint gaussian_idx;
     uint instance_id;
-    uint emitted; // COUNT writes 0; EMIT writes 1 with the three words at the end, once the splat's payload is written
+    uint block_start; // its first block; EMIT adds GS_LARGE_SPLAT_EMITTED with the three words at the end, once the payload is written
     uint footprint[9]; // as gs_store_binning_footprint packs it; EMIT overwrites the projection slot before the block pass
     uint linear_depth;
     uint sort_tie;
@@ -401,14 +405,32 @@ struct LargeSplat {
 
 layout(set = 0, binding = 29, std430) coherent buffer LargeSplatList {
     uint groups[3]; // the block pass's workgroups; the host copies them into its indirect buffer after COUNT
-    uint block_end; // end of the blocks in use; the blocks below it are all written
+    uint used; // entries << GS_LARGE_SPLAT_BLOCK_BITS | blocks, of the listed splats only
     uint entry_count; // entries and blocks asked for; both can pass the capacity
     uint block_count;
     uint entry_capacity;
     uint block_capacity;
     LargeSplat entries[GS_LARGE_SPLAT_ENTRIES];
-    uvec2 blocks[]; // entry, first tile (x | y << 16)
 } large_splats;
+
+uvec2 gs_large_splat_grid(ivec2 tile_min, ivec2 tile_max) {
+    return uvec2(tile_max - tile_min + ivec2(GS_LARGE_SPLAT_BLOCK_TILES)) / uint(GS_LARGE_SPLAT_BLOCK_TILES);
+}
+
+// The last entry that starts at or before the block: entry 0 starts at 0 and every entry has at least one block.
+uint gs_find_large_splat(uint block, uint entry_count) {
+    uint low = 0u;
+    uint high = min(entry_count, uint(GS_LARGE_SPLAT_ENTRIES));
+    for (uint i = 0u; i < 13u && high - low > 1u; ++i) {
+        uint middle = (low + high) / 2u;
+        if ((large_splats.entries[middle].block_start & GS_LARGE_SPLAT_BLOCK_MASK) <= block) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
+}
 
 #ifdef GS_TILE_GLOBAL_SORT_COUNT_PASS
 // Hands the splat to the block pass. False: few tiles, or no room left; the caller walks the tiles itself.
@@ -419,34 +441,32 @@ bool gs_list_large_splat(uint global_idx, uint gaussian_idx, uint instance_id, i
         return false;
     }
     uint entry_capacity = min(large_splats.entry_capacity, uint(GS_LARGE_SPLAT_ENTRIES));
-    uint block_capacity = min(large_splats.block_capacity, uint(large_splats.blocks.length()));
+    uint block_capacity = min(large_splats.block_capacity, GS_LARGE_SPLAT_BLOCK_MASK);
     // A full list is not asked again, so the counters cannot wrap.
     if (large_splats.entry_count >= entry_capacity || large_splats.block_count >= block_capacity) {
         return false;
     }
-    entry = atomicAdd(large_splats.entry_count, 1u);
-    if (entry >= entry_capacity) {
+    if (atomicAdd(large_splats.entry_count, 1u) >= entry_capacity) {
         return false;
     }
-    uvec2 grid = uvec2(size + ivec2(GS_LARGE_SPLAT_BLOCK_TILES - 1)) / uint(GS_LARGE_SPLAT_BLOCK_TILES);
+    uvec2 grid = gs_large_splat_grid(tile_min, tile_max);
     uint needed = grid.x * grid.y;
-    uint first = atomicAdd(large_splats.block_count, needed);
-    // Once one splat does not fit, no later one does, so the blocks below block_end have no gaps.
-    if (first >= block_capacity || needed > block_capacity - first) {
+    uint asked = atomicAdd(large_splats.block_count, needed);
+    if (asked >= block_capacity || needed > block_capacity - asked) {
         return false;
     }
+    // Only splats that fit get here, so neither half of `used` can run over, and one addition gives out the entry and its first
+    // block together: the entries have no gaps and start at rising blocks, which the bisection needs.
+    uint slot = atomicAdd(large_splats.used, (1u << GS_LARGE_SPLAT_BLOCK_BITS) + needed);
+    entry = slot >> GS_LARGE_SPLAT_BLOCK_BITS;
+    uint first = slot & GS_LARGE_SPLAT_BLOCK_MASK;
     large_splats.entries[entry].global_idx = global_idx;
     large_splats.entries[entry].gaussian_idx = gaussian_idx;
     large_splats.entries[entry].instance_id = instance_id;
-    large_splats.entries[entry].emitted = 0u;
+    large_splats.entries[entry].block_start = first;
     for (int i = 0; i < 9; ++i) {
         large_splats.entries[entry].footprint[i] = projection_buffer.projected_gaussians[global_idx].data[i];
     }
-    for (uint i = 0u; i < needed; ++i) {
-        uvec2 tile = uvec2(tile_min) + uvec2(i % grid.x, i / grid.x) * uint(GS_LARGE_SPLAT_BLOCK_TILES);
-        large_splats.blocks[first + i] = uvec2(entry, tile.x | (tile.y << 16u));
-    }
-    atomicMax(large_splats.block_end, first + needed);
     atomicMax(large_splats.groups[0], (first + needed + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x);
     return true;
 }
@@ -1335,14 +1355,14 @@ uint gs_walk_tiles(vec2 center, vec3 conic, float sigma2, float raw_min_radius, 
 
 // One block of a listed splat (#2011).
 void gs_walk_large_splat_block() {
-    uint block_idx = gl_GlobalInvocationID.x;
-    if (block_idx >= min(large_splats.block_end, uint(large_splats.blocks.length()))) {
+    uint block = gl_GlobalInvocationID.x;
+    uint used = large_splats.used;
+    if (block >= (used & GS_LARGE_SPLAT_BLOCK_MASK)) {
         return;
     }
-    uvec2 block = large_splats.blocks[block_idx];
-    LargeSplat splat = large_splats.entries[min(block.x, uint(GS_LARGE_SPLAT_ENTRIES - 1))];
+    LargeSplat splat = large_splats.entries[gs_find_large_splat(block, used >> GS_LARGE_SPLAT_BLOCK_BITS)];
 #ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
-    if (splat.emitted == 0u) {
+    if ((splat.block_start & GS_LARGE_SPLAT_EMITTED) == 0u) {
         return; // EMIT left before the payload; the ordinary walk emits nothing there either.
     }
 #endif
@@ -1353,7 +1373,9 @@ void gs_walk_large_splat_block() {
     ivec2 tile_min;
     ivec2 tile_max;
     gs_unpack_binning_footprint(splat.footprint, center, conic, sigma2, raw_min_radius, tile_min, tile_max);
-    ivec2 first = ivec2(int(block.y & 0xFFFFu), int(block.y >> 16u));
+    uvec2 grid = gs_large_splat_grid(tile_min, tile_max);
+    block -= splat.block_start & GS_LARGE_SPLAT_BLOCK_MASK;
+    ivec2 first = tile_min + ivec2(uvec2(block % grid.x, block / grid.x)) * GS_LARGE_SPLAT_BLOCK_TILES;
     ivec2 last = min(first + ivec2(GS_LARGE_SPLAT_BLOCK_TILES - 1), tile_max);
     uint walked = gs_walk_tiles(center, conic, sigma2, raw_min_radius, first, last, splat.global_idx, splat.gaussian_idx,
             splat.instance_id, uintBitsToFloat(splat.linear_depth), splat.sort_tie);
@@ -2497,7 +2519,7 @@ void main() {
         large_splats.entries[entry].linear_depth = floatBitsToUint(linear_depth);
         large_splats.entries[entry].sort_tie = sort_tie;
         large_splats.entries[entry].level_slot = level_slot;
-        large_splats.entries[entry].emitted = 1u;
+        large_splats.entries[entry].block_start |= GS_LARGE_SPLAT_EMITTED;
     } else {
         uint emitted_overlap_count = gs_walk_tiles(fp_center, fp_conic, fp_sigma2, fp_raw_min_radius, fp_tile_min, fp_tile_max,
                 global_idx, gaussian_idx, splat_ref.instance_id, linear_depth, sort_tie);
