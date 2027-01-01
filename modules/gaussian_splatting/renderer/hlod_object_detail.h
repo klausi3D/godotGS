@@ -41,7 +41,7 @@ uint32_t choose(const Assets &p_assets, Budget p_budget) {
 			const Source &source = asset.detail_source;
 			const uint64_t count = target(source.count, source.eligible ? divisor : 1);
 			rows += count * source.copies;
-			atlas += count;
+			atlas += source.copies ? count : 0; // An object that no row draws goes with the next packing.
 		}
 		if (rows <= p_budget.rows && atlas <= p_budget.atlas) { return divisor; }
 	}

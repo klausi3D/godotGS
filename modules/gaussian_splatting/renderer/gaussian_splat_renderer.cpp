@@ -1840,8 +1840,14 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
         }
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
-    if (commit_before_latch && state.has_hlod_prepared_bundle() &&
-            hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) {
+    using Change = gs_hlod_bundle::ContractChangeAction;
+    const auto change = [&]() {
+        return commit_before_latch && state.has_hlod_prepared_bundle() ? hlod_prepared_contract_change().action : Change::ROWS_ONLY;
+    };
+    Change pending = change();
+    // #2048: an object that hid or returned changes the rows alone. Do it now, or every shadow is missing for this frame.
+    if (pending == Change::INSTANCE_REGION_ONLY && keep_hlod_instance_region()) { pending = change(); }
+    if (pending != Change::ROWS_ONLY) {
         ++state.hlod_shadow_rows_commit_pending_refusals;
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }

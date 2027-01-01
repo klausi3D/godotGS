@@ -1727,6 +1727,32 @@ static bool object_detail_plan(const LocalVector<InstanceAssetRegistration> &p_r
     return true;
 }
 
+// #2048: the rows of now and the prepared region with their tallies, if its atlas already holds all they draw. Then an object
+// that hides, returns, leaves or changes its shadow packs nothing. False: the region is packed as before, without unused assets.
+static bool hlod_keep_region(const GaussianSplatRenderer *p_renderer, const GaussianSplatSceneDirector *p_director,
+        gs_hlod_bundle::Rows &r_rows, LocalVector<uint64_t> &r_keys, gs_hlod_bundle::InstanceRegion &r_region) {
+    const auto &state = p_renderer->get_resource_state();
+    if (state.hlod_pending_candidate.active || state.hlod_incoming.packed || state.hlod_incoming.stream.active ||
+            state.hlod_frame_over_budget_repricing || state.hlod_frame_over_budget_held ||
+            (state.hlod_objects_only && (state.hlod_objects_only_omits_world || state.hlod_snapshot.is_valid() ||
+                    !state.hlod_world_producer_reason.is_empty()))) { return false; }
+    const HlodWorld world = HlodWorld::prepared(state);
+    const uint64_t key = state.hlod_objects_only ? 0 : world.generation;
+    const bool quantized = state.hlod_relative.quantized;
+    LocalVector<InstanceAssetRegistration> registered;
+    LocalVector<const InstanceAssetRegistration *> sources;
+    gs_hlod_bundle::InstanceRegion needed;
+    p_renderer->hlod_build_admitted_rows(p_director, r_rows.instances, r_rows.grading, r_rows.asset_ids, r_keys, state.hlod_objects_only);
+    p_renderer->hlod_collect_admitted_assets(p_director, registered);
+    if (!object_detail_plan(registered, r_rows, object_detail_budget(p_renderer, key, quantized), needed, sources) ||
+            !gs_hlod_bundle::region_holds(state.hlod_instance_region, needed)) { return false; }
+    r_region = state.hlod_instance_region;
+    return gs_hlod_bundle::tally_rows(r_rows, r_region) &&
+            (r_region.reserved_records != 0 || gs_hlod_bundle::unused_assets_may_stay(r_region, // A reserved tail is paid for anyway.
+                    quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian), hlod_route_limit_of(state, p_renderer->get_device_state().rd))) &&
+            p_renderer->hlod_splat_capacity(world.leaves(), key ? key : GaussianSplatRenderer::HLOD_OBJECTS_ONLY_RESERVE_KEY, r_region, world.present()) == state.hlod_relative_capacity;
+}
+
 // Predict whether to attempt a refresh. The exact merged size can differ (including
 // unmergeable chunks). refresh_hlod_instance_region rechecks actual records before writing.
 uint64_t hlod_instance_records(GaussianSplatSceneDirector *p_director, const GaussianSplatRenderer *p_renderer, bool p_objects_only = false) {
@@ -2465,6 +2491,7 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
             gs_shadow_caster::Refusal::BUNDLE_CHANGED : gs_shadow_caster::Refusal::ROWS_NOT_CURRENT;
     state.hlod_shadow_rows_entered_this_frame_not_cast = 0;
     state.hlod_instance_region = gs_hlod_bundle::InstanceRegion();
+    state.hlod_unused_assets_yield = false;
     state.hlod_instance_row_data = gs_hlod_bundle::Rows();
     state.hlod_instance_row_keys.clear();
     state.hlod_relative_capacity = 0;
@@ -2614,6 +2641,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     if (!held && !object_detail_current(this, region, world.present() ? world.generation : 0, quantized)) {
         return resources_changed("object_detail");
     }
+    if (!held && state.hlod_unused_assets_yield) { return resources_changed("unused_objects_yield"); }
     const uint32_t relative_capacity = held ? state.hlod_relative_capacity : hlod_splat_capacity(world.leaves(),
             world.present() ? world.generation : HLOD_OBJECTS_ONLY_RESERVE_KEY, region, world.present());
     if (relative_capacity != state.hlod_relative_capacity) { return resources_changed("capacity"); }
@@ -2691,6 +2719,10 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
 #ifdef TESTS_ENABLED
         if (GSSplatIdentityTestControl::asset_set_reset.load()) { return resources_changed("test_asset_set_reset"); }
 #endif
+        gs_hlod_bundle::Rows rows;
+        LocalVector<uint64_t> keys;
+        gs_hlod_bundle::InstanceRegion kept;
+        if (hlod_keep_region(this, director, rows, keys, kept)) { return gs_hlod_bundle::hlod_contract_change_action(change); }
         // Without a world, the entire atlas is the object tail. Only an
         // exact-size replacement can refresh it without moving any storage.
         if (state.hlod_objects_only && !state.hlod_objects_only_omits_world && state.hlod_snapshot.is_null() &&
@@ -3014,6 +3046,108 @@ static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const Gau
     return true;
 }
 
+// #2048: the three buffers of a bundle that depend on its rows, for the rows of now. All others stay as they are.
+static bool hlod_create_row_tables(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd, const gs_hlod_bundle::Rows &p_rows,
+        const gs_hlod_bundle::InstanceRegion &p_region, uint32_t p_nodes, HlodBundle &r_next) {
+    auto &state = p_renderer->get_resource_state();
+    const uint32_t rows = p_rows.count();
+    const uint64_t visible = gs_hlod_bundle::visible_chunk_capacity(p_nodes, true, p_region);
+    const uint64_t bytes = visible * sizeof(DrawnNodeGPU) + uint64_t(rows) * (sizeof(InstanceDataGPU) + sizeof(InstanceGradingGPU));
+    LocalVector<InstanceDataGPU> packed;
+    uint64_t live = 0;
+    if (gs_hlod_bundle::rows_refusal(p_rows, p_nodes, p_region) || !p_renderer->get_hlod_owned_byte_upper_bound(live)) { return false; }
+    DeviceVramLedger &ledger = hlod_route_ledger(state, p_rd);
+    ledger.observe_device_bytes(live);
+    DeviceVramLedger::ScopedReservation reservation(ledger, DeviceVramLedger::VIEW);
+    if (!reservation.acquire(bytes)) { return false; }
+    gs_hlod_bundle::pack_instance_rows(p_rows, p_region, packed);
+    auto &b = r_next.buffers;
+    if (!p_renderer->prepare_region_override_rows(packed) || !gs_resize_or_fail(r_next.draw_entries, int64_t(visible), "HLOD kept draw list") ||
+            !hlod_create_buffer(p_renderer, p_rd, r_next, b.instance_buffer, uint64_t(rows) * sizeof(InstanceDataGPU), packed.ptr()) ||
+            !hlod_create_buffer(p_renderer, p_rd, r_next, b.instance_grading_buffer, uint64_t(rows) * sizeof(InstanceGradingGPU), p_rows.grading.ptr()) ||
+            !hlod_create_buffer(p_renderer, p_rd, r_next, b.visible_chunk_buffer, visible * sizeof(DrawnNodeGPU))) { return false; }
+    b.instance_count = rows;
+    b.max_visible_chunks = uint32_t(visible);
+    return true;
+}
+
+// r_next gets the old tables, to be released. The draw list names them, so it ends here.
+static void hlod_exchange_row_tables(HlodBundle &r_bundle, HlodBundle &r_next) {
+    auto &b = r_bundle.buffers;
+    auto &n = r_next.buffers;
+    const uint64_t old_bytes = uint64_t(b.max_visible_chunks) * sizeof(DrawnNodeGPU) + uint64_t(b.instance_count) * (sizeof(InstanceDataGPU) + sizeof(InstanceGradingGPU));
+    for (auto table : { &GaussianRenderPipeline::InstancePipelineBuffers::instance_buffer, &GaussianRenderPipeline::InstancePipelineBuffers::instance_grading_buffer,
+                 &GaussianRenderPipeline::InstancePipelineBuffers::visible_chunk_buffer }) {
+        for (uint32_t i = 0; i < r_bundle.owned_count; ++i) {
+            if (r_bundle.owned[i] != b.*table) { continue; }
+            for (uint32_t k = 0; k < r_next.owned_count; ++k) {
+                if (r_next.owned[k] == n.*table) { SWAP(r_bundle.owned[i], r_next.owned[k]); break; }
+            }
+            break;
+        }
+        SWAP(b.*table, n.*table);
+    }
+    r_bundle.bytes = r_bundle.bytes - old_bytes + r_next.bytes;
+    r_next.bytes = old_bytes;
+    r_bundle.draw_entries = r_next.draw_entries;
+    r_bundle.draw_list_signature = 0;
+    b.instance_count = n.instance_count;
+    b.max_visible_chunks = n.max_visible_chunks;
+    b.hlod_draw_count = 0;
+}
+
+void GaussianSplatRenderer::hlod_adopt_instance_rows(const gs_hlod_bundle::InstanceRegion &p_region, const gs_hlod_bundle::Rows &p_rows,
+        const LocalVector<uint64_t> &p_keys, uint64_t p_row_generation, uint64_t p_asset_generation) {
+    auto &state = get_resource_state();
+    state.hlod_instance_region = p_region;
+    state.hlod_unused_assets_yield = state.hlod_unused_assets_yield && p_region.unused_assets != 0;
+    state.hlod_instance_row_data = p_rows;
+    state.hlod_instance_row_keys = p_keys;
+    state.hlod_instance_rows = p_rows.count();
+    clear_max_splats_refusal_latch(); // The object set changed: a refused max_splats may fit now.
+    state.hlod_instance_generation = p_row_generation;
+    state.hlod_instance_asset_generation = p_asset_generation;
+    state.hlod_instance_refresh_failed_asset_generation = 0;
+    state.hlod_instance_draws.clear();
+    state.hlod_active = false;
+    instance_asset_remap.asset_to_dense_id.clear();
+    instance_asset_remap.asset_to_dense_id.insert(gs_hlod_bundle::WORLD_ASSET_ID, gs_hlod_bundle::WORLD_DENSE_ID);
+    for (uint32_t a = 0; a < p_region.assets.size(); ++a) {
+        instance_asset_remap.asset_to_dense_id.insert(p_region.assets[a].asset_id, a + 1u);
+    }
+    instance_asset_remap.generation = state.hlod_relative.generation;
+    instance_asset_remap.valid = true;
+    state.hlod_remap_asset_generation = p_asset_generation;
+}
+
+// #2048: other rows over the same atlas, see hlod_keep_region(). The first user of a frame does it, and that can be a shadow pass.
+bool GaussianSplatRenderer::keep_hlod_instance_region() {
+    auto &state = get_resource_state();
+    RenderingDevice *rd = get_device_state().rd;
+    auto *director = GaussianSplatSceneDirector::get_singleton();
+    const uint64_t asset_generation = director ? hlod_admitted_asset_generation(director) : 0;
+    if (!rd || !director || asset_generation == state.hlod_instance_asset_generation) { return false; }
+    const uint64_t row_generation = hlod_row_generation(director);
+    gs_hlod_bundle::Rows rows;
+    LocalVector<uint64_t> keys;
+    gs_hlod_bundle::InstanceRegion kept;
+    if (!hlod_keep_region(this, director, rows, keys, kept)) { return false; }
+    HlodBundle next;
+    if (!hlod_create_row_tables(this, rd, rows, kept, HlodWorld::prepared(state).nodes(), next) || row_generation != hlod_row_generation(director) ||
+            asset_generation != hlod_admitted_asset_generation(director)) {
+        release_hlod_bundle(next);
+        state.hlod_instance_refresh_failed_asset_generation = asset_generation;
+        return false;
+    }
+    clear_instance_pipeline_buffers();
+    hlod_exchange_row_tables(state.hlod_relative, next);
+    release_hlod_bundle(next); // Now the old tables.
+    hlod_adopt_instance_rows(kept, rows, keys, row_generation, asset_generation);
+    gs_shadow_caster::carry_record(state.hlod_shadow_caster_record, keys, rows.asset_ids);
+    ++state.hlod_instance_region_keeps;
+    return true;
+}
+
 bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     auto &state = get_resource_state();
     RenderingDevice *rd = get_device_state().rd;
@@ -3030,15 +3164,16 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     const bool standalone = state.hlod_objects_only;
     const HlodWorld world = HlodWorld::prepared(state);
     if (!rd || !director) { return refresh_failed(); }
+    const uint64_t row_generation = hlod_row_generation(director);
+    const uint64_t grading_generation = state.instance_grading_defaults_generation.load(std::memory_order_relaxed);
+    gs_hlod_bundle::Rows rows;
+    LocalVector<uint64_t> keys;
+    if (keep_hlod_instance_region()) { return true; }
     if (standalone) {
         if (state.hlod_streaming || state.hlod_stream_atlas_records || input.is_valid()) { return refresh_failed(); }
     } else if (input.is_null() || !state.hlod_streaming || !state.hlod_instance_region.reserved_records) {
         return refresh_failed();
     }
-    const uint64_t row_generation = hlod_row_generation(director);
-    const uint64_t grading_generation = state.instance_grading_defaults_generation.load(std::memory_order_relaxed);
-    gs_hlod_bundle::Rows rows;
-    LocalVector<uint64_t> keys;
     LocalVector<InstanceAssetRegistration> registered;
     hlod_build_admitted_rows(director, rows.instances, rows.grading, rows.asset_ids, keys, standalone);
     hlod_collect_admitted_assets(director, registered);
@@ -3191,29 +3326,12 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         clear_instance_pipeline_buffers();
         release_hlod_bundle(old);
         old = std::move(candidate);
-        state.hlod_instance_region = payload.region;
-        state.hlod_instance_row_data = rows;
-        state.hlod_instance_row_keys = keys;
-        state.hlod_instance_rows = rows.count();
         state.hlod_relative_capacity = capacity;
-        if (!standalone) { hlod_note_root_pool(state, *input.ptr(), quantized, capacity, rows.count(), payload.region); }
-        hlod_latch_splat_reserve(capacity, reserve_key); // PR-11a-3c2: a need that outgrew the reserve raises it.
-        clear_max_splats_refusal_latch(); // The object set changed: a refused max_splats may fit now.
-        state.hlod_instance_generation = row_generation;
-        state.hlod_instance_asset_generation = asset_generation;
-        state.hlod_instance_refresh_failed_asset_generation = 0;
+        hlod_adopt_instance_rows(payload.region, rows, keys, row_generation, asset_generation);
         state.hlod_shadow_caster_record = gs_shadow_caster::FrameRecord();
         state.hlod_shadow_record_world_drawn = false;
-        state.hlod_instance_draws.clear();
-        state.hlod_active = false;
-        instance_asset_remap.asset_to_dense_id.clear();
-        instance_asset_remap.asset_to_dense_id.insert(gs_hlod_bundle::WORLD_ASSET_ID, gs_hlod_bundle::WORLD_DENSE_ID);
-        for (uint32_t a = 0; a < payload.region.assets.size(); ++a) {
-            instance_asset_remap.asset_to_dense_id.insert(payload.region.assets[a].asset_id, a + 1u);
-        }
-        instance_asset_remap.generation = old.generation;
-        instance_asset_remap.valid = true;
-        state.hlod_remap_asset_generation = asset_generation;
+        if (!standalone) { hlod_note_root_pool(state, *input.ptr(), quantized, capacity, rows.count(), payload.region); }
+        hlod_latch_splat_reserve(capacity, reserve_key); // PR-11a-3c2: a need that outgrew the reserve raises it.
         // The caller publishes buffers/content serial only after this complete commit.
     }, discard, [&]() {
         release_hlod_resources(); // Includes #1476 cancellation-before-join, then store shutdown.
@@ -3467,9 +3585,17 @@ static bool hlod_refusal_is_transient(const String &p_reason) {
     return p_reason == "hlod_stream_loading" || p_reason == "hlod_edit_replacement_loading" || p_reason.begins_with("hlod_test_");
 }
 
+void GaussianSplatRenderer::hlod_yield_unused_assets() {
+    auto &state = get_resource_state();
+    // Bytes that retire are waited for first. A reserved tail frees nothing.
+    if (state.hlod_instance_region.unused_assets && !state.hlod_instance_region.reserved_records && !state.hlod_frame_over_budget_held &&
+            !state.hlod_route_ledger.retiring_bytes()) { state.hlod_unused_assets_yield = true; }
+}
+
 void GaussianSplatRenderer::note_hlod_view_refusal(const String &p_reason, bool p_warn) {
     auto &state = get_resource_state();
     if (state.hlod_transparent_order.live_bytes > 0 && p_reason.contains("memory_limit")) { hlod_give_up_transparent_order(); }
+    if (p_reason.contains("memory_limit")) { hlod_yield_unused_assets(); }
     state.hlod_last_refusal_reason = p_reason;
     ++state.hlod_refused_views;
     if (uint64_t *count = state.hlod_refused_views_by_reason.getptr(p_reason)) {
@@ -4702,6 +4828,7 @@ static bool detail_replacement(const GaussianSplatRenderer *p_renderer, const gs
     }
     for (auto &asset : r_candidate.assets) {
         const auto &source = asset.detail_source;
+        if (!source.copies) { asset.splat_count = 0; continue; } // Unused: packed no more.
         uint64_t count = source.count;
         if (divisor > 1 && source.eligible) {
             ResidentAssetDescriptor descriptor;
@@ -8332,6 +8459,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         const uint64_t device_limit = DeviceVramLedger::gs_limit_for_device(guard_rd->get_device_memory_budget(),
                 GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
         device_guard = state.hlod_device_bytes_last > device_limit;
+        if (device_guard) { hlod_yield_unused_assets(); }
         if (device_guard && p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
             ++state.hlod_device_guard_frames;
             if (!state.hlod_device_guard_warned) {
@@ -8807,6 +8935,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                         });
             }
             TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(exact, offered, room);
+            if (growth == TileRenderer::HlodOverlapGrowth::REFUSED_HEADROOM) { hlod_yield_unused_assets(); }
             struct Single {
                 uint32_t exact, padded;
                 bool world;

@@ -170,6 +170,23 @@ inline Refusal current_rows_refusal(const FrameRecord &p_record, const gs_hlod_b
 	return Refusal::NONE;
 }
 
+// #2048: the last view's record for other rows over the same bundle. A light needs its camera and world records, which stay;
+// its objects come from the rows. Which rows cast is set by the refresh that follows.
+inline void carry_record(FrameRecord &r_record, const LocalVector<uint64_t> &p_keys, const LocalVector<uint64_t> &p_asset_ids) {
+	HashSet<uint64_t> drawn;
+	for (uint32_t row = 0; row < r_record.row_keys.size() && row < r_record.row_in_list.size(); ++row) {
+		if (r_record.row_in_list[row]) { drawn.insert(r_record.row_keys[row]); }
+	}
+	r_record.row_keys = p_keys;
+	r_record.row_asset_ids = p_asset_ids;
+	r_record.row_in_list.resize(p_keys.size());
+	r_record.row_casts.resize(p_keys.size());
+	for (uint32_t row = 0; row < p_keys.size(); ++row) {
+		r_record.row_in_list[row] = drawn.has(p_keys[row]) ? 1u : 0u;
+		r_record.row_casts[row] = 0;
+	}
+}
+
 inline uint32_t entered_rows(const FrameRecord &p_previous, const FrameRecord &p_current) {
 	HashSet<uint64_t> previous_keys;
 	for (uint32_t old = 1; p_previous.valid && old < p_previous.row_keys.size() && old < p_previous.row_in_list.size(); ++old) {

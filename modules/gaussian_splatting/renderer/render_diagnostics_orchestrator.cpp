@@ -1757,6 +1757,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // the budget rule's outcome of the last main view (renderer frame hlod_instance_view_frame).
     stats["hlod_instance_rows"] = int64_t(resource_state.hlod_instance_rows);
     stats["hlod_instance_assets"] = int64_t(resource_state.hlod_instance_region.assets.size());
+    stats["hlod_instance_unused_assets"] = int64_t(resource_state.hlod_instance_region.unused_assets);
+    stats["hlod_instance_unused_records"] = int64_t(resource_state.hlod_instance_region.unused_records);
+    stats["hlod_instance_region_keeps"] = int64_t(resource_state.hlod_instance_region_keeps);
     stats["hlod_instance_region_records"] = int64_t(resource_state.hlod_instance_region.records);
     stats["hlod_instance_detail_divisor"] = int64_t(resource_state.hlod_instance_region.detail_divisor);
     stats["hlod_instance_reduced_rows"] = int64_t(resource_state.hlod_instance_region.reduced_rows);
