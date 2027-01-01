@@ -139,7 +139,7 @@ The renderer returned there is shared by every Gaussian node in the same `World3
       <td><code>lod_bias</code></td>
       <td><code>float</code></td>
       <td><code>set_lod_bias</code>, <code>get_lod_bias</code></td>
-      <td>Clamped to <code>0.01..8.0</code>. Higher values preserve more detail at distance.</td>
+      <td>Clamped to <code>0.01..8.0</code>. Higher values draw less detail at a distance and run faster.</td>
       <td><code>GaussianSplatRenderer::set_lod_bias</code></td>
     </tr>
     <tr>
@@ -614,7 +614,7 @@ The renderer returned there is shared by every Gaussian node in the same `World3
     </tr>
     <tr>
       <td><code>set_lod_bias(bias: float)</code></td>
-      <td>Sets the LOD bias (0.01-8.0). Higher values preserve more detail at distance.</td>
+      <td>Sets the LOD bias (0.01-8.0). Higher values draw less detail at a distance and run faster.</td>
       <td><code>GaussianSplatRenderer::set_lod_bias</code></td>
     </tr>
     <tr>

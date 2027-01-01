@@ -31,21 +31,25 @@ fixed them.
 | Limitation | Issue | Status |
 | --- | --- | --- |
 | Splats trail by about 1.5 px under TAA in motion | [#1025](https://github.com/klausi3D/godotGS/issues/1025) | Accepted |
-| The bottom of the frame can go empty when overlap records run out | [#54](https://github.com/klausi3D/godotGS/issues/54) | Accepted |
+| The bottom of the frame can go empty when overlap records run out | [#54](https://github.com/klausi3D/godotGS/issues/54) (closed) | Accepted |
 | Far views of dense content can show 16 px black tiles | [#1137](https://github.com/klausi3D/godotGS/issues/1137) (closed) | Active |
 | Splat shadows have gaps in some setups | [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Active |
+| Dense areas of very small splats can show single darker pixels | [#2016](https://github.com/klausi3D/godotGS/issues/2016) | Active |
+| Dense surfaces can look see-through or too dark in the distance | [#1972](https://github.com/klausi3D/godotGS/issues/1972), [#1741](https://github.com/klausi3D/godotGS/issues/1741) | Active |
 | Transparent viewports are opaque under TAA or FSR2 | [#989](https://github.com/klausi3D/godotGS/issues/989) | Engine limitation |
-| Transparent objects around soft splats, and on Mobile or XR | [#1859](https://github.com/klausi3D/godotGS/issues/1859) | Mitigated |
+| Transparent objects around soft splats, and on Mobile or XR | [#1859](https://github.com/klausi3D/godotGS/issues/1859) (closed) | Mitigated |
 | Painterly is refused: the screen-space pass was removed | [#997](https://github.com/klausi3D/godotGS/issues/997) (closed) | Active (by design) |
-| `get_statistics()` waits for the running frame with a separate render thread | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | Active |
+| `get_statistics()` waits for the running frame with a separate render thread | [#1030](https://github.com/klausi3D/godotGS/issues/1030) (closed) | Active |
+| Showing or hiding one of many different splat objects stops the picture | [#2048](https://github.com/klausi3D/godotGS/issues/2048) | Active |
+| Automatic object detail can blur the dense part of an object | [#2056](https://github.com/klausi3D/godotGS/issues/2056) | Active |
 | A world outside the HLOD route can disappear when a splat object becomes visible | [#788](https://github.com/klausi3D/godotGS/issues/788) | Active |
-| A world payload change costs a full resubmit | [#1008](https://github.com/klausi3D/godotGS/issues/1008) | Active |
-| Editing a world's metadata in place does not reach the renderer | [#1002](https://github.com/klausi3D/godotGS/issues/1002) | Mitigated |
+| Changing a world's content loads it again | [#1008](https://github.com/klausi3D/godotGS/issues/1008) (closed) | Mitigated |
+| Editing a world's metadata in place does not reach the renderer | [#1002](https://github.com/klausi3D/godotGS/issues/1002) (closed) | Mitigated |
 | World bounds are never re-derived once set | [#1003](https://github.com/klausi3D/godotGS/issues/1003) | Active |
 | `strict_identity_transform` is bypassed on resubmit | [#1006](https://github.com/klausi3D/godotGS/issues/1006) | Active |
-| Applying a world writes `world_path` into your resource | [#1007](https://github.com/klausi3D/godotGS/issues/1007) | Active |
 | A world resource replaced mid-load can stay connected | [#1005](https://github.com/klausi3D/godotGS/issues/1005) | Engine limitation |
 | A failed tile-sorter grow can lose both sorters | [#983](https://github.com/klausi3D/godotGS/issues/983) | Active |
+| Large worlds are not tested on 8 GB graphics cards | [#2051](https://github.com/klausi3D/godotGS/issues/2051) | Active |
 | Linux is smoke-tested, not editor-tested | — | Active |
 | macOS is build-supported and unvalidated | — | Active |
 | Nightly Linux editors are unoptimized | — | Active |
@@ -77,7 +81,8 @@ section after it lists only fixed defects.
 > `priority:P2`, when it closed on 2026-10-01, fixed by #1078 (§11 item 8); and #1077, which
 > carried none of those labels either, when it closed on 2026-10-04, fixed by #1133
 > and #1145 (§11 item 11). The streaming
-> items §11 still lists (#320, #786, #883) are `priority:P1` and visible to the gate; its
+> items §11 still lists (#320, #786, #883) are `priority:P1` and visible to the gate (#320 and
+> #786 closed on 2026-12-27, #883 is open); its
 > 50M-asset lane item has no issue at all. (The scene #786 is about was deleted; `qa_stream_paged_world`
 > replaces it.) Read "it is in the blocker set" as "a human has to hold the
 > release for it", not as a guarantee the tooling enforces. Labelling them is tracked as
@@ -114,9 +119,9 @@ says so. **Every other entry here is still machine-invisible**, and adding a led
 an R3 manifest edit, not a docs change. Read an entry on this page as a disclosure to a reader, not as
 something a release candidate may cite, unless the ledger says otherwise.
 
-**Every entry was re-verified against `eff00db450c` (2026-10-01)**: the issue's state, the
-merged changes that reference it, and the code it describes. Measurements were not retaken
-for that revision. They are as reported, on the binaries they were taken on. The #1025 figures come from the pre-fix and
+**Every entry in the summary was compared with its issue and with the code at `83009c9173c`
+(2027-01-01).** Measurements were not retaken for that revision. They are as reported, on the
+binaries they were taken on. The #1025 figures come from the pre-fix and
 post-#1026 binaries (the entry was first verified at `bc77ce31e9c`). The #54 figures come from
 `6f4552076c7`, and its import-route and node figures follow the code at `673f9c709f8`.
 
@@ -198,9 +203,9 @@ moves as your camera moves.
 Two limits matter, and they are not the same number:
 
 - **The allocated capacity**, which the renderer sizes and resizes itself. It starts at
-  roughly 50 records per visible splat, shrinks toward the measured demand when the scene
-  needs less, and grows after a drop. On the default path it learns the demand from a
-  readback of an earlier frame, so it is always a little behind.
+  8 records per visible splat and measures the demand of the first frame at once. After that
+  it follows the measured demand with some headroom, and grows after a drop. It learns the
+  demand from a readback of an earlier frame, so it is always a little behind.
 - **The configured cap**, `rendering/gaussian_splatting/gpu_sorting/max_overlap_records`
   (default **100,000,000**). The allocated capacity never grows past it. In Project
   Settings this reads `0`, which means "use the `gpu_sorting/gpu_preset` budget", and the
@@ -225,7 +230,7 @@ has not been captured, the headroom at defaults is an extrapolation, and automat
 applies no splat limit. **The acceptance lapses** if a default-configured, in-envelope real
 scene is measured above the cap; #54 then blocks the alpha again. The disposition record and
 the mechanism live in the bar's [§8.1](../governance/release-acceptance-bar.md); this entry is
-the user-facing half. #54 stays open as the tracking issue for the engineering fix.
+the user-facing half. #54 itself closed on 2026-12-24; the engineering fix is tracked in [#1541](https://github.com/klausi3D/godotGS/issues/1541).
 
 **Evidence: reproduced on hardware 2026-09-22** — RTX 3090, Vulkan, `dev_build=yes` editor
 binary at `6f4552076c7`. 100,000 splats filling a 512×512 viewport at `tile_size = 16`
@@ -306,7 +311,7 @@ matters is the one above: more than about 1.8 million splats in view at 1080p.
 
 Whether a real scene at 1080p has that many splats in view at once has not been measured.
 All of this is arithmetic on a synthetic grid, not a capture of real content. If you hit the
-warning above at default settings, that is worth reporting on #54 as a data point. It does
+warning above at default settings, that is worth reporting on #1541 as a data point. It does
 not by itself end this acceptance: at defaults the warning also fires on the brief band
 accepted above and on a failed grow while VRAM is short. What would end it is a
 default-configured, in-envelope real scene **measured with demand above the cap** — a band
@@ -318,7 +323,8 @@ the log.
 
 **Status: Active — shipping by maintainer decision** (2026-10-02, recorded on
 [#1138](https://github.com/klausi3D/godotGS/pull/1138)) until hierarchical LOD
-([#1136](https://github.com/klausi3D/godotGS/issues/1136)) lands. It is not yet a
+([#1136](https://github.com/klausi3D/godotGS/issues/1136)) lands. It has landed for worlds. A splat node still
+draws its original splats, unless automatic object detail is on. It is not yet a
 ledger-accepted limitation: there is no acceptance-bar §8.1 row and no
 `public_alpha_issue_ledger` entry, so a release candidate cannot cite it. #1137 itself closed
 on 2026-10-04 when #1138 merged. #1138 made the drops visible (see "How you know" below) and
@@ -376,11 +382,42 @@ What does not work yet:
   with a lamp inside a lantern made of splats ([#1803](https://github.com/klausi3D/godotGS/issues/1803)).
 - **With no splat object in view at all**, the shadows of objects outside the view can vanish
   ([#1797](https://github.com/klausi3D/godotGS/issues/1797)).
+- **Beside a world**, single pictures can differ slightly after an object with a shadow is hidden or
+  shown: under 400 of 2 million pixels, by at most 9 of 255 steps. The cause is not known
+  ([#2054](https://github.com/klausi3D/godotGS/issues/2054)).
 
 See [Lighting system](../architecture/lighting-system.md) for how it works.
 
 **Workaround:** for a shadow in the shape of a splat object, add a mesh proxy with
 `cast_shadow = Shadows Only` (for example a `SphereMesh` or a low-poly hull of the scan).
+
+### Dense areas of very small splats can show single darker pixels ([#2016](https://github.com/klausi3D/godotGS/issues/2016))
+
+**Status: Active.**
+
+Splats near and below the size of a pixel are thinned: some are left out, and the others are drawn
+more opaque. The choice is made for each splat on its own. In a dense area, all splats that cover
+one pixel can be left out. Which pixels are affected differs between nodes and between runs; with a
+still camera they stay the same.
+
+**Evidence:** measured on a generated test surface (RTX 3090): in 11 of 24 pairs of nodes, 1 to 3
+test points were missing. How often it shows in a real scan has not been measured.
+
+**Workaround:** none.
+
+### Dense surfaces can look see-through or too dark in the distance ([#1972](https://github.com/klausi3D/godotGS/issues/1972), [#1741](https://github.com/klausi3D/godotGS/issues/1741))
+
+**Status: Active.**
+
+- A dense floor of splats far below the size of a pixel is partly see-through in the distance. On a
+  generated floor, 81 % to 86 % of the area was covered beyond 7.5 m, where an exact render covers
+  97 % to 99 % (#1972).
+- The coarser HLOD levels of a large world cover less and are darker than the finer levels they
+  replace. Measured on one far view of a world with 209 million splats (RTX 3090). The cause is not
+  known (#1741).
+
+**Workaround:** lower `quality/hlod_tau_px` or `quality/lod_bias` on the world node to draw finer
+levels. This costs frame time and memory. See [Large Worlds](../features/large-worlds.md).
 
 ### Transparent objects around soft splats, and on Mobile or XR ([#1859](https://github.com/klausi3D/godotGS/issues/1859))
 
@@ -546,6 +583,40 @@ The splats of a frame show the same instant as its meshes in this mode, too
 The per-frame render-thread syncs that #1092 reported are fixed by #1094 (see
 [Recently resolved](#recently-resolved)).
 
+## GaussianSplatNode3D
+
+### Showing or hiding one of many different splat objects stops the picture ([#2048](https://github.com/klausi3D/godotGS/issues/2048))
+
+**Status: Active.**
+
+In a scene without a world, every splat object in use is uploaded again when one of them is shown,
+hidden, added or removed, or when it crosses its render distance. The picture stands still
+meanwhile and is right afterwards. The more different assets the scene holds, the longer it takes.
+
+| Scene (RTX 3090, generated splats) | Longest frame |
+| --- | --- |
+| 70 different objects of 50,000 splats, no world | about 1.4 s |
+| The same with `automatic_object_detail` on | about 2.8 s |
+| 15 different objects beside a paged world | about 0.3 s |
+| 30 copies of one asset | about 35 ms |
+
+Moving an object does not cause the pause.
+
+**Workaround:** let nodes share one asset where you can, and show, hide, add or remove the others
+while the game is loading.
+
+### Automatic object detail can blur the dense part of an object ([#2056](https://github.com/klausi3D/godotGS/issues/2056))
+
+**Status: Active.** The project setting `rendering/gaussian_splatting/lod/automatic_object_detail`
+is off by default.
+
+With the setting on, objects that exceed the splat limit are drawn with merged splats. Up to 65,536
+splats share one cell size. When an object has a dense part and a wide, thin surrounding, such as a
+scan that was not cropped, the dense part loses most of its detail. In one test, 2,173 of 25,000
+splats of the dense part were left when the whole object was halved.
+
+**Workaround:** crop the scan, or leave the setting off.
+
 ## GaussianSplatWorld3D
 
 ### A `GaussianSplatWorld3D` that is not on the HLOD route disappears next to a `GaussianSplatNode3D` ([#788](https://github.com/klausi3D/godotGS/issues/788))
@@ -568,37 +639,21 @@ configuration warning if the world disappears.
 
 See [Large worlds](../features/large-worlds.md#how-a-world-gets-onto-the-hlod-route).
 
-### Any payload change costs a full resubmit — about 2.1 s at 1M splats ([#1008](https://github.com/klausi3D/godotGS/issues/1008))
+### Changing a world's content loads it again ([#1008](https://github.com/klausi3D/godotGS/issues/1008))
 
-**Status: Active.**
+**Status: Mitigated.** `quality/lod_bias`, `quality/max_render_distance`, `quality/hlod_tau_px`, opacity
+and wind now change the world in place ([#1829](https://github.com/klausi3D/godotGS/pull/1829)).
 
-Changing `gaussian_data`, `bounds`, `metadata`, `lod_bias`, `max_render_distance` or
-`max_splat_count` all converge on `_register_shared_renderer()`, which rebuilds the entire
-submission from scratch. There is no dirty-field tracking and no equality early-out, so a
-one-field nudge pays the whole cost: a blocking render-thread round trip, then
-`clear_gaussian_data()` followed by a full GPU re-upload of every splat buffer.
+These changes still submit the whole world again, and the renderer uploads it again:
 
-**Two bounds on that.** The re-upload is the **resident** branch — a world whose payload is
-file-backed and has no resident data takes `set_file_backed_payload_source()` instead
-(`GaussianSplatRenderer::apply_world_submission_contract`), which does not re-upload the splat
-buffers the same way. And a world that holds no registered submission resubmits nothing.
-The cost below is the resident path, which is the one the alpha's world route uses.
+- the world resource reports a change, for example after `set_gaussian_data()`, `set_bounds()` or
+  `set_metadata()`;
+- `quality/lod_enabled` or `quality/max_splat_count` is set.
 
-Medians reported on the issue, on an RTX 3090 with an optimized build: 17 ms at 10k splats,
-259 ms at 100k, **2124 ms at 1M**. Those figures are from #1008 and have not been
-re-measured here; the code path is verified. It is not a per-frame cost — it is paid when
-the payload changes.
+It happens once per change, not in every frame. Before HLOD it took about 2.1 s for 1 million splats
+(RTX 3090, September 2026). It has not been measured since.
 
-**Treat the timings as an upper bound, not a measurement.** They were taken on 2026-09-17,
-inside a window when a stray `godot.head.exe` from 2026-09-16 was holding this machine's
-GPU continuously until it was killed on 2026-09-19. Another PR's figures taken in the same
-window moved by roughly 10% when retaken on the quiet machine. The *shape* of the finding
-does not depend on the numbers — a full rebuild with no dirty-field tracking and an
-unconditional re-upload is a code fact, and the ~2 s order of magnitude at 1M is not
-plausibly contention alone — but the three medians should be retaken before anyone quotes
-them as a baseline.
-
-**Workaround:** change world content at load boundaries, not during gameplay.
+**Workaround:** make these changes at load boundaries, not during gameplay.
 
 ### Editing a world's metadata in place does not reach the renderer ([#1002](https://github.com/klausi3D/godotGS/issues/1002))
 
@@ -631,24 +686,10 @@ place.
 The transform check runs on every *apply* path and on no *resubmit* path — the resubmit
 helper, `_resubmit_world_submission_if_registered()`, calls `_register_shared_renderer()` directly, which contains no check. So a world
 node moved after a successful apply is republished unchecked by any of the parameter
-setters. The node also never tracks transforms, deliberately.
+setters. A world on the HLOD route follows its node, so it is drawn at the new place.
 
 **Workaround:** do not move a `GaussianSplatWorld3D` after applying it while
 `strict_identity_transform` is on; the setting will not catch you.
-
-### Applying a world writes `world_path` into your resource ([#1007](https://github.com/klausi3D/godotGS/issues/1007))
-
-**Status: Active.**
-
-Every apply of a world that has a resource path injects a `world_path` key into the
-resource's own metadata dictionary — and because metadata is returned by reference, the
-director's record aliases the same dictionary. The write bypasses `set_metadata()`, so no
-`changed` signal fires and the injection is invisible. Metadata is serialized, so a
-`.gsplatworld` saved after an apply persists the key.
-
-In-memory worlds with no resource path are not affected.
-
-**Workaround:** none. Do not treat a world's metadata dictionary as exclusively yours.
 
 ### A resource replaced mid-load can stay connected ([#1005](https://github.com/klausi3D/godotGS/issues/1005))
 
@@ -673,10 +714,10 @@ reproduction was constructed.
 
 **Status: Active.**
 
-A tile-sorter grow in `TileGlobalSortResources::ensure_resources()` retires the old sorter
-before the enlarged buffers are allocated. If
-that allocation fails, both are lost, and the reduced-capacity fallback then churns every
-frame.
+A tile-sorter grow in `TileGlobalSortResources::ensure_resources()` keeps the old sorter until
+the larger one is built, but releases it before the enlarged buffers are allocated. If that
+allocation fails, the new sorter is dropped as well, and the renderer tries again at half the
+size.
 
 **Evidence:** a code-reading finding, **not reproduced on NVIDIA hardware** — unproven, not
 absent. It is strictly narrower than what #982 fixed.
@@ -685,15 +726,24 @@ absent. It is strictly narrower than what #982 fixed.
 
 ## Platforms and packaging
 
+### Large worlds are not tested on 8 GB graphics cards ([#2051](https://github.com/klausi3D/godotGS/issues/2051))
+
+**Status: Active.**
+
+No test shows how a large world behaves on a card with 8 GB. There the renderer may use 60 % of the
+memory, about 4.8 GB.
+
+**Workaround:** none. To try a smaller budget on a larger card, set
+`rendering/gaussian_splatting/hlod/route_vram_budget_mb`.
+
 ### Linux is smoke-tested, not editor-tested
 
 **Status: Active.**
 
-The Linux CI lane (the GitHub-hosted `cpu-tests` job in `baseline_qa.yml`, which runs on
-every code PR and nightly since 2026-11-07) runs the `ply`, `pipeline`, `runtime` and `module` categories headless
-under xvfb on a GPU-less hosted runner. It runs neither `qa` nor `sorting`, so no QA-scene
-and no GPU-sorting evidence exists for Linux at all; every GPU-backed lane in this project
-is Windows. See the [compatibility matrix](../reference/compatibility-matrix.md).
+On Linux, CI runs headless tests on a hosted runner without a GPU, and the GPU tests (sorting,
+renderer and QA scenes) on one machine with an RTX 3080. No test uses the editor's interface on
+Linux, and no other Linux GPU is tested. See the
+[compatibility matrix](../reference/compatibility-matrix.md).
 
 **Workaround:** none. Treat Linux as an evaluation platform.
 
@@ -792,6 +842,8 @@ the "Painterly is refused" entry above).
 
 | Issue | What this page used to say | Fixed by | Date | Now | Checked at |
 | --- | --- | --- | --- | --- | --- |
+| [#1007](https://github.com/klausi3D/godotGS/issues/1007) | Applying a world writes a `world_path` key into the metadata of your resource, and a later save keeps it. | [#1267](https://github.com/klausi3D/godotGS/pull/1267) | 2026-10-23 | The node submits a deep copy of the metadata and adds the key only there. | `83009c9173c` |
+| [#1008](https://github.com/klausi3D/godotGS/issues/1008) | Changing `lod_bias` or `max_render_distance` loads the world again. | [#1829](https://github.com/klausi3D/godotGS/pull/1829) | 2026-12-24 | Both change the world in place. Other changes still load it again; see [GaussianSplatWorld3D](#gaussiansplatworld3d). | `83009c9173c` |
 | [#788](https://github.com/klausi3D/godotGS/issues/788) | A world and a splat object cannot appear together. | [`78d80bd88e1`](https://github.com/klausi3D/godotGS/commit/78d80bd88e1) | 2026-11-04 | HLOD draws them together. See [GaussianSplatWorld3D](#gaussiansplatworld3d) for the remaining limits. | `2de91c850ff` |
 | [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Splat objects cast no shadows. | [#1316](https://github.com/klausi3D/godotGS/pull/1316) | 2026-11-06 | HLOD worlds and objects cast directional shadows. See [Rendering](#rendering) for light types and remaining gaps. | `2de91c850ff` |
 | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | `get_statistics()` can crash the engine when it is polled in every frame. | The change that added this row | 2026-12-24 | With a separate render thread, the queries of the renderer that return dictionaries, lists or texts wait for the running frame and return copies. 8 of 9 test runs crashed before, 0 of 9 with the wait; the copies were added after those runs. | The change that added this row |
@@ -804,4 +856,4 @@ the "Painterly is refused" entry above).
 | [#1089](https://github.com/klausi3D/godotGS/issues/1089) | With `rendering/cast_shadow` on and a shadowed `DirectionalLight3D`, the splat shadow pass rasterizes nothing and blits the main camera's splat depth into every cascade: the splats shadow themselves and go dark, a camera-following dark shape appears on the ground, and a hidden node keeps casting. The starter template ships that configuration and rendered its cloud at a mean luma of 0.31 against 0.88 with the light's shadows off. | [#1113](https://github.com/klausi3D/godotGS/pull/1113) (#1095 slice 1, commit `7a9b170fe6f`) | 2026-10-03 | Issue closed 2026-10-03. `GaussianSplatRenderer::render_shadow_depth_map` blits only a depth image its own pass rasterized (`rastered_splat_count > 0`, not a cached reuse or painterly output, the rasterizer's current depth target at the atlas-rect size); otherwise it returns `SHADOW_SKIP_NO_CASTER_RASTERED` and writes nothing. [Closing comment](https://github.com/klausi3D/godotGS/issues/1089#issuecomment-5972398702): on the template, splat luma 0.31 → 0.88 (equal to shadows off), false floor-shadow pixels 23,248 → 0, mesh shadows unchanged, and a two-omni-light check showed no cross-light depth copy. At that commit splats cast no shadows. See the current [Rendering](#rendering) entry for #1095. | `ab74e332aa8` |
 | [#1002](https://github.com/klausi3D/godotGS/issues/1002) | An emptied world does not reach the renderer: `GaussianSplatWorld::clear()` emits no `changed`, so the director keeps the old payload and the old content stays on screen. Workaround: assign an empty `GaussianData` instead. | [#1197](https://github.com/klausi3D/godotGS/pull/1197) | on merge of #1197 | `GaussianSplatWorld::clear()` emits `changed` once, after its full reset. The world node resubmits the empty world, and `GaussianSplatRenderer::apply_world_submission_contract` drops a zero-splat payload. A `[Node][SceneTree]` test asserts that after `clear()` the director's record holds no payload. The renderer step is checked in code only, with no GPU run. The metadata path is still open; it is the Mitigated entry under GaussianSplatWorld3D. | `d365a082576` |
 | [#1079](https://github.com/klausi3D/godotGS/issues/1079) | Painterly ignores sphere effectors and per-splat depth clipping: `PainterlyRenderer::populate_painterly_gbuffer` set only a subset of the render parameters, so `SphereEffector3D` did nothing under painterly and occlusion against meshes relied only on the painterly composite's depth test. | Not fixed: obsolete. The pass was deleted in [#1611](https://github.com/klausi3D/godotGS/pull/1611) (PR-11b-2a, OD-4a) | 2026-12-04 | `PainterlyRenderer` and the painterly composite are gone; painterly is refused and the baseline producer draws the frame, so effectors and per-splat depth clipping apply as without painterly. The issue is still open on GitHub; closing it is the owner's call. | `502d2011a11` |
-| [#1001](https://github.com/klausi3D/godotGS/issues/1001) | The painterly composite's `blend_strength` is a no-op: `PainterlyRenderer::composite_painterly_output` assigned it the literal `1.0f`. | Not fixed: obsolete. The pass was deleted in [#1611](https://github.com/klausi3D/godotGS/pull/1611) (PR-11b-2a, OD-4a) | 2026-12-04 | `PainterlyRenderer`, `shaders/painterly_composite.glsl` and its push constant are gone, so there is no composite and no `blend_strength`. The issue is still open on GitHub; closing it is the owner's call. | `502d2011a11` |
+| [#1001](https://github.com/klausi3D/godotGS/issues/1001) | The painterly composite's `blend_strength` is a no-op: `PainterlyRenderer::composite_painterly_output` assigned it the literal `1.0f`. | Not fixed: obsolete. The pass was deleted in [#1611](https://github.com/klausi3D/godotGS/pull/1611) (PR-11b-2a, OD-4a) | 2026-12-04 | `PainterlyRenderer`, `shaders/painterly_composite.glsl` and its push constant are gone, so there is no composite and no `blend_strength`. Issue closed 2026-12-24. | `502d2011a11` |

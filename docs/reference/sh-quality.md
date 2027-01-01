@@ -11,5 +11,5 @@ Selecting fewer degrees reduces evaluated SH work. GPU record allocation remains
 176 bytes unquantized or 160 bytes quantized. The legacy logical coefficient ratio
 relative to SH3 is not a measurement of allocated VRAM or frame time.
 
-Full SPZ-v4 rendering additionally requires antialias compensation and qualified
-GPU/real-scan evidence. SH4 availability alone does not complete that qualification.
+The renderer evaluates SH4 and compensates assets trained with antialiasing. SPZ v4
+rendering is not yet qualified with real scans.

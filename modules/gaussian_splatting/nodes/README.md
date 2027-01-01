@@ -103,10 +103,10 @@ through one of the two canonical scene nodes.
 #### Quality Settings
 - `quality/preset`: Choose from predefined quality levels
   - **Performance**: Fast rendering, reduced budgets (200K splats max)
-  - **Balanced**: General-purpose quality/performance trade-off (500K splats max)
-  - **Quality**: Highest fidelity with aggressive budgets (1M splats max)
+  - **Balanced**: General-purpose quality/performance trade-off (4M splats max)
+  - **Quality**: Highest fidelity with aggressive budgets (4M splats max)
   - **Custom**: Manual control over all parameters
-- `quality/lod_bias`: Adjust level-of-detail aggressiveness (0.1-4.0)
+- `quality/lod_bias`: Adjust level-of-detail aggressiveness (0.1-4.0); higher is coarser and faster
 - `quality/max_render_distance`: Maximum distance for rendering
 - `quality/max_splat_count`: Maximum number of splats to render
   - These quality settings also feed streaming overrides (prefetch distance,
