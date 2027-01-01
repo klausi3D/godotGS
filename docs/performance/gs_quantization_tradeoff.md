@@ -73,8 +73,7 @@ setting; no current-layout frame-time measurement for that tier is published her
   the quantized branch closes.
 - **SH storage is complete through degree 4 in both layouts.** The strict
   `[SHEncoding]` tests round-trip all 24 non-DC terms and check zero tails and
-  padding. Runtime degree/LOD limits still control evaluated terms; this storage
-  change alone does not implement SH4 evaluation or antialias compensation, nor
+  padding. Runtime degree/LOD limits still control evaluated terms. These tests do not
   establish real-scan visual quality.
 - Scale quantization is **mandatory** for the quantized layout (it has no unquantized scale
   field); it is forced on internally when quantization is enabled.

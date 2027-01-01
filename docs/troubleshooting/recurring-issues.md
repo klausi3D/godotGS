@@ -20,7 +20,7 @@ Work through these in order:
 
 1. **Wrong editor or template.** A stock Godot editor or export template runs the scene without splats. See [the section above](#the-stock-godot-editor-opened-instead-of-godotgs) and [Exported Game Renders No Splats](#exported-game-renders-no-splats).
 2. **Compatibility renderer.** Splats are drawn with Vulkan compute through Godot's `RenderingDevice`, which the Compatibility (OpenGL) renderer does not have. Set **Project Settings → Rendering → Renderer → Rendering Method** to `forward_plus`, the renderer godotGS is tested with, and restart the editor.
-3. **A world node and a splat node in one scene.** With a `GaussianSplatWorld3D` and a `GaussianSplatNode3D` in the same scene, one of them renders nothing. This is a known limitation; see [GaussianSplatWorld3D](../development/known-public-alpha-limitations.md#gaussiansplatworld3d) for the workaround.
+3. **A world node and a splat node in one scene.** Both are drawn together when the world is on the HLOD route. A world that is not on it can disappear when a splat node comes into view. Check the world node's configuration warning, and see [GaussianSplatWorld3D](../development/known-public-alpha-limitations.md#gaussiansplatworld3d) for the causes.
 4. **No splat asset assigned.** A `GaussianSplatNode3D` draws only after a splat asset is assigned in Inspector › Asset › Splat Asset. Check that the import succeeded; [Import Workflow](../workflows/importing.md) lists the common import failures.
 5. **Silent fallback to OpenGL.** godotGS needs Vulkan 1.1 or newer. When Vulkan cannot start, Godot falls back to the Compatibility renderer on its own (`rendering/rendering_device/fallback_to_opengl3` is on by default), and splats then do not render, as in item 2. At startup the editor prints a line naming its renderer: `Vulkan … - Forward+ - Using Device …` is correct, `OpenGL API … - Compatibility - …` means the fallback happened. Update your graphics driver.
 
@@ -28,7 +28,7 @@ Work through these in order:
 
 - **No light, and indirect light switched off.** The project setting `rendering/gaussian_splatting/lighting/indirect_sh_scale` scales each splat's captured color. Its default is `1.0`. At `0.0` the captured color is multiplied by zero, and only lights in the scene add color, so a scene without a light renders black splats. The sample project sets it to `0.0` and adds a `DirectionalLight3D`; if you delete that light, the splats go black. Set the value back to `1.0`, or add a light.
 - **Black rectangles in far views.** Dense content seen from far away can show black, tile-shaped holes. This is a known limitation with a project-setting workaround; see [Far views of dense content can show 16 px black tiles](../development/known-public-alpha-limitations.md#rendering).
-- **Splats darken themselves under a shadow-casting light (older nightlies only).** On nightlies up to `nightly-20261003`, a splat node with `rendering/cast_shadow` on, lit by a `DirectionalLight3D` with shadows, rendered dark, and the starter template rendered its splats almost black. Nightlies from `nightly-20261004` fix this: download a newer one. Splats still cast no shadow of their own; see [Splats cast no shadows](../development/known-public-alpha-limitations.md#rendering).
+- **Splats darken themselves under a shadow-casting light (older nightlies only).** On nightlies up to `nightly-20261003`, a splat node with `rendering/cast_shadow` on, lit by a `DirectionalLight3D` with shadows, rendered dark, and the starter template rendered its splats almost black. Nightlies from `nightly-20261004` fix this: download a newer one. For the current limits of splat shadows, see [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md#rendering).
 
 ## Exported Game Renders No Splats
 
@@ -46,7 +46,7 @@ On any build, a lower [quality preset](../user/manual/performance-presets.md) is
 
 On nightlies up to `nightly-20261004`, a project that renders on a separate render thread (the starter template does, through `rendering/driver/threads/thread_model=2`) could end with an error or crash when you closed the game. Nightlies from `nightly-20261005` fix this: download a newer one.
 
-One crash is still open: polling `GaussianSplatNode3D.get_statistics()` from a script every frame can crash the engine. See [get_statistics() can crash](../development/known-public-alpha-limitations.md#scripting-api) for the workaround.
+Call `GaussianSplatNode3D.get_statistics()` only from the main thread. From a script's own `Thread` it can still crash the engine; see [Scripting API](../development/known-public-alpha-limitations.md#scripting-api).
 
 ## Windows Warns About the Download
 

@@ -6,7 +6,7 @@
 	<description>
 		Reads SPZ using the pinned official Niantic decoder. Versions 1-3 use gzip, and version 4 uses independent Zstd streams. Historical GodotGS header-plus-gzip wrappers remain readable.
 		Preserves SH degrees 0-4 and antialiased training metadata. Position, quaternion and SH coordinate conversions are applied together into Godot coordinates. Log scales and logit opacity are activated once. Runtime color stores the SH-DC contribution; the renderer adds its 0.5 bias.
-		Input, expanded streams and staging allocations are bounded before decoding. Unsupported extensions are rejected. A failed reload preserves the previous valid resource and statistics. Imported assets are reimported for the corrected data contract; rendering SH4 and antialias compensation also requires renderer support.
+		Input, expanded streams and staging allocations are bounded before decoding. Unsupported extensions are rejected. A failed reload preserves the previous valid resource and statistics. Imported assets are reimported for the corrected data contract.
 	</description>
 	<tutorials>
 	</tutorials>

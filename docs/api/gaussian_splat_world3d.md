@@ -105,7 +105,7 @@ Check `get_renderer().get_render_stats()` (a `GaussianSplatRenderer` shared by t
       <td><code>quality/lod_bias</code></td>
       <td><code>float</code></td>
       <td><code>set_lod_bias</code>, <code>get_lod_bias</code></td>
-      <td>Clamped to <code>0.1..4.0</code>.</td>
+      <td>Clamped to <code>0.1..4.0</code>. Higher values draw less detail at a distance and run faster.</td>
       <td><code>GaussianSplatWorld3D::set_lod_bias</code></td>
     </tr>
     <tr>

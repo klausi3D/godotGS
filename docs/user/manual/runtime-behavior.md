@@ -32,6 +32,7 @@ time of one frame. **Frame total age** tells you how many frames behind it is.
 
 - **Different colours across scenes.** Compare lighting and exposure first.
 - **Missing objects or distant detail.** Check Max Render Distance and the splat budget. Look for configuration warnings before raising the budget.
+- **The picture stops when an object appears or disappears.** In a scene with many different splat objects, showing or hiding one can take more than a second ([details](../../development/known-public-alpha-limitations.md#gaussiansplatnode3d)).
 - **Stutter at scene start.** Repeat the same camera movement to distinguish warmup from a recurring slow frame.
 - **Different images in the editor and play mode.** Check camera and post-processing settings in both views.
 
