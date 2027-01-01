@@ -46,6 +46,7 @@ PAINTERLY_CAPTURE_PLATES_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_painterly_c
 PAINTERLY_CAPTURE_PLATES_ZOMBIE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_painterly_capture_plates_zombie.py"
 HLOD_WIND_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_hlod_wind_contract.py"
 HLOD_REFUSAL_TABLE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_hlod_refusal_table.py"
+GS_ROOM_1_WALL_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_room_1_wall.py"
 HLOD_S1B_QUALITY_TEST_SCRIPT = ROOT / "tests" / "runtime" / "hlod_s1b_quality" / "test_s1b_quality.py"
 WORLD_MANIFEST_VERIFIER_TEST_SCRIPT = ROOT / "tests" / "runtime" / "flythrough" / "test_verify_world_manifest.py"
 # L5: the local real-scan world tool must never delete or overwrite a read-only scan.
@@ -1162,6 +1163,18 @@ def _run_gaussian_layout_guard() -> tuple[bool, list[str]]:
             return False, output_lines
 
     return True, output_lines
+
+
+def _run_gs_room_1_wall_tests() -> tuple[bool, list[str]]:
+    """Check synthetic GS room 1 wall evidence without a GPU."""
+    script = GS_ROOM_1_WALL_TEST_SCRIPT
+    if not script.is_file():
+        return False, [f"Missing {script.relative_to(ROOT)}"]
+    code, out, err = _run_command([sys.executable, str(script)])
+    output = (out + "\n" + err).rstrip("\r\n")
+    if code != 0 or _UNITTEST_OK_SUMMARY.search(output) is None:
+        return False, output.splitlines() + [f"{script.name} must pass a nonempty suite without skips."]
+    return True, output.splitlines()
 
 
 def _run_shader_host_numerics_guard() -> tuple[bool, list[str]]:
@@ -4805,6 +4818,12 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
             _run_gaussian_layout_guard,
             "Gaussian layout guard failed.",
             "Gaussian layout guard passed.",
+        ),
+        (
+            True,
+            _run_gs_room_1_wall_tests,
+            "GS room 1 wall tests failed.",
+            "GS room 1 wall tests passed (synthetic images only).",
         ),
         (
             True,
