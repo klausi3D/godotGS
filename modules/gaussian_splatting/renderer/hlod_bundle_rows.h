@@ -83,9 +83,9 @@ inline uint64_t bundle_bytes(uint64_t p_node_count, uint64_t p_records, bool p_r
 			6 * sizeof(uint32_t) + 2 * sizeof(GaussianSplatting::IndirectDispatchLayout);
 }
 
-// Host bytes that creating one bundle buffer of `p_bytes` stages (hlod_create_buffer). A buffer with a host payload is
-// created from a host vector of its size, and RenderingDevice copies that vector through a transfer staging buffer of at
-// least the same size, so the host holds the bytes twice until both are released. A buffer without a payload is created
+// Host bytes that creating one bundle buffer of `p_bytes` stages (hlod_create_buffer). RenderingDevice copies a
+// host payload through a transfer staging buffer of at least the same size, so the host holds the bytes twice until that
+// buffer is released. A buffer without a payload is created
 // empty and zeroed on the device (RD::buffer_clear), which stages nothing. #1466: the streamed atlas has no payload at
 // creation (the node streamer pages it in), yet it was created from a zero-filled vector of its full size: 925.6 MB on T0,
 // about 1.85 GB of host memory for a buffer that is all zero.

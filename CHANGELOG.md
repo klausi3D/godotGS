@@ -539,6 +539,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Splats are back in the first picture after an empty view.** Before, a splat object that came back into range, or a region of
   a world that was shown again, was missing in the first picture. `get_render_stats()` counts the overlap records of such pictures
   separately in `sampled_unpaired_overlap_records_total` (Refs #1972, #1963).
+- **The pause when a splat object is shown, hidden, added or removed is about a third shorter.** In a scene without a splat world
+  with 70 different objects of 50,000 splats it went from about 2.2 to 1.4 seconds, and the main memory needed at its
+  peak went down by 2 GB. The pause is still far too long for a game (Refs #2048).
 - **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 
 - **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget
