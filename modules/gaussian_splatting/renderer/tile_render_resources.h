@@ -159,8 +159,10 @@ struct TileShaderResources {
 	TileRenderer &owner;
 	RID tile_binning_shader;
 	RID tile_binning_pipeline;
+	RID tile_binning_walk_pipeline; // #2011: the same shader's block pass over large splats
 	RID tile_binning_count_shader;
 	RID tile_binning_count_pipeline;
+	RID tile_binning_count_walk_pipeline; // #2011
 	RID tile_prefix_shader;
 	RID tile_prefix_shader_pass2;
 	RID tile_prefix_shader_pass3;
@@ -297,6 +299,8 @@ struct TileGlobalSortResources {
 	RID indirect_dispatch_buffer;
 	RID wg_sums_buffer;
 	RID wg_offsets_buffer;
+	RID large_splat_list_buffer; // #2011: TileRenderer::large_splat_list_bytes(tile_buffer_tiles)
+	RID large_splat_indirect_buffer; // the block pass's workgroups
 	BufferOwnership buffer_owner;
 	uint32_t tile_buffer_tiles = 0;
 	// PR-11a-3c3 (plan section 4): the bytes of the overlap keys/values as created, the bytes these buffers and the sorter

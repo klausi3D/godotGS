@@ -3692,9 +3692,20 @@ static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const
 
 static uint64_t hlod_grid_buffer_bytes(const Vector2i &p_size, uint64_t p_tile_size) {
     const uint64_t tiles = ((uint64_t(p_size.x) + p_tile_size - 1u) / p_tile_size) * ((uint64_t(p_size.y) + p_tile_size - 1u) / p_tile_size);
-    // Counts A/B, ranges (2 words), the prefix and two workgroup arrays (TileGlobalSortResources::route_live_bytes).
+    // Counts A/B, ranges (2 words), the prefix, two workgroup arrays and the list of large splats
+    // (TileGlobalSortResources::route_live_bytes).
     return gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(tiles, sizeof(uint32_t) * 4u),
-            2u * sizeof(uint32_t) * (tiles / TileRenderer::BINNING_GROUP_SIZE + 1u) + 64u);
+            2u * sizeof(uint32_t) * (tiles / TileRenderer::BINNING_GROUP_SIZE + 1u) + 64u + TileRenderer::large_splat_bytes(tiles));
+}
+
+// The tile size a grid of `p_size` gets, never larger: the price of the large splats' list steps with the number of tiles. A fixed
+// grid keeps its tile size unless the view is smaller (TileAdaptiveController::compute_tile_size). An adaptive or rounded layout
+// may change, so price its densest grid. No tile renderer: the size the route asks for.
+static uint64_t hlod_tile_size_for(const Ref<TileRenderer> &p_tile, const Vector2i &p_size) {
+    const auto settings = p_tile.is_valid() ? p_tile->get_adaptive_settings() : TileRenderer::AdaptiveSettings();
+    const int held = p_tile.is_valid() && p_tile->get_tile_size() > 0 ? p_tile->get_tile_size() : TileRenderer::DEFAULT_TILE_SIZE;
+    const int wanted = settings.enable_adaptive_tile_size || settings.clamp_to_power_of_two ? 1 : MIN(held, MIN(p_size.x, p_size.y));
+    return uint64_t(CLAMP(wanted, CLAMP(settings.min_tile_size, 1, TileRenderer::DEFAULT_TILE_SIZE), TileRenderer::DEFAULT_TILE_SIZE));
 }
 
 // The view bytes of one view of `p_size` (F's per-view term): min(48, measured) B/px for the grid textures and the compositor
@@ -3721,8 +3732,7 @@ static uint64_t hlod_view_bytes_for_size(const Ref<TileRenderer> &p_tile, const 
                     uint64_t(grid.x) * uint64_t(grid.y), pixels);
         }
     }
-    const uint64_t tile_size = p_tile.is_valid() ? uint64_t(MAX(p_tile->get_tile_size(), 1)) : 16u;
-    return gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(pixels, per_pixel), hlod_grid_buffer_bytes(size, tile_size));
+    return gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(pixels, per_pixel), hlod_grid_buffer_bytes(size, hlod_tile_size_for(p_tile, size)));
 }
 
 // Only the matching compositor entry saves a new allocation. A second format at
@@ -3745,7 +3755,7 @@ static void hlod_note_view_cost(GaussianRenderFacadeState::ResourceState &p_stat
 static uint64_t hlod_measured_view_bytes(const GaussianRenderFacadeState::ResourceState &p_state, const Vector2i &p_size) {
     const uint64_t textures = p_state.hlod_requested_layout.extent == p_size ? p_state.hlod_view_texture_costs.outstanding(p_state.hlod_requested_layout, false) : 0u;
     return textures ? gs_hlod_budget::sat_add(gs_hlod_budget::sat_add(gs_hlod_budget::sat_add(textures, p_state.hlod_output_copy_bytes), 2u * gs_hlod_budget::TEXTURE_ALIGNMENT_SLACK_BYTES),
-            hlod_grid_buffer_bytes(p_size, 16u)) : 0u;
+            hlod_grid_buffer_bytes(p_size, hlod_tile_size_for(Ref<TileRenderer>(), p_size))) : 0u;
 }
 
 // A view composited after the scene writes to its output image and reads a copy of it (OutputCompositor). That copy is allocated with the
@@ -3783,12 +3793,7 @@ static uint64_t hlod_view_need(const GaussianRenderFacadeState::ResourceState &p
     const uint64_t pixels = uint64_t(p_size.x) * uint64_t(p_size.y);
     const uint64_t estimate = sat_mul(pixels, HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE);
     const uint64_t textures = measured ? measured : estimate - MIN(estimate, held);
-    // A fixed grid keeps its tile size unless the view is smaller. An
-    // adaptive or rounded layout may change, so price its densest grid.
-    const auto settings = p_tile->get_adaptive_settings();
-    const int smallest = settings.enable_adaptive_tile_size || settings.clamp_to_power_of_two
-            ? settings.min_tile_size : MIN(p_tile->get_tile_size(), MIN(p_size.x, p_size.y));
-    return sat_add(sat_add(textures, hlod_grid_buffer_bytes(p_size, CLAMP(smallest, 1, 16))), TEXTURE_ALIGNMENT_SLACK_BYTES);
+    return sat_add(sat_add(textures, hlod_grid_buffer_bytes(p_size, hlod_tile_size_for(p_tile, p_size))), TEXTURE_ALIGNMENT_SLACK_BYTES);
 }
 
 // Whether the smallest pool fits beside a grid of `p_drawn` pixels once the held, larger one is gone: that one is not kept at the price of
@@ -9913,6 +9918,10 @@ bool GaussianSplatRenderer::get_hlod_owned_byte_upper_bound(uint64_t &r_bytes) c
 }
 
 #ifdef TESTS_ENABLED
+uint64_t GaussianSplatRenderer::test_hlod_grid_buffer_bytes(const Vector2i &p_size, int p_tile_size) {
+    return hlod_grid_buffer_bytes(p_size, uint64_t(p_tile_size));
+}
+
 void GaussianSplatRenderer::test_set_hlod_object_admission_limit_override(int64_t p_bytes) {
     get_resource_state().hlod_test_object_admission_limit_override.store(p_bytes > 0 ? uint64_t(p_bytes) : 0u, std::memory_order_release);
 }

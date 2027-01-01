@@ -344,7 +344,7 @@ the fix of each defect. Each limit lies between the two.
 | `lamp_off` | 0.012 | 0.161 | 0.04 |
 | `level_memory` (MiB) | 0.0 | 52.6 | 1.0 |
 | `lamp_like_mesh` | no fix yet; 0.007 in weak light | 0.082 | 0.05 |
-| `wall_close` | 0.005 from 2 m | 0.110 | 0.02 |
+| `wall_close` | 0.005 from 2 m; 0.006 from 0.3 m with the fix, RTX 3080, 2027-01-01, real scan | 0.110 | 0.02 |
 | `mesh_in_front`, RTX 3090, 2026-12-27, real scan | 0.002 (door), 0.000 (rug, both cameras) | 0.240 (door), 1.000 (rug, both cameras) | 0.02 |
 | `glass_behind` | 0.000 to 0.008 | not seen | 0.02 |
 | `character_front`, `_inside`, `_behind` | 0.000 | not seen; 1.0 if he is missing in front | 0.03 |

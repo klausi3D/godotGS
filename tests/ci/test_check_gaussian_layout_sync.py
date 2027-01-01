@@ -386,5 +386,48 @@ class HlodLevelStatsMirrorTests(unittest.TestCase):
         self.assertTrue(any("size 128 != host contract 132" in f for f in failures), failures)
 
 
+class LargeSplatListMirrorTests(unittest.TestCase):
+    """Binding-29 LargeSplatList (#2011), mutated in temp copies of the real sources."""
+
+    def _run(self, name: str = "", old: str = "", new: str = "") -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            paths = {}
+            for source in (guard.TILE_RENDER_TYPES_H, guard.LARGE_SPLAT_SHADER):
+                text = source.read_text(encoding="utf-8")
+                if source.name == name:
+                    self.assertEqual(text.count(old), 1, f"mutation anchor not unique: {old!r}")
+                    text = text.replace(old, new)
+                paths[source.name] = Path(directory) / source.name
+                paths[source.name].write_text(text, encoding="utf-8")
+            with (
+                mock.patch.object(guard, "ROOT", Path(directory)),
+                mock.patch.object(guard, "TILE_RENDER_TYPES_H", paths["tile_render_types.h"]),
+                mock.patch.object(guard, "LARGE_SPLAT_SHADER", paths["tile_binning.glsl"]),
+            ):
+                failures: list[str] = []
+                guard._check_large_splat_list_mirror(failures)
+                return failures
+
+    def test_committed_tree_passes_and_main_reaches_the_check(self) -> None:
+        self.assertEqual(self._run(), [])
+        with mock.patch.object(guard, "_check_large_splat_list_mirror", lambda f: f.append("reached")):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(guard.main(), 1)
+        self.assertIn("reached", out.getvalue())
+
+    def test_drift_on_either_side_fails(self) -> None:
+        for name, old, new in (
+            ("tile_binning.glsl", "    uint entry_capacity;\n    uint block_capacity;\n", "    uint block_capacity;\n    uint entry_capacity;\n"),
+            ("tile_binning.glsl", "    uint entry_capacity;\n    uint block_capacity;\n", "    uint entry_capacity;\n"),
+            ("tile_binning.glsl", "binding = 29, std430) coherent buffer LargeSplatList", "binding = 30, std430) coherent buffer LargeSplatList"),
+            ("tile_binning.glsl", "    uint footprint[9];", "    uint footprint[10];"),
+            ("tile_binning.glsl", "GS_LARGE_SPLAT_BLOCK_BITS 19", "GS_LARGE_SPLAT_BLOCK_BITS 18"),
+            ("tile_render_types.h", "TILE_LARGE_SPLAT_ENTRY_BYTES = 64;", "TILE_LARGE_SPLAT_ENTRY_BYTES = 60;"),
+            ("tile_render_types.h", "sizeof(TileLargeSplatHeaderGPU) == 32", "sizeof(TileLargeSplatHeaderGPU) == 36"),
+        ):
+            with self.subTest(new=new):
+                self.assertNotEqual(self._run(name, old, new), [])
+
+
 if __name__ == "__main__":
     unittest.main()

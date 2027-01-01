@@ -14,9 +14,11 @@ from __future__ import annotations
 import importlib.util
 import itertools
 import math
+import random
 import re
 import struct
 import sys
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -78,6 +80,965 @@ class LowPassCompensationNumerics(unittest.TestCase):
 
     def test_close_splat_keeps_its_opacity(self):
         self.assertGreater(self.ratio(10000. ** 2, 10000.3 ** 2), .9999)
+
+
+class NearSheetNumerics(unittest.TestCase):
+    """#1554: exercise the shader's footprint and fades. No claim about final framebuffer colours."""
+
+    @classmethod
+    def setUpClass(cls):
+        shader = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        cls.shader = shader
+        eigen = (INCLUDES_DIR / "gs_eigen_binning.glsl").read_text(encoding="utf-8")
+        constants = (INCLUDES_DIR / "gs_alpha_threshold.glsl").read_text(encoding="utf-8")
+        constants += "\n".join(re.findall(r"^const float (?:MIN_VARIANCE|GAUSSIAN_EPSILON|MAX_SIGMA) = [^;]+;",
+                                          shader, re.MULTILINE))
+        # Execute the two production fade blocks on either side of the viewport cap.
+        fades = shader[shader.index("float volume_radius ="):shader.index("// Clamp extreme radii")]
+        fades += "max_radius = min(max_radius, cover_radius);\n"
+        fades += shader[shader.index("float close_radius_start ="):shader.index("if (lens_fade <=")]
+        program = glsl.GlslProgram(constants + "\n" + eigen + """
+            vec2 fades(EigenInfo eigen, float max_radius, float cover_radius, float effective_sigma,
+                       float viewport_diag, float linear_depth) {
+        """ + fades + "return vec2(size_fade, lens_fade); }", {"TILE_SIZE": "16"})
+
+        def smoothstep(a, b, x):
+            t = max(0.0, min(1.0, (x - a) / (b - a)))
+            return t * t * (3.0 - 2.0 * t)
+
+        program.namespace.update(smoothstep=smoothstep, mix=lambda a, b, t: a * (1.0 - t) + b * t,
+                                 length=lambda v: math.hypot(*v.c), dot=lambda a, b: sum(x * y for x, y in zip(a.c, b.c)))
+        cls.depth = staticmethod(program.fn("gs_sheet_depth_weight"))
+        cls.entry = staticmethod(program.fn("gs_sheet_entry_weight"))
+        cls.incidence = staticmethod(program.fn("gs_sheet_incidence_weight"))
+        cls.visible = staticmethod(program.fn("gs_sheet_visible_weight"))
+        cls.side_shift = staticmethod(program.fn("gs_sheet_side_shift"))
+        cls.cross_shift = staticmethod(program.fn("gs_sheet_cross_shift"))
+        cls.cross_residual = staticmethod(program.fn("gs_sheet_cross_residual"))
+        cls.edge = staticmethod(program.fn("gs_sheet_edge_weight"))
+        cls.view_weight = staticmethod(program.fn("gs_sheet_view_weight"))
+        cls.local_weight = staticmethod(program.fn("gs_sheet_local_weight"))
+        cls.anchor = staticmethod(program.fn("gs_sheet_anchor"))
+        cls.secant = staticmethod(program.fn("gs_sheet_secant"))
+        cls.support = program.namespace["GS_RASTER_MAX_SIGMA"]
+        cls.eigen = staticmethod(program.fn("compute_eigen"))
+        cls.fades = staticmethod(program.fn("fades"))
+        cls.cutoff = program.namespace["GS_RASTER_ALPHA_THRESHOLD"]
+
+    def test_projection_wires_view_variance_before_count_and_emit(self):
+        src = self.shader
+        rotation = src.index("cov3d = view_rot * cov3d * transpose(view_rot);")
+        assignment = "sheet_depth = gs_sheet_depth_weight(g.scale, cov3d[2][2], projection_gap, trace_px);"
+        self.assertIn(assignment, src)
+        depth = src.index(assignment)
+        self.assertLess(rotation, depth)
+        self.assertIn("projection_gap = positive_depth - min_safe_depth;", src[rotation:depth])
+        self.assertIn("sheet_depth *= gs_sheet_incidence_weight(view_rot * normal, view_pos.xyz);", src[depth:])
+        self.assertIn("float trace_px = (cov2d[0][0] + low_pass_filter) + (cov2d[1][1] + low_pass_filter);",
+                      src[rotation:depth])
+        local = src.index("float local_weight = gs_visible_sheet(", depth)
+        updated = src.index("cov_proj = J * cov3d * transpose(J);", local)
+        self.assertLess(updated, src.index("vec3 raw_cov = vec3(cov2d", depth))
+        self.assertIn("anchor_shift, anchor_opacity, depth_slope, sheet_depth);", src[depth:])
+        self.assertIn("raw_sigma, raw_min_radius, low_pass_filter", src[local:updated])
+        entry = src.index("correction *= gs_sheet_entry_weight(trace_px, raw_minor, params.tiny_splat_screen_radius, low_pass);")
+        self.assertLess(entry, src.index("vec3 proposal = point + gs_sheet_anchor("))
+        limit = src.index("edge_weight *= gs_sheet_view_weight(screen, params.viewport_size, delta_px, low_pass);")
+        self.assertIn("gs_sheet_cross_residual(point, tangent, principal, half_view / abs(focal), span, tilt);", src[:limit])
+        self.assertLess(src.index("tangent.xy += span * cross_move;"), limit)
+        self.assertLess(src.index("move += lateral * cross_move;"), src.index("float offset = length(move);"))
+        self.assertIn("gs_sheet_secant(depth, sqrt(column.z), correction, abs(plane) / max_dot);", src)
+        self.assertLess(limit, src.index("float transfer = gs_sheet_anchor(offset, edge_weight).x"))
+        self.assertLess(limit, src.index("correction *= gs_sheet_local_weight("))
+        self.assertIn("anchor_shift = anchor.x * tangent;", src[entry:rotation])
+        light = src.index("view_pos_scene += anchor_shift;", updated)
+        self.assertLess(light, src.index("gs_accumulate_directional_lights(view_pos_scene,", updated))
+        self.assertLess(light, src.index("vec3 view_pos = view_pos_scene;", updated))
+        self.assertIn("gs_receiver_grid(receiver_shape, world_rotation, view_pos,", src[light:])
+        self.assertIn("g.opacity *= anchor_opacity;", src[depth:])
+        self.assertIn("deformation.opacity *= anchor_opacity;", src[depth:])
+        eigen = src.index("EigenInfo eigen = compute_eigen(cov2d, sheet_depth, viewport_size);")
+        count = src.index("gs_store_binning_footprint(global_idx", eigen)
+        self.assertIn("size_fade * aspect_fade * lens_fade", src[eigen:count])
+        self.assertIn("size_fade * aspect_fade * lens_fade", src[count:])
+
+    def _periodic_cell(self, size, distance, sheet=True, yaw=0):
+        # Local linearization only. All neighbours share one Jacobian and
+        # centre ray. This cannot predict leakage over a rotated camera image.
+        # Integrate residual transmittance over one cell. This ignores streaming,
+        # colour conversion, camera jitter, finite edges and pixel quantisation.
+        scale = glsl.Vec((0.008, 0.12, 0.12))
+        pixels_per_m = size[1] / (2 * math.tan(math.radians(37.5)) * distance)
+        # First-order projection at cell centre, rotating around the vertical.
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        vx = ((0.12 * c) ** 2 + (0.008 * s) ** 2) * pixels_per_m ** 2 + 0.3
+        vy = (0.12 * pixels_per_m) ** 2 + 0.3
+        vz = (0.12 * s) ** 2 + (0.008 * c) ** 2
+        depth = self.depth(scale, vz, distance - 0.06, vx + vy) if sheet else 0.0
+        depth *= self.incidence(glsl.Vec((s, 0, c)), glsl.Vec((0, 0, -distance)))
+        e = self.eigen(((vx, 0.0), (0.0, vy)), depth, glsl.Vec(size))
+        extent = math.sqrt(2 * math.log(0.98 / self.cutoff))
+        diagonal = math.hypot(*size)
+        cap = min(1.0, max(320, diagonal / 2) / (e.radius0 * extent))
+        sx = cap * math.hypot(e.radius0 * e.axis0.x, e.radius1 * e.axis1.x)
+        sy = cap * math.hypot(e.radius0 * e.axis0.y, e.radius1 * e.axis1.y)
+        fades = self.fades(e, e.radius0 * extent, diagonal / 2, extent, diagonal, (distance - 0.05) / 99.95)
+        peak = 0.98 * fades.x * fades.y
+        total = 0.0
+        for x, y in itertools.product(range(12), repeat=2):
+            transmission = 1.0
+            for i, j in itertools.product(range(-3, 4), repeat=2):
+                dx = pixels_per_m * (x / 12 - i) * 8 / 53 * c
+                dy = pixels_per_m * (y / 12 - j) * 2.8 / 19
+                alpha = peak * math.exp(-0.5 * ((dx / sx) ** 2 + (dy / sy) ** 2))
+                if alpha > self.cutoff:
+                    transmission *= 1.0 - alpha
+            total += transmission
+        return total / 144
+
+    def test_near_and_far_sheet_across_resolutions(self):
+        self.assertGreater(self._periodic_cell((960, 540), 0.3, sheet=False), 0.1)
+        for size in ((640, 360), (960, 540), (1024, 768), (1280, 800), (1920, 1080), (2560, 1440), (3840, 2160)):
+            for distance in (0.3, 2.0):
+                with self.subTest(view=size, metres=distance):
+                    self.assertLess(self._periodic_cell(size, distance), 0.02)
+
+    def test_sheet_tilt_and_near_support(self):
+        for size in ((960, 540), (1280, 800), (1920, 1080)):
+            for yaw in (0, 7, 12, 15, 30):
+                with self.subTest(view=size, yaw=yaw):
+                    self.assertLess(self._periodic_cell(size, 0.3, yaw=yaw), 0.02)
+        # Rotation increases view-depth variance, not intrinsic thickness.
+        # Move the near boundary through the full tilted Gaussian support.
+        depth_sigma = math.hypot(0.12 * 0.5, 0.008 * math.cos(math.radians(30)))
+        support = math.sqrt(2 * math.log(1 / self.cutoff)) * depth_sigma
+        for axes in itertools.permutations((0.008, 0.12, 0.15)):
+            scale = glsl.Vec(axes)
+            weights = [self.depth(scale, depth_sigma ** 2, support + n * depth_sigma / 100, 80000.0)
+                       for n in range(-1, 102)]
+            self.assertEqual(weights[:2], [0.0, 0.0])
+            self.assertEqual(weights[-1], 1.0)
+            self.assertTrue(all(0 <= b - a < 0.016 for a, b in zip(weights, weights[1:])))
+            # The same depth variance with a thick shortest axis is a volume.
+            thick = glsl.Vec([0.04 if a == 0.008 else a for a in axes])
+            self.assertEqual(self.depth(thick, depth_sigma ** 2, 1.0, 80000.0), 0.0)
+
+    @staticmethod
+    def _optimistic_ray_gain(normal, vx, depth, ray_x):
+        """For vertical walls all rays in a screen column meet the plane at the same depth.
+
+        With centre P = (vx, vy, -depth) and ray R = (ray_x, ray_y, -1), the intersection
+        is at t = dot(normal, P) / dot(normal, R). The exact tangent-plane offset is the
+        linearized offset times t/depth. Give the model the brighter of the two evaluations,
+        even keeping affine coverage where the forward ray misses. Neither wall contains
+        the camera, so the signed plane distance in the denominator is nonzero.
+        """
+        return max(1.0, depth * (normal.x * ray_x - normal.z) / (normal.x * vx - normal.z * depth))
+
+    def _room_view(self, walls, size, yaw, *, diagnostic=None, local=False):
+        """Sample direct wall transmission across the frame, without streaming, tile loss or colour conversion.
+
+        One Jacobian per splat, analytic Gaussian falloff, continuous sensor samples. This is a geometry
+        cross-check. The GPU gate compares two quantized RGB images of the entire room.
+        """
+        # GS-ROOM-1 _at_wall(0.3), keeping the eye fixed as yaw turns from
+        # 90 degrees towards the adjacent +Z wall. Screen y is up throughout.
+        self.assertIn(diagnostic, (None, "affine", "tangent"))
+        width, height = size
+        f = height / (2 * math.tan(math.radians(37.5)))
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        diagonal = math.hypot(*size)
+        view = glsl.Vec(size)
+        cols, rows = 32, 18
+        samples = [(width * ((i + 0.5) / cols - 0.5), height * ((j + 0.5) / rows - 0.5))
+                   for i, j in itertools.product(range(cols), range(rows))]
+        transmission = [1.0] * len(samples)
+        for (x, y, z), axes, _, opacity, _ in walls:
+            dx, dy, dz = x + 2.7, y - 1.4, z - 2.9
+            vx, depth = -s * dx - c * dz, -c * dx + s * dz
+            if depth < 0.05:
+                continue
+            px, py = f * vx / depth, f * dy / depth
+            # Camera-space covariance of an axis-aligned wall splat.
+            xx, yy, zz = (a * a for a in axes)
+            cxx, czz, cxz = s * s * xx + c * c * zz, c * c * xx + s * s * zz, s * c * (zz - xx)
+            normal = glsl.Vec((-s, 0, c) if xx < zz else (-c, 0, -s))
+            floor = max(0.05, max(axes) / 2)
+            safe = max(depth, floor)
+            k = f / safe
+            jx, jy = (max(-1e4, min(1e4, f * v / safe ** 2)) for v in (vx, dy))
+            # J C J^T plus the low-pass variance, at this centre.
+            a = k * k * cxx + 2 * k * jx * cxz + jx * jx * czz + 0.3
+            b = k * jy * cxz + jx * jy * czz
+            d = k * k * yy + jy * jy * czz + 0.3
+            weight = self.depth(glsl.Vec(axes), czz, depth - floor, a + d)
+            weight *= self.incidence(normal, glsl.Vec((vx, dy, -depth)))
+            if local and 0 < depth - floor < (1 + self.support) * math.sqrt(czz):
+                plane = normal.x * vx - normal.z * depth
+                max_dot = abs(normal.z) + abs(normal.x) * width / (2 * f)
+                visible = self.visible(glsl.Vec(axes), a + d, depth - floor, floor, abs(plane), min(axes), max_dot)
+                visible *= self.incidence(normal, glsl.Vec((vx, dy, -depth)))
+                # For these vertical walls only the horizontal frustum sides
+                # contribute. The tangent in camera XY-depth is (nz, 0, nx).
+                side = math.copysign(1, normal.x * plane)
+                slope = width / (2 * f)
+                gradient = (side * normal.z - slope * normal.x) * axes[1]
+                delta = axes[1] * self.side_shift(side * vx - slope * depth, glsl.Vec((gradient, 0))).x
+                # The transverse tangent of these walls is vertical. It
+                # changes neither the depth nor the side selected by tilt.
+                dz = normal.x * delta
+                fade = self.edge(depth, depth + dz, 100, max(min(axes), depth / f), plane / depth)
+                cross = self.cross_shift(dy, (depth + dz) * height / (2 * f), axes[1]) if fade > 0 else 0
+                shift = (normal.z * delta, axes[1] * cross, dz)
+                offset = math.hypot(delta / axes[1], cross)
+                if fade > 0:
+                    screen = glsl.Vec((px + width / 2, py + height / 2))
+                    delta_px = glsl.Vec((f * (vx + shift[0]) / (depth + shift[2]) - px,
+                                         f * (dy + shift[1]) / (depth + shift[2]) - py))
+                    fade *= self.view_weight(screen, view, delta_px, 0.3)
+                target = self.visible(glsl.Vec(axes), a + d, depth + shift[2] - floor, floor, abs(plane), min(axes), max_dot)
+                target *= self.incidence(normal, glsl.Vec((vx, dy, -depth)))
+                cleared = max(0.0, min(1.0, (depth - floor) / math.sqrt(czz) - self.support))
+                transfer = self.anchor(offset, fade).x * (1 - cleared ** 2 * (3 - 2 * cleared))
+                correction = max(0.0, visible - weight, transfer * (target - weight))
+                clearance = min(1.0, (depth - floor) / (self.support * min(axes)))
+                correction *= clearance ** 2 * (3 - 2 * clearance)
+                raw_minor = math.sqrt(max(1e-8, (a + d) / 2 - math.hypot((a - d) / 2, b) - 0.3))
+                correction *= self.entry(a + d, raw_minor, 0, 0.3)
+                move = self.anchor(offset, correction * fade).x
+                sx, sy, sz = (x + move * delta for x, delta in zip((vx, dy, depth), shift))
+                shift_px = math.hypot(f * sx / sz - px, f * sy / sz - py)
+                raw_sigma = math.sqrt((a + d) / 2 + math.hypot((a - d) / 2, b))
+                correction *= self.local_weight(raw_sigma, min(size), shift_px, 0.3)
+                if correction and fade > 0 and offset < self.support:
+                    move, shrink, gain = self.anchor(offset, correction * fade).c
+                    vx, dy, depth = (x + move * delta for x, delta in zip((vx, dy, depth), shift))
+                    px, py = f * vx / depth, f * dy / depth
+                    opacity *= gain
+                    cxx, cxz, czz, yy = (v * shrink ** 2 for v in (cxx, cxz, czz, yy))
+                    actual = self.visible(glsl.Vec(axes), a + d, depth - floor, floor, abs(plane), min(axes), max_dot)
+                    actual *= self.incidence(normal, glsl.Vec((vx, dy, -depth)))
+                    correction = max(0.0, min(correction, actual - weight))
+                weight += correction
+                # Rank-one contraction in 3D leaves the independent Y axis alone.
+                fraction = self.secant(depth, math.sqrt(czz), correction, abs(plane) / max_dot)
+                cxx -= fraction * cxz * cxz / czz
+                cxz *= 1 - fraction
+                czz *= 1 - fraction
+                k = f / depth
+                jx, jy = (max(-1e4, min(1e4, f * v / depth ** 2)) for v in (vx, dy))
+                a = k * k * cxx + 2 * k * jx * cxz + jx * jx * czz + 0.3
+                b = k * jy * cxz + jx * jy * czz
+                d = k * k * yy + jy * jy * czz + 0.3
+            if diagnostic:
+                # Diagnostic only. Grant every centre full clearance and incidence,
+                # keeping the shader's raw giant, roundness and precision limits.
+                weight = 1.0
+            e = self.eigen(((a, b), (b, d)), weight, view)
+            if e.radius0 <= 0 or e.radius1 <= 0:
+                continue
+            extent = math.sqrt(2 * math.log(opacity / self.cutoff))
+            radius = e.radius0 * extent
+            reach = radius
+            if diagnostic == "tangent":
+                # No tile or viewport truncation. The inverse intersection depth
+                # is affine in ray_x, so the endpoints bound every column.
+                reach *= max(self._optimistic_ray_gain(normal, vx, depth, edge / f)
+                             for edge in (-width / 2, width / 2))
+            if abs(px) > width / 2 + reach or abs(py) > height / 2 + reach:
+                continue
+            cover = max(320, math.hypot(width / 2 + abs(px), height / 2 + abs(py)))
+            cap = 1.0 if diagnostic else min(1.0, cover / radius)
+            fades = self.fades(e, radius, cover, extent, diagonal, (depth - 0.05) / 99.95)
+            # Default max_conic_aspect and its opacity penalty.
+            minor = max(e.radius1, e.radius0 / 10)
+            peak = opacity * fades.x * fades.y * (e.radius1 / minor) ** 2
+            for index, (u, v) in enumerate(samples):
+                du, dv = u - px, v - py
+                if max(abs(du), abs(dv)) > reach:
+                    continue
+                scale = self._optimistic_ray_gain(normal, vx, depth, u / f) if diagnostic == "tangent" else cap
+                q0 = (du * e.axis0.x + dv * e.axis0.y) / (e.radius0 * scale)
+                q1 = (du * e.axis1.x + dv * e.axis1.y) / (minor * scale)
+                alpha = peak * math.exp(-0.5 * (q0 * q0 + q1 * q1))
+                if alpha > self.cutoff:
+                    transmission[index] *= 1.0 - alpha
+        half = len(samples) // 2
+        return sum(transmission[:half]) / half, sum(transmission[half:]) / half
+
+    def _room_walls(self):
+        spec = importlib.util.spec_from_file_location("gs_room_1_content", ROOT / "tests/runtime/gs_room_1_content.py")
+        room = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(room)
+        # Reuse the generated grid including its 1/256 m quantization and finite corner.
+        walls = [row for row in room.room() if row[0][0] == -room.HALF_X or row[0][2] == room.HALF_Z]
+        self.assertEqual(len(walls), (53 + 40) * 19)
+        self.assertTrue(all(row[4] == (1, 0, 0, 0) for row in walls))
+        return walls
+
+    @staticmethod
+    def _ray_q(ray, centre, near, far):
+        """Squared Mahalanobis distance, with ray and centre already divided by the three sigmas."""
+        dx, dy, dz = ray
+        x, y, z = centre
+        t = (dx * x + dy * y + dz * z) / (dx * dx + dy * dy + dz * dz)
+        t = max(near, min(far, t))
+        return (t * dx - x) ** 2 + (t * dy - y) ** 2 + (t * dz - z) ** 2
+
+    def _raw_wall_3d(self, walls, size):
+        """Per-splat peak opacity along each ray, combined by transmission.
+
+        This reference uses the generated 3D axes directly. It includes every
+        centre and has no screen covariance, projection clamp or alpha cutoff.
+        It estimates peak attenuation, without integrating density or producing colours.
+        """
+        # World-space reference at 90 + 30 degrees. Parameter t is camera
+        # depth, so the ray has unit forward component, not unit length.
+        yaw = math.radians(120)
+        c, s = math.cos(yaw), math.sin(yaw)
+        h = math.tan(math.radians(75 / 2))
+        w = h * size[0] / size[1]
+        groups = {}
+        kept_rows = set(sorted({row[0][1] for row in walls})[::2])
+        for (x, y, z), sigma, _, opacity, _ in walls:
+            dx, dy, dz = x + 2.7, y - 1.4, z - 2.9
+            centre = (dx / sigma[0], dy / sigma[1], dz / sigma[2])
+            depth = -dx * s - dz * c
+            # Deliberately wrong control: discard all centres outside the frustum.
+            inside = 0.05 <= depth <= 100 and abs(dx * c - dz * s) <= w * depth and abs(dy) <= h * depth
+            groups.setdefault(sigma, []).append((centre, opacity, x == -3, y in kept_rows, inside))
+
+        def trace(u, v):
+            raw = single = sparse = cropped = 1.0
+            for (sx, sy, sz), group in groups.items():
+                ray = ((u * c - s) / sx, v / sy, (-u * s - c) / sz)
+                for centre, opacity, main, keep, inside in group:
+                    q = self._ray_q(ray, centre, 0.05, 100.0)
+                    remaining = 1 - opacity * math.exp(-0.5 * q)
+                    raw *= remaining
+                    if main:
+                        single *= remaining
+                    if keep:
+                        sparse *= remaining
+                    if inside:
+                        cropped *= remaining
+            return raw, single, sparse, cropped
+
+        values = [trace(w * ((2 * i + 1) / 32 - 1), h * ((2 * j + 1) / 18 - 1))
+                  for i, j in itertools.product(range(32), range(18))]
+        # Include the exact room corner (-3, y, 4) between sample columns.
+        seam = (-0.3 * c - 1.1 * s) / (0.3 * s - 1.1 * c)
+        edges = [trace(x, y) for x in (-w, seam, w) for y in (-h, 0, h)]
+        return values, edges
+
+    def test_ray_minimum_is_clipped_to_the_visible_depth_interval(self):
+        # Direction (1, 0, 1), centre (1, 0, 3), sigmas (1, 1, 2).
+        # In scaled coordinates the minimum is at t = 1.4.
+        ray, centre = (1, 0, 0.5), (1, 0, 1.5)
+        self.assertAlmostEqual(self._ray_q(ray, centre, 0.05, 100), 0.8)
+        self.assertAlmostEqual(self._ray_q(ray, centre, 2, 100), 1.25)
+        self.assertAlmostEqual(self._ray_q(ray, centre, 0.05, 1), 1.0)
+        self.assertAlmostEqual(self._ray_q((0, 0, 1), (0, 0, -1), 0.05, 100), 1.05 ** 2)
+
+    def test_raw_3d_wall_and_sparse_controls_at_30_degrees(self):
+        walls = self._room_walls()
+        for size in ((960, 540), (1280, 800)):
+            with self.subTest(view=size):
+                values, edges = self._raw_wall_3d(walls, size)
+                raw, single, sparse, cropped = (sum(column) / len(values) for column in zip(*values))
+                projected = sum(self._room_view(walls, size, 30)) / 2
+                self.assertGreater(raw, 0)
+                self.assertLess(raw, 0.02)
+                self.assertGreater(projected, raw)
+                # Remove the adjoining wall or every other row. Both physical
+                # openings must be detectable before trusting the closed fixture.
+                self.assertGreater(single, 0.02)
+                self.assertGreater(sparse, 0.02)
+                # A cut by centre alone discards contributions from beyond the
+                # screen even when the frame average hides the loss.
+                self.assertGreater(cropped, raw)
+                self.assertLess(max(v[0] for v in edges), 0.02)
+                self.assertGreater(max(v[3] for v in edges), 0.02)
+
+    def test_fixed_eye_reproduces_the_30_degree_gap(self):
+        """Negative control for #1554: a passing periodic cell misses the leak on the near side of the image."""
+        walls = self._room_walls()
+        for size in ((960, 540), (1280, 800)):
+            for yaw in (0, 7, 12, 15, 30):
+                with self.subTest(view=size, yaw=yaw):
+                    left, right = self._room_view(walls, size, yaw)
+                    mean = (left + right) / 2
+                    self.assertLess(left, 0.02)
+                    if yaw == 30:
+                        # Characterize the observed failure. Revisit this negative control
+                        # with fresh GPU captures when the projection changes.
+                        self.assertLess(self._periodic_cell(size, 0.3, yaw=yaw), 0.02)
+                        self.assertGreater(mean, 0.02)
+                    else:
+                        self.assertLess(mean, 0.02)
+
+    def test_tangent_correction_alone_does_not_close_the_near_side(self):
+        # The centre ray is unchanged. For a 45-degree plane the second ray
+        # meets the plane at half the depth, halving both Gaussian offsets.
+        normal = glsl.Vec((-1, 0, 1))
+        self.assertEqual(self._optimistic_ray_gain(normal, 0, 0.3, 0), 1.0)
+        self.assertEqual(self._optimistic_ray_gain(normal, 0, 0.3, 1), 2.0)
+        self.assertEqual(self._optimistic_ray_gain(normal, 0, 0.3, -1), 1.0)
+        walls = self._room_walls()
+        for size in ((960, 540), (1280, 800)):
+            with self.subTest(view=size):
+                _, baseline_right = self._room_view(walls, size, 30)
+                # Give both projections identical optimistic clearance, so a
+                # benefit from clearance alone cannot pass as a ray correction.
+                _, affine_right = self._room_view(walls, size, 30, diagnostic="affine")
+                left, right = self._room_view(walls, size, 30, diagnostic="tangent")
+                self.assertLess(affine_right, baseline_right)
+                self.assertLess(right, affine_right)
+                self.assertLess(left, 0.02)
+                self.assertGreater((left + right) / 2, 0.02)
+
+    def test_local_sheet_preserves_the_front_and_closes_the_oblique_view(self):
+        walls = self._room_walls()
+        rows = set(sorted({row[0][1] for row in walls})[::2])
+        sparse = [row for row in walls if row[0][1] in rows]
+        for size in ((960, 540), (1280, 800)):
+            self.assertEqual(self._room_view(walls, size, 0), self._room_view(walls, size, 0, local=True))
+            for yaw in (7, 12, 15, 30, 35, 40, 45, 46, 50, -30):
+                with self.subTest(view=size, yaw=yaw):
+                    left, right = self._room_view(walls, size, yaw, local=True)
+                    self.assertLess((left + right) / 2, 0.02)
+            self.assertLess(sum(self._room_view(walls, size, 45, local=True)), sum(self._room_view(walls, size, 45)))
+            for yaw in (30, 35, 45, 46, 50, -30):
+                with self.subTest(sparse=size, yaw=yaw):
+                    self.assertGreater(sum(self._room_view(sparse, size, yaw, local=True)) / 2, 0.02)
+
+    def test_negative_yaw_near_half_contribution(self):
+        # The two-wall model omits the -Z wall and the floor. At these
+        # angles the right half looks beyond the model. The left half sees
+        # the near wall. Its contribution alone used to exceed the budget
+        # for the entire frame. This is a necessary condition only.
+        walls = self._room_walls()
+        rows = set(sorted({row[0][1] for row in walls})[::2])
+        sparse = [row for row in walls if row[0][1] in rows]
+        for size in ((960, 540), (1280, 800)):
+            for yaw in (-40, -45, -46, -50):
+                with self.subTest(view=size, yaw=yaw):
+                    left, _ = self._room_view(walls, size, yaw, local=True)
+                    sparse_left, _ = self._room_view(sparse, size, yaw, local=True)
+                    self.assertLess(left / 2, 0.02)
+                    self.assertGreater(sparse_left / 2, 0.02)
+
+    def test_sheet_secant_is_bounded_by_receding_and_centre_derivatives(self):
+        depth, sigma = 0.30, 0.06
+        reach = self.support * sigma
+        for correction in (0, 0.5, 1):
+            receding = correction * (1 - (depth / (depth + 0.5 * reach)) ** 2)
+            fractions = [self.secant(depth, sigma, correction, depth - reach * step / 10)
+                         for step in range(-1, 12)]
+            self.assertAlmostEqual(fractions[0], receding)
+            self.assertAlmostEqual(fractions[1], receding)
+            self.assertAlmostEqual(fractions[6], correction * (1 - (depth / (depth + 0.25 * reach)) ** 2))
+            self.assertAlmostEqual(fractions[-1], 0)
+            self.assertTrue(all(0 <= b <= a < 1 for a, b in zip(fractions, fractions[1:])))
+
+    def test_centre_stays_fixed_when_both_transverse_edges_clip_equally(self):
+        for span in (-0.12, 0, 0.12):
+            self.assertEqual(self.cross_shift(0, 0.03, span), 0)
+            for x in (0.01, 0.03, 0.09, 0.15, 0.4):
+                shift = self.cross_shift(x, 0.03, span)
+                self.assertAlmostEqual(shift, -self.cross_shift(-x, 0.03, span))
+                self.assertAlmostEqual(shift, -self.cross_shift(x, 0.03, -span))
+                self.assertTrue(-x <= shift * span <= 0)
+        self.assertAlmostEqual(self.cross_shift(0.3, 0.3, 0.12), -0.25)
+        self.assertEqual(self.cross_shift(0.1, 0.3, 0.12), 0)
+
+    def test_local_sheet_entry_does_not_jump_at_trace_or_minor_radius(self):
+        # Centre on the right edge, n=(-.5, 0, sqrt(.75)), T=(sqrt(.75), 0, .5).
+        # The visible slab clears near=.05 although the full support does not.
+        depth, nz = 0.055, math.sqrt(0.75)
+        slope = math.tan(math.radians(37.5)) * 16 / 9
+        f = 480 / slope
+        threshold = 8 * 16 / self.support
+        for thin, tangent, tiny in ((0.0002, 0.0035, 0), (0.00001, 0.0054, 0), (0.00001, 0.0054, 3)):
+            with self.subTest(tangent=tangent, tiny=tiny):
+                gradient = (nz + 0.5 * slope) * tangent
+                sx = f / depth * math.hypot(gradient, (nz * slope - 0.5) * thin)
+                # Vary only the vertical scale. Include the 0.3 px² dilation
+                # on each axis in the trace, never in the raw minor radius.
+                sy = math.sqrt(threshold ** 2 - sx ** 2 - 0.6) if sx < threshold else max(1, tiny)
+                offset = -self.side_shift(0, glsl.Vec((gradient, 0))).x
+                self.assertAlmostEqual(offset, 0.25)
+                dz = 0.5 * tangent * offset
+                fade = self.edge(depth, depth + dz, 100, max(thin, depth / f), -nz - 0.5 * slope)
+                self.assertEqual(fade, 1.0)
+
+                def shift_px(weight):
+                    move = self.anchor(offset, weight * fade).x
+                    return 480 - f * (depth * slope - nz * tangent * offset * move) / (depth + dz * move)
+
+                self.assertGreater(shift_px(1), 8)  # Previous hard switch.
+                for delta in (-1e-4, 0, 1e-4):
+                    minor = sy + delta
+                    trace = sx ** 2 + minor ** 2 + 0.6
+                    weight = self.entry(trace, minor, tiny, 0.3)
+                    self.assertLess(abs(shift_px(weight)), 1e-6)
+                    if delta > 0:
+                        scale = glsl.Vec((thin, minor * depth / f, tangent))
+                        facing = nz + 0.5 * slope
+                        self.assertEqual(self.visible(scale, trace, depth - 0.05, 0.05,
+                                                      depth * facing, thin, facing), 1.0)
+                        self.assertGreater(weight, 0)
+                self.assertEqual(self.entry(sx ** 2 + 40 ** 2 + 0.6, min(sx, 40), tiny, 0.3), 1)
+        for delta in (-1e-4, 0, 1e-4):
+            self.assertLess(self.entry((10000 + delta) ** 2, 40, 0, 0.3), 1e-8)
+
+    def test_primary_anisotropic_shift_can_already_clear_both_sides(self):
+        # N=(-.5, 0, sqrt(.75)), 10:1 tangent scales. At the primary
+        # proposal the transverse one-sigma core fits entirely on screen.
+        f = 270 / math.tan(math.radians(37.5))
+        rx, ry, depth = 480 / f, 270 / f, 0.175
+        u = glsl.Vec((0.612372, 0.707107, 0.353553)) * 0.20
+        v = glsl.Vec((-0.612372, 0.707107, -0.353553)) * 0.02
+        move = self.side_shift(0.20, glsl.Vec((u.x + rx * u.z, v.x + rx * v.z)))
+        tangent = u * move.x + v * move.y
+        lateral = glsl.Vec((v.z, -u.z)) / math.hypot(u.z, v.z)
+        span = u * lateral.x + v * lateral.y
+        self.assertAlmostEqual(math.hypot(*move.c), 0.91106, delta=1e-5)
+        self.assertAlmostEqual(tangent.z, -0.06474, delta=1e-5)
+        self.assertAlmostEqual(0.10 + tangent.y + ry * tangent.z, -0.07660, delta=1e-5)
+        # Re-evaluating the original Y overshoot loses the entire anchor.
+        old = self.cross_shift(ry * depth + 0.10, ry * depth, span.y)
+        old_offset = math.hypot(*(move + lateral * old).c)
+        self.assertGreater(old_offset, self.support)
+        self.assertEqual(self.anchor(old_offset, 1).x, 0)
+        # Updating only the centre or only the extent still clips the core.
+        self.assertNotEqual(self.cross_shift(ry * depth + 0.10 + tangent.y, ry * depth, span.y), 0)
+        self.assertNotEqual(self.cross_shift(ry * depth + 0.10, ry * (depth - tangent.z), span.y), 0)
+        for cy in (0, -0.25):
+            principal = glsl.Vec((0, cy))
+            point = glsl.Vec((rx * depth + 0.20, (ry + cy) * depth + 0.10, -depth))
+            cross = self.cross_residual(point, tangent, principal, glsl.Vec((rx, ry)),
+                                        glsl.Vec((span.x, span.y)), glsl.Vec((1, 0)))
+            self.assertEqual(cross, 0)
+            offset = math.hypot(*(move + lateral * cross).c)
+            self.assertEqual(self.anchor(offset, 1).x, 1)
+
+        # Put the proposal exactly on the upper edge of an off-axis view.
+        # The mean overflow is a quarter sigma. Ignoring the principal
+        # point would put the same proposal more than two sigmas outside.
+        cy = 0.25
+        edge_y = (ry + cy) * (depth - tangent.z)
+        point = glsl.Vec((rx * depth + 0.20, edge_y - tangent.y, -depth))
+        args = (glsl.Vec((rx, ry)), glsl.Vec((span.x, span.y)), glsl.Vec((1, 0)))
+        self.assertAlmostEqual(self.cross_residual(point, tangent, glsl.Vec((0, cy)), *args), 0.25)
+        self.assertGreater(self.cross_residual(point, tangent, glsl.Vec((0, 0)), *args), 2)
+
+    def test_anisotropic_corner_shift_cannot_exit_a_second_side(self):
+        # N=(-.6,-.2,sqrt(.6)), with a long U axis nearly parallel to
+        # the screen. The unconstrained shift improves X but violates Y.
+        view = glsl.Vec((960, 540))
+        f = 270 / math.tan(math.radians(37.5))
+        rx, ry, depth = 480 / f, 270 / f, 0.175
+        u = glsl.Vec((0.316228, -0.948683, 0)) * 0.20
+        v = glsl.Vec((0.734847, 0.244949, 0.632456)) * 0.04
+        dx = self.side_shift(0, glsl.Vec((u.x + rx * u.z, v.x + rx * v.z)))
+        dy = self.side_shift(0, glsl.Vec((u.y + ry * u.z, v.y + ry * v.z)))
+        move = dx * 0.9 + dy * 0.1
+        tangent = u * move.x + v * move.y
+        tx = f * (tangent.x + rx * tangent.z) / (depth - tangent.z)
+        ty = f * (tangent.y + ry * tangent.z) / (depth - tangent.z)
+        self.assertAlmostEqual(tx, -37.14, delta=0.01)
+        self.assertAlmostEqual(ty, 40.38, delta=0.01)
+        # Here U is the tangent of constant depth. The secondary move
+        # may change both pixel coordinates but must preserve depth and
+        # count against the same support and peak-opacity bounds.
+        cross = self.cross_residual(glsl.Vec((rx * depth, ry * depth, -depth)), tangent,
+                                    glsl.Vec((0, 0)), glsl.Vec((rx, ry)), glsl.Vec((u.x, u.y)), glsl.Vec((0.9, 0.1)))
+        adjusted = tangent + u * cross
+        self.assertEqual(tangent.z, adjusted.z)
+        self.assertLess(adjusted.x + rx * adjusted.z, 0)
+        self.assertLess(adjusted.y + ry * adjusted.z, 0)
+        offset = math.hypot(move.x + cross, move.y)
+        advance, shrink, gain = self.anchor(offset, 1).c
+        self.assertAlmostEqual(advance * offset + shrink * self.support, self.support)
+        self.assertAlmostEqual(gain, math.exp(-0.5 * (advance * offset) ** 2))
+        raw = f * 0.20 / depth  # U alone exceeds half the viewport height.
+        self.assertEqual(self.local_weight(raw, 540, math.hypot(tx, ty), 0.3), 1)
+        for sx, sy in itertools.product((-1, 1), repeat=2):
+            screen = glsl.Vec((480 + sx * 480, 270 + sy * 270))
+            rejected = self.view_weight(screen, view, glsl.Vec((sx * tx, sy * ty)), 0.3)
+            self.assertEqual(rejected, 0)
+            self.assertEqual(self.local_weight(raw, 540, rejected * math.hypot(tx, ty), 0.3), 0)
+            self.assertEqual(self.view_weight(screen, view, glsl.Vec((sx * tx, -sy * ty)), 0.3), 1)
+        # With one side already crossed, moving inwards is fine, even if
+        # still outside. Approach the other side from either direction.
+        screen = glsl.Vec((990, 530))
+        self.assertEqual(self.view_weight(screen, view, glsl.Vec((-5, 5)), 0.3), 1)
+        self.assertEqual(self.view_weight(screen, view, glsl.Vec((5, 5)), 0.3), 0)
+        for delta in (-1e-5, 0, 1e-5):
+            self.assertLess(self.view_weight(screen, view, glsl.Vec((-5, 10 + delta)), 0.3), 1e-8)
+            self.assertLess(self.view_weight(screen, view, glsl.Vec((delta, 5)), 0.3), 1e-8)
+
+    def test_frustum_side_shift_blends_across_the_clipped_core(self):
+        # Distance and gradient are in metres. The shift is in tangent
+        # sigma units, normal to the side plane in that coordinate system.
+        gradient = glsl.Vec((0.3, 0.4))
+        for d, overflow in ((-2, 0), (-1, 0), (-0.5, 0.0625), (0, 0.25), (1, 1), (2, 2)):
+            shift = self.side_shift(0.5 * d, gradient)
+            self.assertAlmostEqual(shift.x, -0.6 * overflow)
+            self.assertAlmostEqual(shift.y, -0.8 * overflow)
+        self.assertEqual(self.side_shift(1, glsl.Vec((0, 0))).c, glsl.Vec((0, 0)).c)
+        for d, slope in ((-1, 0), (0, 0.5), (1, 1)):
+            for step in (1e-5, -1e-5):
+                centre = self.side_shift(0.5 * d, gradient)
+                shifted = self.side_shift(0.5 * (d + step), gradient)
+                self.assertAlmostEqual((shifted.x - centre.x) / step, -0.6 * slope, delta=1e-5)
+                self.assertAlmostEqual((shifted.y - centre.y) / step, -0.8 * slope, delta=1e-5)
+        for d in (self.support - 1e-5, self.support, self.support + 1e-5, 12):
+            offset = math.hypot(*self.side_shift(0.5 * d, gradient).c)
+            self.assertLess(self.anchor(offset, 1).x * offset, 1e-8)
+
+    def test_local_sheet_support_and_anchor(self):
+        axes = glsl.Vec((0.008, 0.12, 0.12))
+        self.assertEqual(self.visible(axes, 80000, 0.18, 0.06, 0.3, 0.008, 1.5), 1.0)
+        self.assertEqual(self.visible(axes, 80000, 0.18, 0.06, 0.1, 0.008, 1.5), 0.0)
+        self.assertEqual(self.visible(axes, 80000, 0.04, 0.06, 0.3, 0.008, 1.5), 0.0)
+        self.assertEqual(self.visible(glsl.Vec((0.08, 0.12, 0.12)), 80000, 1, 0.06, 1, 0.08, 1), 0.0)
+        for offset in (0, 0.25, 1.0, 1.5, 2.0, self.support):
+            for correction in (0.0, 0.5, 1.0):
+                move, shrink, gain = self.anchor(offset, correction).c
+                self.assertTrue(0 <= move <= 1 and 0 < shrink <= 1)
+                self.assertAlmostEqual(move * offset + shrink * self.support, self.support)
+                self.assertAlmostEqual(gain, math.exp(-0.5 * (move * offset) ** 2))
+                self.assertTrue(0 <= self.secant(0.24, 0.06, correction, 0.24) < 1)
+
+    def test_local_anchor_has_no_lateral_jump_at_equal_depth(self):
+        # Only the top edge clips. A 116 mm offset survives at equal depth.
+        # Check both signs and the exactly vertical plane with FP32 inputs.
+        edge_y = math.tan(math.radians(37.5))
+        for ny in (-1e-5, 0.0, 1e-5):
+            nz = _f32(math.sqrt(0.75))
+            plane = _f32(-0.5 * 0.12 + ny * 0.30 - nz * 0.24)
+            facing = _f32(-0.5 * 0.5 + ny * edge_y - nz)
+            edge_depth = _f32(plane / facing)
+            offset = math.hypot(edge_y * edge_depth - 0.30, edge_depth - 0.24, edge_depth * 0.5 - 0.12)
+            self.assertGreater(offset, 0.11)
+            fade = self.edge(_f32(0.24), edge_depth, 100, 0.008, facing)
+            move, shrink, gain = self.anchor(offset / 0.12, fade).c
+            self.assertLess(move * offset, 1e-6)
+            self.assertAlmostEqual(shrink, 1.0, delta=1e-6)
+            self.assertAlmostEqual(gain, 1.0, delta=1e-6)
+        for delta in (-1e-7, 0.0, 1e-7):
+            self.assertLess(self.edge(0.24, 0.24 + delta, 1, 0.008, 1), 1e-8)
+            self.assertLess(self.edge(0.24, 1.0 + delta, 1, 0.008, 1), 1e-8)
+            self.assertLess(self.anchor(self.support + delta, 1).x, 1e-8)
+        self.assertEqual(self.edge(0.24, 0.3, 1, 0.008, -1), 1.0)
+        self.assertEqual(self.edge(0.24, 0.3, 1, 0.008, 1e-6), 0.0)
+
+    def test_local_contraction_cannot_rescue_an_unshifted_giant(self):
+        # P=(.245, 0, -.235), normal=(-.5, 0, sqrt(.75)), 17 cm tangent.
+        # The tangent alone projects to more than half the viewport height.
+        f = 540 / (2 * math.tan(math.radians(37.5)))
+        sigma = 0.17 * f / 0.235 * (math.sqrt(0.75) + 0.5 * 0.245 / 0.235)
+        self.assertGreater(sigma, 270)
+        self.assertEqual(self.local_weight(sigma, 540, 0, 0.3), 0.0)
+        self.assertLess(self.local_weight(sigma, 540, 1e-5, 0.3), 1e-8)
+        self.assertEqual(self.local_weight(140, 540, 0, 0.3), 1.0)
+        self.assertEqual(self.local_weight(sigma, 540, 10, 0.3), 1.0)
+
+    def test_grazing_on_the_actual_camera_ray(self):
+        # Even with ample near clearance, turning edge-on must restore the
+        # volume guards. A tilted normal can be grazing only off-centre.
+        normal = glsl.Vec((1, 0, 1))
+        self.assertEqual(self.incidence(normal, glsl.Vec((0, 0, -2))), 1.0)
+        self.assertEqual(self.incidence(normal, glsl.Vec((2, 0, -2))), 0.0)
+        self.assertEqual(self.incidence(normal, glsl.Vec((1.5, 0, -2))), 0.0)
+        self.assertTrue(0 < self.incidence(normal, glsl.Vec((1, 0, -2))) < 1)
+        self.assertEqual(self.incidence(normal, glsl.Vec((-2, 0, -2))), 1.0)
+
+    def test_volumes_grazing_sheets_and_lens_guards(self):
+        view = glsl.Vec((960.0, 540.0))
+        flat = glsl.Vec((0.12, 0.008, 0.12))
+        self.assertEqual(self.depth(flat, 0.008 ** 2, 0.24, 40000.0), 1.0)
+        self.assertEqual(self.depth(flat, 0.008 ** 2, 0.0, 40000.0), 0.0)
+        self.assertEqual(self.depth(flat, 0.008 ** 2, 0.24, 10.0), 0.0)
+        # World-space thickness alone is not enough: turn the same sheet edge-on.
+        for scale, z, gap in ((flat, 0.12, 0.24), (flat, 0.008, 0.04),
+                              (glsl.Vec((0.01, 0.01, 0.01)), 0.01, 0.24)):
+            weight = self.depth(scale, z ** 2, gap, 80000.0)
+            self.assertEqual(weight, 0.0)
+            e = self.eigen(((40000.0, 0.0), (0.0, 40000.0)), weight, view)
+            self.assertEqual((e.radius0, e.radius1, e.sheet_weight), (100.0, 100.0, 0.0))
+            fades = self.fades(e, 330.0, 550.0, 3.3, 1100.0, 0.002)
+            self.assertLess(fades.x, 0.95)
+            self.assertLess(fades.y, 0.9)
+        # A giant projection, an extreme aspect and an old near-lens reject.
+        for sx, sy, size in ((270, 270, view), (200, 30, view), (110, 110, glsl.Vec((480, 270)))):
+            e = self.eigen(((sx * sx, 0.0), (0.0, sy * sy)), 1.0, size)
+            self.assertEqual((e.radius0, e.sheet_weight), (100.0, 0.0))
+        self.assertLessEqual(self.fades(e, 330.0, 320.0, 3.3, 550.0, 0.002).y, 0.02)
+        self.assertEqual(self.eigen(((1e9, 0), (0, 1e9)), 1.0, view).radius0, 0.0)
+        high_res = self.eigen(((1e6, 0), (0, 1e6)), 1.0, glsl.Vec((7680, 4320)))
+        self.assertLessEqual(max(high_res.radius0, high_res.radius1), 512.0)
+
+    def test_depth_transition_and_vertical_major_axis(self):
+        view = glsl.Vec((1920.0, 1080.0))
+        weights = [self.depth(glsl.Vec((0.12, 0.12, 0.008)), 0.008 ** 2, i / 1000, 40000.0) for i in range(64, 129)]
+        self.assertEqual((weights[0], weights[-1]), (0.0, 1.0))
+        self.assertTrue(all(0 <= b - a < 0.05 for a, b in zip(weights, weights[1:])))
+        radii = [self.eigen(((40000.0, 0.0), (0.0, 40000.0)), w, view).radius0 for w in weights]
+        self.assertEqual((radii[0], radii[-1]), (100.0, 200.0))
+        self.assertTrue(all(0 <= b - a < 7.5 for a, b in zip(radii, radii[1:])))
+        e = self.eigen(((120.0 ** 2, 0.0), (0.0, 160.0 ** 2)), 1.0, view)
+        self.assertEqual((e.radius0, abs(e.axis0.y), e.radius1), (160.0, 1.0, 120.0))
+
+    def test_capped_vertical_conic_is_continuous_across_zero_weight(self):
+        # Reconstruct the capped covariance as tile_binning does. A wrong
+        # eigenvector can exchange the two screen widths without changing radii.
+        view = glsl.Vec((1920.0, 1080.0))
+        scale = glsl.Vec((0.12, 0.12, 0.008))
+        weights = [self.depth(scale, 0.008 ** 2, gap, 29200.0) for gap in (0.0635, 0.064, 0.0645)]
+        self.assertEqual(weights[:2], [0.0, 0.0])
+        self.assertTrue(0 < weights[-1] < 0.002)
+        for cross in (0.0, -0.0001, 0.0001):
+            for weight in weights:
+                with self.subTest(cross=cross, depth=weight):
+                    e = self.eigen(((3600.0, cross), (cross, 25600.0)), weight, view)
+                    sx = math.hypot(e.radius0 * e.axis0.x, e.radius1 * e.axis1.x)
+                    sy = math.hypot(e.radius0 * e.axis0.y, e.radius1 * e.axis1.y)
+                    self.assertAlmostEqual(sx, 60.0, delta=0.001)
+                    self.assertAlmostEqual(sy, 100.0, delta=0.16)
+                    xy = e.radius0 ** 2 * e.axis0.x * e.axis0.y + e.radius1 ** 2 * e.axis1.x * e.axis1.y
+                    expected = cross * (e.radius0 ** 2 - e.radius1 ** 2) / math.hypot(22000, 2 * cross)
+                    self.assertAlmostEqual(xy, expected, delta=1e-9)
+
+    def test_tile_membership_uses_the_cross_term_the_raster_reads(self):
+        src = self.shader
+        start = src.index("// Pass 1: count overlaps")
+        store = src.index("gs_store_binning_footprint(global_idx, screen_pos, conic,", start)
+        # Both passes walk the tiles in one function (#2011), which tests the conic it is handed.
+        self.assertIn("gs_walk_tiles(screen_pos, conic,", src[store:])
+        walk = src[src.index("uint gs_walk_tiles(vec2 center, vec3 conic,"):src.index("void main() {")]
+        self.assertIn("gs_tile_intersects_projected_ellipse(center, conic,", walk)
+        self.assertEqual(src.count("gs_tile_intersects_projected_ellipse("), 2)  # its definition and that walk
+        load = src.index("gs_load_binning_footprint(global_idx, fp_center, fp_conic,", store)
+        pack = src.index("gs_pack_projected_gaussian(payload,", load)
+        self.assertIn("conic = fp_conic;", src[load:pack])
+        self.assertIn("gs_walk_tiles(fp_center, fp_conic,", src[pack:])
+        code = TILE_PROJECTION_COMMON.read_text(encoding="utf-8") + "\n"
+        code += src[src.index("float gs_conic_quadratic("):src.index("// Debug counter macros")]
+        code += "vec3 count_conic(vec3 conic) {\n" + src[start:store] + "return conic; }"
+        # A 512 px major sigma at 45 degrees. The FP32 ellipse misses tile
+        # (200,125) but nearest-half rounding brings the first pixel inside.
+        raw = glsl.Vec([_f32(v * 2 ** -24) for v in (127.6, -63.6, 127.6)])
+        centre = glsl.Vec([1994.0, 794.0])
+        sigma2 = 2 * math.log(1 / self.cutoff)
+        for layout, defines, _ in PAYLOAD_LAYOUTS:
+            for mode in ("rte", "rtz"):
+                with self.subTest(layout=layout, rounding=mode):
+                    program = glsl.GlslProgram(code, dict(defines, TILE_SIZE="16"), half_rounding=mode)
+                    payload = program.struct("ProjectedGaussian")()
+                    v2, v3 = program.namespace["vec2"], program.namespace["vec3"]
+                    program.fn("gs_pack_projected_gaussian")(payload, centre, 0.3, 1.0, v3(1), v3(0, 0, 1),
+                                                              raw, glsl.U32(42), v2(0))
+                    raster = program.fn("gs_unpack_projected_gaussian")(payload, None, None, None, None, None, None)[5]
+                    pixel = program.fn("gs_conic_quadratic")(v2(1206.5), raster)
+                    intersects = program.fn("gs_tile_intersects_projected_ellipse")
+                    self.assertFalse(intersects(centre, raw, sigma2, 200, 125))
+                    self.assertEqual(pixel < sigma2, layout == "packed" and mode == "rte")
+                    counted = program.fn("count_conic")(raw)
+                    self.assertEqual(intersects(centre, counted, sigma2, 200, 125), pixel < sigma2)
+                    self.assertEqual(counted.c, raster.c)
+
+
+class LargeSplatListNumerics(unittest.TestCase):
+    """#2011: the shader's own list functions, run by interleaved threads that take turns at every atomic."""
+
+    @classmethod
+    def setUpClass(cls):
+        source = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        start = source.index("uvec2 gs_large_splat_grid(")
+        code = source[start:source.index("\n}\n", source.index("bool gs_list_large_splat(", start)) + 3]
+        code = re.sub(r"(atomic\w+)\(large_splats\.(\w+)(?:\[0\])?, ", r"\1_\2(", code)
+        cls.code = code + "#endif\n"
+        cls.defines = dict(re.findall(r"^#define (GS_LARGE_SPLAT_\w+) (.+?)(?: //.*)?$", source, re.M))
+
+    def _run(self, boxes, entry_capacity, block_capacity, seed, code=None):
+        """boxes: (min x, min y, max x, max y). Returns the list and every splat's (listed, entry)."""
+        program = glsl.GlslProgram(code or self.code, self.defines | {"GS_TILE_GLOBAL_SORT_COUNT_PASS": "1"})
+        u32, ivec2 = glsl.U32, program.namespace["ivec2"]
+        # Exactly as long as its capacity, as the host creates it: any access beyond it raises.
+        large = SimpleNamespace(groups=[u32(0), u32(1), u32(1)], used=u32(0), entry_count=u32(0), block_count=u32(0),
+                entry_capacity=u32(entry_capacity), block_capacity=u32(block_capacity),
+                entries=[SimpleNamespace(block_start=u32(0), footprint=[u32(0)] * 9) for _ in range(entry_capacity)])
+        turns = [threading.Semaphore(0) for _ in boxes]
+        waiting, back = {}, threading.Semaphore(0)
+        local = threading.local()
+
+        def turn():
+            waiting[local.index] = True
+            back.release()
+            turns[local.index].acquire()
+
+        def add(name):
+            def atomic(value):
+                turn()
+                old = getattr(large, name)
+                setattr(large, name, old + value)
+                return old
+            return atomic
+
+        def highest(value):
+            turn()
+            large.groups[0] = max(large.groups[0], value)
+
+        program.namespace.update(large_splats=large, atomicMax_groups=highest, gl_WorkGroupSize=program.namespace["uvec3"](256, 1, 1),
+                projection_buffer=SimpleNamespace(projected_gaussians=[SimpleNamespace(data=[u32(i)] * 9) for i in range(len(boxes))]),
+                **{"atomicAdd_" + name: add(name) for name in ("entry_count", "block_count", "used")})
+        listed = [None] * len(boxes)
+
+        def invocation(index):
+            local.index = index
+            turn()
+            x0, y0, x1, y1 = boxes[index]
+            try:
+                listed[index] = program.fn("gs_list_large_splat")(u32(index), u32(0), u32(0), ivec2(x0, y0), ivec2(x1, y1), u32(0))
+            except Exception as error:  # reported by the assertions; the other threads must go on
+                listed[index] = error
+            back.release()
+
+        threads = [threading.Thread(target=invocation, args=(i,), daemon=True) for i in range(len(boxes))]
+        for thread in threads:
+            thread.start()
+        for _ in threads:
+            back.acquire()
+        order = random.Random(seed)
+        while waiting:
+            index = order.choice(sorted(waiting))
+            del waiting[index]
+            turns[index].release()
+            back.acquire()
+        return program, large, listed
+
+    def _problems(self, boxes, entry_capacity, block_capacity, seed, code=None):
+        """What is wrong with the list: gaps, lost or doubled tiles, entries the search misses."""
+        program, large, listed = self._run(boxes, entry_capacity, block_capacity, seed, code)
+        failed = [x for x in listed if not isinstance(x, tuple)]
+        if failed:
+            return [repr(failed[0])], listed
+        bits = int(self.defines["GS_LARGE_SPLAT_BLOCK_BITS"])
+        count, blocks = int(large.used) >> bits, int(large.used) & ((1 << bits) - 1)
+        inside = {int(entry): i for i, (ok, entry) in enumerate(listed) if ok}
+        problems = []
+        if sorted(inside) != list(range(count)) or count > entry_capacity or blocks > block_capacity:
+            return [f"entries {sorted(inside)} of {count}, blocks {blocks}"], listed
+        if int(large.groups[0]) != (blocks + 255) // 256:
+            problems.append("groups")
+        seen = {i: [] for i in inside.values()}
+        for block in range(blocks):
+            entry = int(program.fn("gs_find_large_splat")(glsl.U32(block), glsl.U32(count)))
+            splat = inside[entry]
+            x0, y0, x1, y1 = boxes[splat]
+            grid = program.fn("gs_large_splat_grid")(program.namespace["ivec2"](x0, y0), program.namespace["ivec2"](x1, y1))
+            at = block - int(large.entries[entry].block_start)
+            if int(large.entries[entry].global_idx) != splat or not 0 <= at < int(grid.x) * int(grid.y):
+                return problems + [f"block {block} went to entry {entry}"], listed
+            left, top = x0 + at % int(grid.x) * 8, y0 + at // int(grid.x) * 8
+            seen[splat] += [(x, y) for y in range(top, min(top + 7, y1) + 1) for x in range(left, min(left + 7, x1) + 1)]
+        for splat, tiles in seen.items():
+            x0, y0, x1, y1 = boxes[splat]
+            if sorted(tiles) != [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]:
+                problems.append(f"tiles of splat {splat}")
+        return problems, listed
+
+    def test_every_tile_of_a_listed_splat_has_one_block_in_any_order(self):
+        order = random.Random(2011)
+        boxes = [(x, y, x + order.randrange(9, 60), y + order.randrange(9, 60)) for x, y in ((order.randrange(40), order.randrange(40)) for _ in range(24))]
+        for seed in range(6):
+            for entries, blocks in ((4096, 262144), (5, 262144), (4096, 90), (0, 262144)):
+                with self.subTest(seed=seed, entries=entries, blocks=blocks):
+                    problems, listed = self._problems(boxes, entries, blocks, seed)
+                    self.assertEqual(problems, [])
+                    count = sum(ok for ok, _ in listed)
+                    large = sum((x1 - x0 + 1) * (y1 - y0 + 1) > 256 for x0, y0, x1, y1 in boxes)
+                    self.assertGreater(large, 5)
+                    if (entries, blocks) == (4096, 262144):
+                        self.assertEqual(count, large)
+                    elif entries == 5:
+                        self.assertEqual(count, 5)
+                    else:
+                        self.assertLess(count, large)
+
+    def test_an_8k_screen_full_of_splats_cannot_run_the_counter_over(self):
+        # 480 x 270 tiles are 2,040 blocks a splat. 128 fit into 262,144 blocks; 300 would need more than the 19 bits hold.
+        screen = (0, 0, 479, 269)
+        _, large, listed = self._run([screen] * 300, 4096, 262144, 1)
+        self.assertEqual(sum(ok for ok, _ in listed), 128)
+        self.assertEqual(int(large.used), (128 << 19) + 128 * 2040)
+        self.assertEqual(int(large.groups[0]), 1020)
+
+    def test_a_list_without_entries_is_never_written(self):
+        # A grid of 256 tiles or fewer has the header alone. Not even a splat over all tiles of an 8K screen may reach an entry.
+        boxes = [(0, 0, 479, 269)] * 8 + [(0, 0, 15, 15), (0, 0, 16, 15)]
+        problems, listed = self._problems(boxes, 0, 262144, 1)
+        self.assertEqual((problems, [ok for ok, _ in listed]), ([], [False] * 10))
+        _, large, _ = self._run(boxes, 0, 262144, 1)
+        self.assertEqual([int(x) for x in (large.groups[0], large.used, large.entry_count, large.block_count)], [0] * 4)
+        check = "if (large_splats.entry_count >= entry_capacity || "
+        for code in (self.code.replace(check, "if (").replace("if (atomicAdd_entry_count(1u) >= entry_capacity) {", "if (false) {"),
+                     self.code.replace("min(large_splats.entry_capacity, uint(GS_LARGE_SPLAT_ENTRIES))", "uint(GS_LARGE_SPLAT_ENTRIES)")):
+            self.assertNotEqual(code, self.code)
+            self.assertIn("IndexError", self._problems(boxes, 0, 262144, 1, code)[0][0])
+
+    def test_emit_writes_only_entries_the_list_has(self):
+        source = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        start = source.index("        uint entry = count_decision - GS_BINNING_LARGE_SPLAT;")
+        body = source[start:source.index("    } else {", start)]
+        guard = "if (entry < large_splats.entry_capacity) {"
+        self.assertEqual(body.count(guard), 1)
+
+        def emit(code, capacity, decision):
+            program = glsl.GlslProgram("void emit_entry(uint count_decision, float linear_depth, uint sort_tie, uint level_slot) {\n" + code + "}\n",
+                    self.defines | {"GS_BINNING_LARGE_SPLAT": "3u"})
+            u32 = glsl.U32
+            entries = [SimpleNamespace(block_start=u32(7), sort_tie=u32(0)) for _ in range(capacity)]
+            program.namespace["large_splats"] = SimpleNamespace(entry_capacity=u32(capacity), entries=entries)
+            program.fn("emit_entry")(u32(decision), 1.5, u32(42), u32(1))
+            return [i for i, entry in enumerate(entries) if int(entry.sort_tie) == 42 and int(entry.block_start) == 0x80000007]
+
+        self.assertEqual([emit(body, 4, 3 + i) for i in range(5)], [[0], [1], [2], [3], []])
+        for decision in (3, 4, 4098, 0xFFFFFFFF):
+            self.assertEqual(emit(body, 0, decision), [])
+        with self.assertRaises(IndexError):
+            emit(body.replace(guard, "if (true) {"), 0, 3)
+
+    def _missed(self, code):
+        """Blocks of a full list, written by EMIT, that the search gives to the wrong entry: the first and last of every 5th."""
+        program = glsl.GlslProgram(code, self.defines | {"GS_TILE_GLOBAL_SORT_COUNT_PASS": "1"})
+        cells, emitted = int(self.defines["GS_LARGE_SPLAT_ENTRIES"]), int(self.defines["GS_LARGE_SPLAT_EMITTED"].rstrip("u"), 16)
+        order = random.Random(4096)
+        starts = [0]
+        for _ in range(cells):
+            starts.append(starts[-1] + order.randrange(1, 64))
+        program.namespace["large_splats"] = SimpleNamespace(entries=[SimpleNamespace(block_start=glsl.U32(x | emitted)) for x in starts[:-1]])
+        find = program.fn("gs_find_large_splat")
+        return [(entry, block) for entry in sorted({*range(0, cells, 5), cells - 1}) for block in (starts[entry], starts[entry + 1] - 1)
+                if int(find(glsl.U32(block), glsl.U32(cells))) != entry]
+
+    def test_the_search_finds_every_entry_of_a_full_list(self):
+        self.assertEqual(self._missed(self.code), [])
+        for right, wrong in (("i < 13u", "i < 11u"), (".block_start & GS_LARGE_SPLAT_BLOCK_MASK) <= block", ".block_start) <= block")):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(self.code.count(right), 1)
+                self.assertNotEqual(self._missed(self.code.replace(right, wrong)), [])
+
+    def test_entry_and_first_block_from_two_counters_would_be_caught(self):
+        broken = self.code.replace("    if (atomicAdd_entry_count(1u) >= entry_capacity) {", "    uint ticket = atomicAdd_entry_count(1u);\n    if (ticket >= entry_capacity) {")
+        broken = broken.replace("    entry = slot >> GS_LARGE_SPLAT_BLOCK_BITS;", "    entry = ticket;")
+        self.assertEqual(broken.count("ticket"), 3)
+        boxes = [(0, 0, 19 + 3 * i, 29) for i in range(12)]
+        problems = [p for seed in range(6) for p in self._problems(boxes, 4096, 262144, seed, broken)[0]]
+        self.assertTrue(any(re.match(r"block \d+ went to entry", p) for p in problems), problems)
 
 
 class CRegionOverrideNumerics(unittest.TestCase):
@@ -2295,7 +3256,8 @@ class StableSplatIdentityTests(unittest.TestCase):
         self.assertIn("if (!kept_by_count && float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep) {", binning)
         # #1393: EMIT never drops what COUNT counted at the sub-pixel drops.
         self.assertIn("#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS\n"
-                      "    const bool kept_by_count = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;\n", binning)
+                      "    const bool kept_by_count = gs_is_counted(subpixel_visibility.visible[global_idx]);\n", binning)
+        self.assertIn("bool gs_is_counted(uint decision) {\n    return decision >= GS_BINNING_FOOTPRINT_STORED;\n}\n", binning)
         self.assertIn("if (!kept_by_count && min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0)", binning)
         self.assertNotIn("subpixel_history.entries[", binning)
         layout = (INCLUDES_DIR / "gs_instance_layout.glsl").read_text()
