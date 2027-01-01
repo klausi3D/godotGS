@@ -312,6 +312,9 @@ public:
     // #1393: the splat data changes between COUNT and EMIT; EMIT must still bin into exactly the
     // tiles COUNT reserved (no tile-range drop).
     TestResult test_emit_bins_from_count_footprint(RenderingDevice *p_rd);
+    // #2011: splats over many tiles go through the block pass. Whether they do, and also with a list too small for them, the
+    // tiles hold the same records and the picture is the same.
+    TestResult test_large_splat_list(RenderingDevice *p_rd);
     TestResult test_hlod_content_capture(RenderingDevice *p_rd, bool p_capture, bool p_compute);
     // #1137: one 16 px tile holding p_splat_count depth-spread records, rendered through the
     // real instance pipeline under the shipped default gpu_preset with an explicit
@@ -2080,6 +2083,162 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_emit_bin
     }
     print_line(vformat("[1393] records/frame small=%f large=%f swapped=%f samples=%d", small_records, large_records,
             swapped_records, int(swap_samples)));
+    result.passed = true;
+    return result;
+}
+
+TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_large_splat_list(RenderingDevice *p_rd) {
+    TestResult result;
+    const uint32_t splat_count = 1024u;
+    constexpr int FRAMES = 6;
+
+    if (tile_renderer->initialize(p_rd, Vector2i(TEST_VIEWPORT_WIDTH, TEST_VIEWPORT_HEIGHT), TEST_TILE_SIZE) != OK) {
+        result.error_message = "Failed to initialize tile renderer for the large-splat list test";
+        return result;
+    }
+    tile_renderer->set_debug_binning_counters_enabled(true);
+    // Every 16th splat covers a large part of the screen, at its own depth and size.
+    Vector<Gaussian> gaussians = generate_test_gaussians(splat_count);
+    for (uint32_t i = 0; i < splat_count; i += 16u) {
+        const float size = 1.0f + 0.02f * float(i / 16u);
+        gaussians.write[i].scale = Vector3(size, 0.6f * size, 0.02f);
+        gaussians.write[i].position.z = -5.0f - 0.03f * float(i / 16u);
+        gaussians.write[i].opacity = 0.3f;
+    }
+    RID gaussian_buffer = create_test_gaussian_buffer(p_rd, gaussians);
+    RID sorted_indices = create_test_sorted_indices(p_rd, splat_count);
+    InstancePipelineTestInputs instance_inputs = create_instance_pipeline_test_inputs(p_rd, splat_count);
+    auto free_scene = [&]() {
+        tile_renderer->test_large_splat_entries = TileRenderer::LARGE_SPLAT_ENTRIES;
+        tile_renderer->test_large_splat_blocks = TileRenderer::LARGE_SPLAT_BLOCKS;
+        tile_renderer->cleanup();
+        if (gaussian_buffer.is_valid()) {
+            p_rd->free(gaussian_buffer);
+        }
+        if (sorted_indices.is_valid()) {
+            p_rd->free(sorted_indices);
+        }
+        instance_inputs.free(p_rd);
+    };
+    if (!gaussian_buffer.is_valid() || !sorted_indices.is_valid() || !instance_inputs.is_valid()) {
+        free_scene();
+        result.error_message = "Failed to create the large-splat scene buffers";
+        return result;
+    }
+    TileRenderer::RenderParams params = make_render_params(gaussian_buffer, sorted_indices, splat_count,
+            TEST_VIEWPORT_WIDTH, TEST_VIEWPORT_HEIGHT, TEST_TILE_SIZE);
+    bind_instance_pipeline_inputs(params, instance_inputs, splat_count);
+
+    const uint32_t tiles = (TEST_VIEWPORT_WIDTH / TEST_TILE_SIZE) * (TEST_VIEWPORT_HEIGHT / TEST_TILE_SIZE);
+    struct Drawn {
+        GaussianSplatting::TileLargeSplatHeaderGPU list = {};
+        Vector<uint8_t> counted; // COUNT's ranges
+        Vector<uint8_t> emitted; // EMIT's cursors
+        Vector<uint8_t> picture;
+        uint64_t records = 0;
+    };
+    auto draw = [&](uint32_t p_entries, uint32_t p_blocks, Drawn &r_drawn) -> bool {
+        tile_renderer->test_large_splat_entries = p_entries;
+        tile_renderer->test_large_splat_blocks = p_blocks;
+        RID output;
+        for (int frame = 0; frame < FRAMES; frame++) {
+            output = tile_renderer->render(p_rd, params);
+            if (!output.is_valid()) {
+                return false;
+            }
+            // Local test RD: flush so the always-on drop signal readback completes.
+            p_rd->buffer_get_data(gaussian_buffer, 0, sizeof(uint32_t));
+        }
+        const GaussianSplatting::TileGlobalSortResources &sort = tile_renderer->_test_global_sort_resources();
+        const Vector<uint8_t> header = p_rd->buffer_get_data(sort.large_splat_list_buffer, 0, sizeof(r_drawn.list));
+        r_drawn.counted = p_rd->buffer_get_data(sort.tile_ranges_buffer, 0, tiles * 2u * sizeof(uint32_t));
+        r_drawn.emitted = p_rd->buffer_get_data(sort.get_tile_counts_buffer(), 0, tiles * sizeof(uint32_t));
+        if (header.size() != int(sizeof(r_drawn.list)) || r_drawn.counted.size() != int(tiles * 2u * sizeof(uint32_t)) ||
+                r_drawn.emitted.size() != int(tiles * sizeof(uint32_t)) || !read_texture_pixels(tile_renderer->get_output_texture_owner(), output, r_drawn.picture)) {
+            return false;
+        }
+        memcpy(&r_drawn.list, header.ptr(), sizeof(r_drawn.list));
+        const uint32_t *ranges = reinterpret_cast<const uint32_t *>(r_drawn.counted.ptr());
+        const uint32_t *cursors = reinterpret_cast<const uint32_t *>(r_drawn.emitted.ptr());
+        for (uint32_t tile = 0; tile < tiles; tile++) {
+            r_drawn.records += cursors[tile];
+            if (cursors[tile] != ranges[tile * 2u + 1u]) {
+                result.error_message = vformat("Tile %d: COUNT reserved %d records, EMIT wrote %d (list %d entries, %d blocks)", int(tile),
+                        int(ranges[tile * 2u + 1u]), int(cursors[tile]), int(p_entries), int(p_blocks));
+                return false;
+            }
+        }
+        return true;
+    };
+
+    constexpr uint32_t FEW_ENTRIES = 5u, FEW_BLOCKS = 37u;
+    const char *names[] = { "off", "on", "few entries", "few blocks", "off again" };
+    const uint32_t entries[] = { 0u, TileRenderer::LARGE_SPLAT_ENTRIES, FEW_ENTRIES, TileRenderer::LARGE_SPLAT_ENTRIES, 0u };
+    const uint32_t blocks[] = { TileRenderer::LARGE_SPLAT_BLOCKS, TileRenderer::LARGE_SPLAT_BLOCKS, TileRenderer::LARGE_SPLAT_BLOCKS, FEW_BLOCKS,
+        TileRenderer::LARGE_SPLAT_BLOCKS };
+    Drawn drawn[5];
+    // The first frames may grow the record storage and report a budget drop for it.
+    Drawn settle;
+    if (!draw(0u, TileRenderer::LARGE_SPLAT_BLOCKS, settle)) {
+        free_scene();
+        if (result.error_message.is_empty()) { result.error_message = "The settling frames failed to render"; }
+        return result;
+    }
+    const uint32_t drops_before = tile_renderer->get_overflow_drop_events();
+    const uint64_t samples_before = tile_renderer->get_drop_signal_samples();
+    for (int i = 0; i < 5; i++) {
+        if (!draw(entries[i], blocks[i], drawn[i])) {
+            free_scene();
+            if (result.error_message.is_empty()) { result.error_message = vformat("'%s' failed to render or to read back", names[i]); }
+            return result;
+        }
+    }
+    const uint32_t drops_after = tile_renderer->get_overflow_drop_events();
+    const uint64_t samples_after = tile_renderer->get_drop_signal_samples();
+    const RID list_buffer = tile_renderer->_test_global_sort_resources().large_splat_list_buffer;
+    const RID indirect_buffer = tile_renderer->_test_global_sort_resources().large_splat_indirect_buffer;
+    const uint64_t live_bytes = tile_renderer->get_hlod_route_buffer_bytes();
+    free_scene();
+
+    // The scene must need the list, and the two short lists must have run out, or the comparison below proves nothing.
+    const GaussianSplatting::TileLargeSplatHeaderGPU &on = drawn[1].list;
+    if (on.entry_count <= FEW_ENTRIES || on.block_count <= FEW_BLOCKS || on.block_end != on.block_count || on.groups[0] != (on.block_end + 255u) / 256u) {
+        result.error_message = vformat("The list holds %d splats in %d blocks (end %d, groups %d): not the scene this test needs", int(on.entry_count),
+                int(on.block_count), int(on.block_end), int(on.groups[0]));
+        return result;
+    }
+    if (drawn[0].list.entry_count != 0u || drawn[0].list.groups[0] != 0u || drawn[2].list.entry_count < FEW_ENTRIES || drawn[2].list.block_end == 0u ||
+            drawn[2].list.block_end >= on.block_end || drawn[3].list.block_count <= FEW_BLOCKS || drawn[3].list.block_end == 0u ||
+            drawn[3].list.block_end > FEW_BLOCKS) {
+        result.error_message = vformat("The short lists did not run out as set: off %d; few entries %d (end %d); few blocks %d (end %d)", int(drawn[0].list.entry_count),
+                int(drawn[2].list.entry_count), int(drawn[2].list.block_end), int(drawn[3].list.block_count), int(drawn[3].list.block_end));
+        return result;
+    }
+    if (drawn[0].records == 0u || compute_texture_metrics(drawn[0].picture).non_zero_pixels == 0u) {
+        result.error_message = "The large-splat scene drew nothing";
+        return result;
+    }
+    for (int i = 1; i < 5; i++) {
+        if (drawn[i].records != drawn[0].records || drawn[i].counted != drawn[0].counted || drawn[i].emitted != drawn[0].emitted) {
+            result.error_message = vformat("'%s': %d records, not the %d of 'off', or in other tiles", names[i], int(drawn[i].records), int(drawn[0].records));
+            return result;
+        }
+        if (drawn[i].picture != drawn[0].picture) {
+            result.error_message = vformat("'%s' draws another picture than 'off'", names[i]);
+            return result;
+        }
+    }
+    if (samples_after == samples_before || drops_after != drops_before) {
+        result.error_message = vformat("Dropped records: %d events in %d samples", int(drops_after - drops_before), int(samples_after - samples_before));
+        return result;
+    }
+    if (live_bytes < TileRenderer::LARGE_SPLAT_BYTES || p_rd->buffer_is_valid(list_buffer) || p_rd->buffer_is_valid(indirect_buffer) ||
+            tile_renderer->get_hlod_route_buffer_bytes() != 0u) {
+        result.error_message = "The list is not in the live bytes, or outlives the renderer's cleanup";
+        return result;
+    }
+    print_line(vformat("[2011] records=%d listed=%d blocks=%d; few entries: end %d; few blocks: end %d", int(drawn[0].records), int(on.entry_count),
+            int(on.block_count), int(drawn[2].list.block_end), int(drawn[3].list.block_end)));
     result.passed = true;
     return result;
 }
@@ -4025,6 +4184,27 @@ TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] EMIT bins from COUNT's
 
     if (!result.passed) {
         MESSAGE(result.error_message.utf8().get_data());
+    }
+    CHECK(result.passed);
+}
+
+TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] Splats over many tiles keep their records and picture when the block pass's list runs full (#2011)") {
+    REQUIRE_RENDERING_DEVICE_SINGLETON();
+    ScopedLocalRD local_rd_scope;
+    RenderingDevice *local_device = local_rd_scope.rd;
+    if (local_device == nullptr) {
+        FAIL("The large-splat list test requires a real local RenderingDevice from the GPU harness.");
+        return;
+    }
+
+    Ref<TileRendererRegressionTest> regression_test;
+    regression_test.instantiate();
+    TileRendererRegressionTest::TestResult result = regression_test->test_large_splat_list(local_device);
+    // Release before the ScopedLocalRD guard frees local_device, as in the overflow-drop case above.
+    regression_test.unref();
+
+    if (!result.passed) {
+        MESSAGE(result.error_message);
     }
     CHECK(result.passed);
 }

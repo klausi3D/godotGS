@@ -240,6 +240,9 @@
         uint64_t dispatch_tile_binning_count(uint32_t p_gaussian_count, RID p_buffer_uniform_set, RID p_param_uniform_set,
                 RID p_lighting_uniform_set,
                 RenderingDevice *p_submission_device, bool p_requires_sync);
+        // #2011: the tiles of the splats COUNT listed, one block per invocation, in a compute list of its own.
+        void dispatch_large_splat_walk(RenderingDevice *p_device, RID p_pipeline, RID p_buffer_uniform_set, RID p_param_uniform_set,
+                RID p_lighting_uniform_set);
 
         TileRenderer &owner;
         // Cached GPU uniform set objects.

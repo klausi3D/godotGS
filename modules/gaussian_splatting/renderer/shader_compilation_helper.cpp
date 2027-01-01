@@ -402,6 +402,15 @@ Error ShaderCompilationManager::compile_binning_shaders(RenderingDevice *p_devic
 			"[TileRenderer] Failed to compile tile_binning.glsl: " + binning_result.error_message);
 	owner.shader_resources.tile_binning_pipeline = binning_result.pipeline;
 	ERR_FAIL_COND_V(!owner.shader_resources.tile_binning_pipeline.is_valid(), ERR_CANT_CREATE);
+	// #2011: the block pass is the same shader with GS_LARGE_SPLAT_WALK set, so it shares the uniform sets.
+	RD::PipelineSpecializationConstant walk;
+	walk.type = RD::PIPELINE_SPECIALIZATION_CONSTANT_TYPE_BOOL;
+	walk.constant_id = 0;
+	walk.bool_value = true;
+	if (owner.render_settings.global_sort_enabled) {
+		owner.shader_resources.tile_binning_walk_pipeline = p_device->compute_pipeline_create(owner.shader_resources.tile_binning_shader, { walk });
+		ERR_FAIL_COND_V(!owner.shader_resources.tile_binning_walk_pipeline.is_valid(), ERR_CANT_CREATE);
+	}
 
 	ShaderVariant binning_count_variant;
 	binning_count_variant.label = "tile_binning_count";
@@ -415,6 +424,8 @@ Error ShaderCompilationManager::compile_binning_shaders(RenderingDevice *p_devic
 			"[TileRenderer] Failed to compile tile_binning.glsl (count pass): " + count_result.error_message);
 	owner.shader_resources.tile_binning_count_pipeline = count_result.pipeline;
 	ERR_FAIL_COND_V(!owner.shader_resources.tile_binning_count_pipeline.is_valid(), ERR_CANT_CREATE);
+	owner.shader_resources.tile_binning_count_walk_pipeline = p_device->compute_pipeline_create(owner.shader_resources.tile_binning_count_shader, { walk });
+	ERR_FAIL_COND_V(!owner.shader_resources.tile_binning_count_walk_pipeline.is_valid(), ERR_CANT_CREATE);
 
 	return OK;
 }
@@ -585,6 +596,7 @@ Vector<String> ShaderCompilationManager::_build_binning_count_defines() const {
 	defines.push_back(vformat("#define GS_TILE_SPLAT_CAPACITY %d\n", TileRenderer::MAX_SPLATS_PER_TILE));
 	defines.push_back("#define GS_TILE_GLOBAL_SORT 1\n");
 	defines.push_back("#define GS_TILE_GLOBAL_SORT_COUNT_PASS 1\n");
+	defines.push_back(TileRenderer::_large_splat_defines());
 	return defines;
 }
 

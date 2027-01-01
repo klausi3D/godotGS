@@ -45,7 +45,7 @@
 //     TileRenderer::_build_binning_shader_defines() — adds:
 //       GS_TILE_SPLAT_CAPACITY, GS_SORT_KEY_BITS, GS_SORT_TILE_BITS,
 //       GS_SORT_DEPTH_BITS, GS_SORT_TIE_BITS,
-//       GS_TILE_GLOBAL_SORT, GS_TILE_GLOBAL_SORT_EMIT_PASS.
+//       GS_TILE_GLOBAL_SORT, GS_TILE_GLOBAL_SORT_EMIT_PASS, GS_LARGE_SPLAT_{TILES,BLOCK_TILES,ENTRIES}.
 //
 //   modules/gaussian_splatting/renderer/tile_renderer.cpp:1976
 //     TileRenderer::_build_raster_shader_defines() — adds:
@@ -59,7 +59,7 @@
 //       GS_TILE_PREFIX_PASS2_OP_{INCLUSIVE_STEP,EXCLUSIVE_SHIFT,COPY},
 //       GS_TILE_PREFIX_PASS2_SOURCE_{WG_SUMS,WG_OFFSETS}.
 //     ShaderCompilationManager::_build_binning_count_defines() — adds:
-//       GS_TILE_SPLAT_CAPACITY, GS_TILE_GLOBAL_SORT, GS_TILE_GLOBAL_SORT_COUNT_PASS.
+//       GS_TILE_SPLAT_CAPACITY, GS_TILE_GLOBAL_SORT, GS_TILE_GLOBAL_SORT_COUNT_PASS, GS_LARGE_SPLAT_{TILES,BLOCK_TILES,ENTRIES}.
 //     compile_raster_shaders also appends GS_TILE_RASTER_COMPUTE for the
 //     compute-rasterizer variant (shader_compilation_helper.cpp:496).
 //

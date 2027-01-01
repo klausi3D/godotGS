@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `177` documented functions, `44` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `191` documented functions, `45` undocumented functions, `72` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -376,7 +376,59 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Opacity-Aware Bounding (FlashGS Optimization) Computes the effective sigma multiplier based on opacity and visibility threshold.  Reduces tile-Gaussian pairs by ~94% for low-opacity splats. Reference: FlashGS — Efficient Gaussian Splatting with Adaptive Bounds Compute the sigma multiplier for opacity-aware bounds. Returns the effective number of sigmas to use based on opacity. For high opacity (close to 1.0), returns close to max_sigma (conservative). For low opacity, returns a smaller value (aggressive culling).</td>
     </tr>
     <tr>
-      <td><pre><code>compute_eigen(mat2 cov)</code></pre></td>
+      <td><pre><code>gs_sheet_entry_weight(float trace_px, float raw_minor, float tiny, float low_pass)</code></pre></td>
+      <td>A cheap size reject cannot move the projected centre by a finite amount at its threshold. Fade the entire local correction over one tile of raster support at either trace bound and one low-pass support at the raw minor-radius bound. Keep all three early rejects in the caller.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_depth_weight(vec3 scale, float depth_variance, float near_gap, float trace_px)</code></pre></td>
+      <td>#1554: tilt increases view-depth variance without thickening the sheet. Keep the shape and near-camera thickness tests in principal-axis space.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_ratio_weight(float small2, float big2)</code></pre></td>
+      <td>Both the projected ellipse and the tangent-plane foreshortening must stay clear of grazing aspect ratios. Fade from 1:4 to 1:2 in squared units.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_incidence_weight(vec3 normal, vec3 point)</code></pre></td>
+      <td>Use the actual ray to the centre, also off the optical axis.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_overflow(float d)</code></pre></td>
+      <td>Average signed overflow beyond a frustum plane across a one-sigma diameter. For distance d in sigma units, integral(max(d+x,0), x=-1..1)/2 joins zero and the ordinary centre-to-edge distance with matching slopes.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_side_shift(float distance_to_side, vec2 gradient)</code></pre></td>
+      <td>The negative gradient points into the viewport in tangent coordinates.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_cross_shift(float centre, float extent, float component)</code></pre></td>
+      <td>A second edge can clip the same core across the tilt. Both opposing planes matter when the core spans the viewport. Subtract the overflows so a symmetric view stays centred, independent of tangent orientation.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_cross_residual(vec3 point, vec3 tangent, vec2 principal, vec2 half_ray, vec2 span, vec2 tilt)</code></pre></td>
+      <td>Evaluate the second pair of sides at the primary proposal. With anisotropic axes the first move can already clear both sides, through lateral displacement as well as the wider frustum at the new depth.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_view_weight(vec2 screen, vec2 viewport, vec2 delta, float low_pass)</code></pre></td>
+      <td>An anisotropic tangent can enter one side while leaving another. Test the full proposed segment against all four sides. For a side already crossed, require inward progress instead of clearance. Fade to zero over one low-pass support before a new or larger violation.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_edge_weight(float depth, float edge_depth, float far_plane, float width, float facing)</code></pre></td>
+      <td>A side edge can be far from the centre in XY but have exactly the same depth (vertical edge of a vertical sheet). A sign test there turns one ulp in depth into a finite jump in position and opacity.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_local_weight(float raw_sigma, float side, float shift_px, float low_pass)</code></pre></td>
+      <td>Contraction alone cannot admit a giant centred inside the viewport. Only a resolved displacement onto the visible part can replace the original footprint. Use one low-pass support for both transitions.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_anchor(float offset, float correction)</code></pre></td>
+      <td>A shift of tau standard deviations leaves a homothetic ellipsoid with radius MAX_SIGMA - tau inside the original support (triangle inequality).</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_sheet_secant(float depth, float sigma_z, float correction, float front)</code></pre></td>
+      <td>Every visible ray meets the tangent plane at depth >= front. Include the approaching interval when choosing the midpoint of the depth span [-approach, reach]. At a clipped centre this is the receding secant; for a symmetric span it is the centre derivative. Never expand beyond that derivative. Only the covariance correlated with Z contracts.</td>
+    </tr>
+    <tr>
+      <td><pre><code>compute_eigen(mat2 cov, float depth_weight, vec2 viewport_size)</code></pre></td>
       <td>Compute eigenvalues and eigenvectors for tile binning heuristics.</td>
     </tr>
   </tbody>
@@ -1405,6 +1457,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Return the number of visible Gaussians scheduled for this dispatch.</td>
     </tr>
     <tr>
+      <td><pre><code>gs_list_large_splat(uint global_idx, uint gaussian_idx, uint instance_id, ivec2 tile_min, ivec2 tile_max, out uint entry)</code></pre></td>
+      <td>Hands the splat to the block pass. False: few tiles, or no room left; the caller walks the tiles itself.</td>
+    </tr>
+    <tr>
       <td><pre><code>gs_conic_quadratic(vec2 d, vec3 conic)</code></pre></td>
       <td>#1393: `precise` forbids FMA contraction here. COUNT and EMIT are separately compiled pipelines that run this test on the same footprint bits; without it a driver may fuse differently in each and a tile-boundary pair could be counted in one pass and not the other.</td>
     </tr>
@@ -1417,16 +1473,16 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Pack quantized spherical-harmonic metadata for the renderer.</td>
     </tr>
     <tr>
-      <td><pre><code>project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale, out vec2 depth_slope)</code></pre></td>
-      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h): assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`) and classic scans without merged HLOD levels (#1737). Classic training expects the uncompensated dilation at its own resolution, where the two differ little; seen from farther away the fixed 0.3 px² covers too much of the scene. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected. depth_slope (#1922): change of the view depth across the screen, in world units per pixel. The mean depth of a Gaussian at the screen offset d from its centre is centre depth + dot(depth_slope, d), the conditional mean of its projected covariance before the low-pass dilation (gs_depth_slope), held at a grazing limit.</td>
-    </tr>
-    <tr>
       <td><pre><code>gs_receiver_shape(vec3 scale, vec3 point, vec3 conic, out GsReceiverShape shape)</code></pre></td>
       <td>The cheap part of the grid's conditions: a flat splat with a usable ellipse in front of the camera. The caller asks this before it forms the two end colours, so that a large round splat does not pay for a second light loop.</td>
     </tr>
     <tr>
       <td><pre><code>gs_light_splat(vec3 p_captured, float p_removed, vec3 p_light)</code></pre></td>
       <td>Light on a splat, in linear light like on a mesh (#1861). p_captured is the splat's own colour, sRGB-encoded; p_removed is the share of it that shadows remove; p_light is all light that the scene adds, in linear light. Returns the encoded colour for blending. A splat without light and shadow keeps its colour bit by bit.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_walk_large_splat_block()</code></pre></td>
+      <td>One block of a listed splat (#2011).</td>
     </tr>
     <tr>
       <td><pre><code>main()</code></pre></td>

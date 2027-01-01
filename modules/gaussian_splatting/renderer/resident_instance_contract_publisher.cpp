@@ -3427,9 +3427,10 @@ static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const
 
 static uint64_t hlod_grid_buffer_bytes(const Vector2i &p_size, uint64_t p_tile_size) {
     const uint64_t tiles = ((uint64_t(p_size.x) + p_tile_size - 1u) / p_tile_size) * ((uint64_t(p_size.y) + p_tile_size - 1u) / p_tile_size);
-    // Counts A/B, ranges (2 words), the prefix and two workgroup arrays (TileGlobalSortResources::route_live_bytes).
+    // Counts A/B, ranges (2 words), the prefix, two workgroup arrays and the list of large splats
+    // (TileGlobalSortResources::route_live_bytes).
     return gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(tiles, sizeof(uint32_t) * 4u),
-            2u * sizeof(uint32_t) * (tiles / TileRenderer::BINNING_GROUP_SIZE + 1u) + 64u);
+            2u * sizeof(uint32_t) * (tiles / TileRenderer::BINNING_GROUP_SIZE + 1u) + 64u + TileRenderer::LARGE_SPLAT_BYTES);
 }
 
 // The view bytes of one view of `p_size` (F's per-view term): min(48, measured) B/px for the grid textures and the compositor

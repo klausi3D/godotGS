@@ -329,6 +329,11 @@ layout(set = 0, binding = 7, std430) buffer ProjectionBuffer {
 // EMIT bins from those bits, so EMIT can only emit into tiles COUNT reserved, by construction.
 // subpixel_visibility.visible[] values (the buffer is cleared to 0 before COUNT):
 const uint GS_BINNING_FOOTPRINT_STORED = 2u; // visible AND counted: the footprint below is this frame's
+// #2011: this value + n: counted as well, but its tiles are walked by the block pass, from entry n of LargeSplatList.
+const uint GS_BINNING_LARGE_SPLAT = 3u;
+bool gs_is_counted(uint decision) {
+    return decision >= GS_BINNING_FOOTPRINT_STORED;
+}
 
 // Footprint words reuse the first nine words of the splat's ProjectedGaussian slot (9 or 10 words),
 // so the handshake costs no VRAM. EMIT reads them before it overwrites the slot with the payload,
@@ -349,12 +354,8 @@ void gs_store_binning_footprint(uint idx, vec2 center, vec3 conic, float sigma2,
     projection_buffer.projected_gaussians[idx].data[8] = floatBitsToUint(raw_min_radius);
 }
 
-void gs_load_binning_footprint(uint idx, out vec2 center, out vec3 conic, out float sigma2,
+void gs_unpack_binning_footprint(uint w[9], out vec2 center, out vec3 conic, out float sigma2,
         out float raw_min_radius, out ivec2 tile_min, out ivec2 tile_max) {
-    uint w[9];
-    for (int i = 0; i < 9; ++i) {
-        w[i] = projection_buffer.projected_gaussians[idx].data[i];
-    }
     center = vec2(uintBitsToFloat(w[0]), uintBitsToFloat(w[1]));
     conic = vec3(uintBitsToFloat(w[2]), uintBitsToFloat(w[3]), uintBitsToFloat(w[4]));
     sigma2 = uintBitsToFloat(w[5]);
@@ -362,6 +363,94 @@ void gs_load_binning_footprint(uint idx, out vec2 center, out vec3 conic, out fl
     tile_min = ivec2(int(w[6] & 0xFFFFu), int(w[6] >> 16u));
     tile_max = ivec2(int(w[7] & 0xFFFFu), int(w[7] >> 16u));
 }
+
+void gs_load_binning_footprint(uint idx, out vec2 center, out vec3 conic, out float sigma2,
+        out float raw_min_radius, out ivec2 tile_min, out ivec2 tile_max) {
+    uint w[9];
+    for (int i = 0; i < 9; ++i) {
+        w[i] = projection_buffer.projected_gaussians[idx].data[i];
+    }
+    gs_unpack_binning_footprint(w, center, conic, sigma2, raw_min_radius, tile_min, tile_max);
+}
+
+// #2011: splats over many tiles. One invocation used to walk all tiles of its splat, so a few splats across the screen kept
+// their whole workgroup, and with it the pass, waiting: a wall at 12 cm took 8 ms at 1080p and 27 ms at 4K. COUNT now lists a
+// splat whose tile box has more than GS_LARGE_SPLAT_TILES tiles and cuts the box into square blocks; a second, indirect
+// dispatch of the same shader (GS_LARGE_SPLAT_WALK, a second pipeline) then gives every block its own invocation, in COUNT
+// and again in EMIT. Nothing is lost when the list is full: COUNT walks such a splat itself, as before. COUNT alone decides,
+// and EMIT reads the decision from subpixel_visibility.visible[], so both passes take the same way for every splat.
+// Host: TileRenderer::LARGE_SPLAT_*, TileLargeSplatHeaderGPU, TileLargeSplatEntryGPU (renderer/tile_render_types.h).
+#ifndef GS_LARGE_SPLAT_TILES
+#define GS_LARGE_SPLAT_TILES 256
+#define GS_LARGE_SPLAT_BLOCK_TILES 8
+#define GS_LARGE_SPLAT_ENTRIES 32768
+#define GS_LARGE_SPLAT_BLOCKS 262144
+#endif
+layout(constant_id = 0) const bool GS_LARGE_SPLAT_WALK = false;
+
+struct LargeSplat {
+    uint global_idx;
+    uint gaussian_idx;
+    uint instance_id;
+    uint emitted; // COUNT writes 0; EMIT writes 1 with the three words at the end, once the splat's payload is written
+    uint footprint[9]; // as gs_store_binning_footprint packs it; EMIT overwrites the projection slot before the block pass
+    uint linear_depth;
+    uint sort_tie;
+    uint level_slot;
+};
+
+layout(set = 0, binding = 29, std430) coherent buffer LargeSplatList {
+    uint groups[3]; // the block pass's workgroups; the host copies them into its indirect buffer after COUNT
+    uint block_end; // end of the blocks in use; the blocks below it are all written
+    uint entry_count; // entries and blocks asked for; both can pass the capacity
+    uint block_count;
+    uint entry_capacity;
+    uint block_capacity;
+    LargeSplat entries[GS_LARGE_SPLAT_ENTRIES];
+    uvec2 blocks[]; // entry, first tile (x | y << 16)
+} large_splats;
+
+#ifdef GS_TILE_GLOBAL_SORT_COUNT_PASS
+// Hands the splat to the block pass. False: few tiles, or no room left; the caller walks the tiles itself.
+bool gs_list_large_splat(uint global_idx, uint gaussian_idx, uint instance_id, ivec2 tile_min, ivec2 tile_max, out uint entry) {
+    entry = 0u;
+    ivec2 size = tile_max - tile_min + ivec2(1);
+    if (size.x <= 0 || size.y <= 0 || size.x * size.y <= GS_LARGE_SPLAT_TILES) {
+        return false;
+    }
+    uint entry_capacity = min(large_splats.entry_capacity, uint(GS_LARGE_SPLAT_ENTRIES));
+    uint block_capacity = min(large_splats.block_capacity, uint(large_splats.blocks.length()));
+    // A full list is not asked again, so the counters cannot wrap.
+    if (large_splats.entry_count >= entry_capacity || large_splats.block_count >= block_capacity) {
+        return false;
+    }
+    entry = atomicAdd(large_splats.entry_count, 1u);
+    if (entry >= entry_capacity) {
+        return false;
+    }
+    uvec2 grid = uvec2(size + ivec2(GS_LARGE_SPLAT_BLOCK_TILES - 1)) / uint(GS_LARGE_SPLAT_BLOCK_TILES);
+    uint needed = grid.x * grid.y;
+    uint first = atomicAdd(large_splats.block_count, needed);
+    // Once one splat does not fit, no later one does, so the blocks below block_end have no gaps.
+    if (first >= block_capacity || needed > block_capacity - first) {
+        return false;
+    }
+    large_splats.entries[entry].global_idx = global_idx;
+    large_splats.entries[entry].gaussian_idx = gaussian_idx;
+    large_splats.entries[entry].instance_id = instance_id;
+    large_splats.entries[entry].emitted = 0u;
+    for (int i = 0; i < 9; ++i) {
+        large_splats.entries[entry].footprint[i] = projection_buffer.projected_gaussians[global_idx].data[i];
+    }
+    for (uint i = 0u; i < needed; ++i) {
+        uvec2 tile = uvec2(tile_min) + uvec2(i % grid.x, i / grid.x) * uint(GS_LARGE_SPLAT_BLOCK_TILES);
+        large_splats.blocks[first + i] = uvec2(entry, tile.x | (tile.y << 16u));
+    }
+    atomicMax(large_splats.block_end, first + needed);
+    atomicMax(large_splats.groups[0], (first + needed + gl_WorkGroupSize.x - 1u) / gl_WorkGroupSize.x);
+    return true;
+}
+#endif
 #endif
 
 #ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
@@ -1171,8 +1260,120 @@ vec3 gs_light_splat(vec3 p_captured, float p_removed, vec3 p_light) {
     return gs_linear_to_splat(gs_splat_to_linear(p_captured) * (1.0 - p_removed) + p_light);
 }
 
+#if defined(GS_TILE_GLOBAL_SORT_COUNT_PASS) || defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+// The tiles of one splat in the box tile_min..tile_max (inclusive): the whole footprint, or one block of it (#2011). COUNT
+// counts one overlap record per covered tile; EMIT writes it into the global key/value arrays and returns how many it had.
+uint gs_walk_tiles(vec2 center, vec3 conic, float sigma2, float raw_min_radius, ivec2 tile_min, ivec2 tile_max,
+        uint global_idx, uint gaussian_idx, uint instance_id, float linear_depth, uint sort_tie) {
+    uint walked = 0u;
+    uint hotspot_pressure_threshold = gs_get_hotspot_pressure_threshold();
+    float hotspot_min_radius = gs_get_hotspot_min_radius_px();
+#ifdef GS_RECORD_LOSS_CAPTURE
+    uint splat_ref_idx = sorted_indices.indices[global_idx];
+    uint packed_atlas = splat_ref_buffer.splat_refs[splat_ref_idx].atlas_index;
+#endif
+    for (int ty = tile_min.y; ty <= tile_max.y; ++ty) {
+        for (int tx = tile_min.x; tx <= tile_max.x; ++tx) {
+            if (!gs_tile_intersects_projected_ellipse(center, conic, sigma2, tx, ty)) {
+                continue;
+            }
+            uint tile_idx = uint(ty) * uint(params.tile_count.x) + uint(tx);
+            uint prev_count = prev_tile_counts.counts[tile_idx];
+            if (gs_should_hotspot_prune_overlap(prev_count, raw_min_radius,
+                    hotspot_pressure_threshold, hotspot_min_radius)) {
+                continue;
+            }
+            if (!gs_keep_overlap_record(gaussian_idx, instance_id, tile_idx)) {
+                continue;
+            }
+            walked += 1u;
+#ifdef GS_RECORD_LOSS_CAPTURE
+            gs_membership_append(tile_idx, global_idx, splat_ref_idx, gaussian_idx, instance_id, packed_atlas);
+#endif
+#ifdef GS_TILE_GLOBAL_SORT_COUNT_PASS
+            atomicAdd(tile_counts.counts[tile_idx], 1u);
+#else
+            uvec2 range = tile_ranges.ranges[tile_idx];
+            uint local_offset = atomicAdd(tile_counts.counts[tile_idx], 1u);
+#if defined(GS_TESTS_ENABLED) && defined(GS_TEST_TILE_EMIT_ORDER_PERMUTE)
+            // #1544 test hook: a forced per-frame permutation of the emit order. Odd frames take the
+            // tile's slots in reverse, so equal sort keys reach the sort in a different order.
+            if ((debug_audit.frame_id & 1u) != 0u && local_offset < range.y) {
+                local_offset = range.y - 1u - local_offset;
+            }
+#endif
+            if (local_offset >= range.y) {
+                // Undo the cursor increment so tile_counts reflects emitted (clamped) records.
+                atomicAdd(tile_counts.counts[tile_idx], 0xFFFFFFFFu); // -1
+#ifdef GS_RECORD_LOSS_CAPTURE
+                gs_membership_drop(tile_idx, global_idx, splat_ref_idx, gaussian_idx, instance_id,
+                        packed_atlas, local_offset, range, true);
+#endif
+                atomicAdd(overflow_stats.overflow_splats_clamped, 1u);
+                atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_BINNING | GS_OVERFLOW_DROP_BINNING_TILE_RANGE); // C4b: resident drop flag (per-tile capacity)
+                continue;
+            }
+            uint record_idx = range.x + local_offset;
+            uint overlap_limit = indirect_dispatch.element_count;
+            if (record_idx >= overlap_limit) {
+#ifdef GS_RECORD_LOSS_CAPTURE
+                gs_membership_drop(tile_idx, global_idx, splat_ref_idx, gaussian_idx, instance_id,
+                        packed_atlas, local_offset, range, false);
+#endif
+                // Global overlap budget exhausted. Do not write past the allocated key/value range.
+                atomicAdd(overflow_stats.overflow_splats_clamped, 1u);
+                atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_BINNING | GS_OVERFLOW_DROP_BINNING_BUDGET); // C4b: resident drop flag (global overlap budget)
+                continue;
+            }
+            global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth, sort_tie);
+            global_sort_values.values[record_idx] = global_idx;
+#endif
+        }
+    }
+    return walked;
+}
+
+// One block of a listed splat (#2011).
+void gs_walk_large_splat_block() {
+    uint block_idx = gl_GlobalInvocationID.x;
+    if (block_idx >= min(large_splats.block_end, uint(large_splats.blocks.length()))) {
+        return;
+    }
+    uvec2 block = large_splats.blocks[block_idx];
+    LargeSplat splat = large_splats.entries[min(block.x, uint(GS_LARGE_SPLAT_ENTRIES - 1))];
+#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
+    if (splat.emitted == 0u) {
+        return; // EMIT left before the payload; the ordinary walk emits nothing there either.
+    }
+#endif
+    vec2 center;
+    vec3 conic;
+    float sigma2;
+    float raw_min_radius;
+    ivec2 tile_min;
+    ivec2 tile_max;
+    gs_unpack_binning_footprint(splat.footprint, center, conic, sigma2, raw_min_radius, tile_min, tile_max);
+    ivec2 first = ivec2(int(block.y & 0xFFFFu), int(block.y >> 16u));
+    ivec2 last = min(first + ivec2(GS_LARGE_SPLAT_BLOCK_TILES - 1), tile_max);
+    uint walked = gs_walk_tiles(center, conic, sigma2, raw_min_radius, first, last, splat.global_idx, splat.gaussian_idx,
+            splat.instance_id, uintBitsToFloat(splat.linear_depth), splat.sort_tie);
+#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
+    atomicAdd(overflow_stats.overflow_splats_aggregated, walked);
+#if defined(GS_HLOD_RELATIVE_PAYLOAD)
+    atomicAdd(hlod_level_stats.records[splat.level_slot], walked);
+#endif
+#endif
+}
+#endif
+
 // Compute entry point for the active tile binning pass.
 void main() {
+#if defined(GS_TILE_GLOBAL_SORT_COUNT_PASS) || defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+    if (GS_LARGE_SPLAT_WALK) {
+        gs_walk_large_splat_block();
+        return;
+    }
+#endif
     uint global_idx = gl_GlobalInvocationID.x;
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_COUNT_PASS)
     // COUNT precedes EMIT, including on retries. Clear before any early return.
@@ -1729,7 +1930,7 @@ void main() {
     // #1393: EMIT keeps every splat COUNT counted, whatever its own arithmetic gives at the two drops below, so no reserved
     // record stays empty. A splat COUNT dropped reserved nothing and emits nothing (counted, at the EMIT footprint load).
 #ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS
-    const bool kept_by_count = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;
+    const bool kept_by_count = gs_is_counted(subpixel_visibility.visible[global_idx]);
 #else
     const bool kept_by_count = false;
 #endif
@@ -1852,29 +2053,15 @@ void main() {
     // The loop below uses the same local values, which round-trip the stored bits exactly.
     gs_store_binning_footprint(global_idx, screen_pos, conic, ellipse_sigma2, raw_min_radius_px,
             ivec2(min_tile_x, min_tile_y), ivec2(max_tile_x, max_tile_y));
-    subpixel_visibility.visible[global_idx] = GS_BINNING_FOOTPRINT_STORED;
-    uint hotspot_pressure_threshold = gs_get_hotspot_pressure_threshold();
-    float hotspot_min_radius = gs_get_hotspot_min_radius_px();
-    for (int ty = min_tile_y; ty <= max_tile_y; ++ty) {
-        for (int tx = min_tile_x; tx <= max_tile_x; ++tx) {
-            if (!gs_tile_intersects_projected_ellipse(screen_pos, conic, ellipse_sigma2, tx, ty)) {
-                continue;
-            }
-            uint tile_idx = uint(ty) * uint(params.tile_count.x) + uint(tx);
-            uint prev_count = prev_tile_counts.counts[tile_idx];
-            if (gs_should_hotspot_prune_overlap(prev_count, raw_min_radius_px,
-                    hotspot_pressure_threshold, hotspot_min_radius)) {
-                continue;
-            }
-            if (!gs_keep_overlap_record(gaussian_idx, splat_ref.instance_id, tile_idx)) {
-                continue;
-            }
-#ifdef GS_RECORD_LOSS_CAPTURE
-            gs_membership_append(tile_idx, global_idx, splat_ref_idx, gaussian_idx, splat_ref.instance_id, splat_ref.atlas_index);
-#endif
-            atomicAdd(tile_counts.counts[tile_idx], 1u);
-        }
+    uint large_entry;
+    if (gs_list_large_splat(global_idx, gaussian_idx, splat_ref.instance_id, ivec2(min_tile_x, min_tile_y),
+                ivec2(max_tile_x, max_tile_y), large_entry)) {
+        subpixel_visibility.visible[global_idx] = GS_BINNING_LARGE_SPLAT + large_entry;
+        return;
     }
+    subpixel_visibility.visible[global_idx] = GS_BINNING_FOOTPRINT_STORED;
+    gs_walk_tiles(screen_pos, conic, ellipse_sigma2, raw_min_radius_px, ivec2(min_tile_x, min_tile_y),
+            ivec2(max_tile_x, max_tile_y), global_idx, gaussian_idx, splat_ref.instance_id, 0.0, 0u);
     return;
 #endif
 
@@ -2065,7 +2252,7 @@ void main() {
                     (sun_grid || params.light_counts.x > 0u) && abs(params.projection_matrix[2][3]) > 0.5 &&
                     ellipse_sigma2 >= 8.0 * GS_GRID_STEP * GS_GRID_STEP &&
                     max(cov2d[0].x, cov2d[1].y) >= float(TILE_SIZE * TILE_SIZE) / 16.0 &&
-                    subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;
+                    gs_is_counted(subpixel_visibility.visible[global_idx]);
             hvec3 directional_diffuse = diffuse_light;
             hvec3 directional_specular = specular_light;
             select_omni = sample_grid && !sun_grid;
@@ -2252,7 +2439,8 @@ void main() {
     // #1393: bin from COUNT's footprint, read before the payload overwrites the slot. A splat COUNT
     // did not reach its count loop with reserved nothing, so it emits nothing (it is still shaded
     // nowhere, as before: without records the raster never visits it).
-    bool counted = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;
+    uint count_decision = subpixel_visibility.visible[global_idx];
+    bool counted = gs_is_counted(count_decision);
     vec2 fp_center = vec2(0.0);
     vec3 fp_conic = vec3(0.0);
     float fp_sigma2 = 0.0;
@@ -2289,81 +2477,35 @@ void main() {
     }
 #endif
     projection_buffer.projected_gaussians[global_idx] = payload;
-    uint emitted_overlap_count = 0u;
-    uint hotspot_pressure_threshold = gs_get_hotspot_pressure_threshold();
-    float hotspot_min_radius = gs_get_hotspot_min_radius_px();
+#ifdef GS_TILE_IDENTITY_ORDER
+    uint sort_tie = gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x, instance.placement_key,
+            (instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,
+            selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS));
+#else
+    uint sort_tie = global_idx;
+#endif
+#if defined(GS_HLOD_RELATIVE_PAYLOAD)
+    uint level_slot = gs_hlod_level_stat_slot(selected.level);
+    atomicAdd(hlod_level_stats.splats[level_slot], 1u);
+#else
+    uint level_slot = 0u;
+#endif
 
     // Pass 2: emit one overlap record per covered tile into the global key/value arrays.
-    for (int ty = fp_tile_min.y; ty <= fp_tile_max.y; ++ty) {
-        for (int tx = fp_tile_min.x; tx <= fp_tile_max.x; ++tx) {
-            if (!gs_tile_intersects_projected_ellipse(fp_center, fp_conic, fp_sigma2, tx, ty)) {
-                continue;
-            }
-            uint tile_idx = uint(ty) * uint(params.tile_count.x) + uint(tx);
-            uint prev_count = prev_tile_counts.counts[tile_idx];
-            if (gs_should_hotspot_prune_overlap(prev_count, fp_raw_min_radius,
-                    hotspot_pressure_threshold, hotspot_min_radius)) {
-                continue;
-            }
-            if (!gs_keep_overlap_record(gaussian_idx, splat_ref.instance_id, tile_idx)) {
-                continue;
-            }
-            emitted_overlap_count += 1u;
-            uvec2 range = tile_ranges.ranges[tile_idx];
-#ifdef GS_RECORD_LOSS_CAPTURE
-            gs_membership_append(tile_idx, global_idx, splat_ref_idx, gaussian_idx, splat_ref.instance_id, splat_ref.atlas_index);
-#endif
-            uint local_offset = atomicAdd(tile_counts.counts[tile_idx], 1u);
-#if defined(GS_TESTS_ENABLED) && defined(GS_TEST_TILE_EMIT_ORDER_PERMUTE)
-            // #1544 test hook: a forced per-frame permutation of the emit order. Odd frames take the
-            // tile's slots in reverse, so equal sort keys reach the sort in a different order.
-            if ((debug_audit.frame_id & 1u) != 0u && local_offset < range.y) {
-                local_offset = range.y - 1u - local_offset;
-            }
-#endif
-            if (local_offset >= range.y) {
-                // Undo the cursor increment so tile_counts reflects emitted (clamped) records.
-                atomicAdd(tile_counts.counts[tile_idx], 0xFFFFFFFFu); // -1
-#ifdef GS_RECORD_LOSS_CAPTURE
-                gs_membership_drop(tile_idx, global_idx, splat_ref_idx, gaussian_idx, splat_ref.instance_id,
-                        splat_ref.atlas_index, local_offset, range, true);
-#endif
-                atomicAdd(overflow_stats.overflow_splats_clamped, 1u);
-                atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_BINNING | GS_OVERFLOW_DROP_BINNING_TILE_RANGE); // C4b: resident drop flag (per-tile capacity)
-                continue;
-            }
-            uint record_idx = range.x + local_offset;
-            uint overlap_limit = indirect_dispatch.element_count;
-            if (record_idx >= overlap_limit) {
-#ifdef GS_RECORD_LOSS_CAPTURE
-                gs_membership_drop(tile_idx, global_idx, splat_ref_idx, gaussian_idx, splat_ref.instance_id,
-                        splat_ref.atlas_index, local_offset, range, false);
-#endif
-                // Global overlap budget exhausted. Do not write past the allocated key/value range.
-                atomicAdd(overflow_stats.overflow_splats_clamped, 1u);
-                atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_BINNING | GS_OVERFLOW_DROP_BINNING_BUDGET); // C4b: resident drop flag (global overlap budget)
-                continue;
-            }
-#ifdef GS_TILE_IDENTITY_ORDER
-            global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth,
-                    gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x, instance.placement_key,
-                            (instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,
-                            selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS)));
-#else
-            global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth, global_idx);
-#endif
-            global_sort_values.values[record_idx] = global_idx;
-        }
-    }
-
-    atomicAdd(overflow_stats.overflow_splats_aggregated, emitted_overlap_count);
+    if (count_decision >= GS_BINNING_LARGE_SPLAT) {
+        uint entry = min(count_decision - GS_BINNING_LARGE_SPLAT, uint(GS_LARGE_SPLAT_ENTRIES - 1));
+        large_splats.entries[entry].linear_depth = floatBitsToUint(linear_depth);
+        large_splats.entries[entry].sort_tie = sort_tie;
+        large_splats.entries[entry].level_slot = level_slot;
+        large_splats.entries[entry].emitted = 1u;
+    } else {
+        uint emitted_overlap_count = gs_walk_tiles(fp_center, fp_conic, fp_sigma2, fp_raw_min_radius, fp_tile_min, fp_tile_max,
+                global_idx, gaussian_idx, splat_ref.instance_id, linear_depth, sort_tie);
+        atomicAdd(overflow_stats.overflow_splats_aggregated, emitted_overlap_count);
 #if defined(GS_HLOD_RELATIVE_PAYLOAD)
-    {
-        uint level_slot = gs_hlod_level_stat_slot(selected.level);
         atomicAdd(hlod_level_stats.records[level_slot], emitted_overlap_count);
-        atomicAdd(hlod_level_stats.splats[level_slot], 1u);
-    }
 #endif
+    }
     GS_DEBUG_INCREMENT(success_count);
     return;
 #endif

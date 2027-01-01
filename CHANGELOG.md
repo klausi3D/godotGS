@@ -509,6 +509,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Close to a wall of large splats a frame no longer takes several times as long.** One splat that covers much of the screen
+  held up the whole tile binning. Splats over more than 256 tiles are now shared out in blocks. 30 cm from a generated wall of
+  12 cm splats a frame takes 1.4 instead of 7.9 ms at 1080p and 4.5 instead of 29.0 ms at 2160p; with four layers of 5 cm
+  splats it takes 2.5 instead of 5.1 and 9.2 instead of 18.0 ms (RTX 3090). A scene of 30 ordinary objects takes as long as
+  before. Every renderer reserves 4 MiB for it (Refs #2011).
 - **Splat objects next to a large splat world that is held in memory no longer slow down every frame.** Each object read all splats
   of the world three times per frame, so the time grew with the size of the world and the number of objects. Worlds loaded as a
   paged file, which is what an import gives, were not affected (Refs #2049).

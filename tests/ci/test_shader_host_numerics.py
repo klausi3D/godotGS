@@ -814,11 +814,15 @@ class NearSheetNumerics(unittest.TestCase):
         src = self.shader
         start = src.index("// Pass 1: count overlaps")
         store = src.index("gs_store_binning_footprint(global_idx, screen_pos, conic,", start)
-        self.assertIn("gs_tile_intersects_projected_ellipse(screen_pos, conic,", src[store:])
+        # Both passes walk the tiles in one function (#2011), which tests the conic it is handed.
+        self.assertIn("gs_walk_tiles(screen_pos, conic,", src[store:])
+        walk = src[src.index("uint gs_walk_tiles(vec2 center, vec3 conic,"):src.index("void main() {")]
+        self.assertIn("gs_tile_intersects_projected_ellipse(center, conic,", walk)
+        self.assertEqual(src.count("gs_tile_intersects_projected_ellipse("), 2)  # its definition and that walk
         load = src.index("gs_load_binning_footprint(global_idx, fp_center, fp_conic,", store)
         pack = src.index("gs_pack_projected_gaussian(payload,", load)
         self.assertIn("conic = fp_conic;", src[load:pack])
-        self.assertIn("gs_tile_intersects_projected_ellipse(fp_center, fp_conic,", src[pack:])
+        self.assertIn("gs_walk_tiles(fp_center, fp_conic,", src[pack:])
         code = TILE_PROJECTION_COMMON.read_text(encoding="utf-8") + "\n"
         code += src[src.index("float gs_conic_quadratic("):src.index("// Debug counter macros")]
         code += "vec3 count_conic(vec3 conic) {\n" + src[start:store] + "return conic; }"
@@ -3060,7 +3064,8 @@ class StableSplatIdentityTests(unittest.TestCase):
         self.assertIn("if (!kept_by_count && float(subpixel_key >> 8u) * (1.0 / 16777216.0) >= keep) {", binning)
         # #1393: EMIT never drops what COUNT counted at the sub-pixel drops.
         self.assertIn("#ifdef GS_TILE_GLOBAL_SORT_EMIT_PASS\n"
-                      "    const bool kept_by_count = subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;\n", binning)
+                      "    const bool kept_by_count = gs_is_counted(subpixel_visibility.visible[global_idx]);\n", binning)
+        self.assertIn("bool gs_is_counted(uint decision) {\n    return decision >= GS_BINNING_FOOTPRINT_STORED;\n}\n", binning)
         self.assertIn("if (!kept_by_count && min(shaded_peak + GS_RASTER_ALPHA_THRESHOLD * 0.5, 1.0)", binning)
         self.assertNotIn("subpixel_history.entries[", binning)
         layout = (INCLUDES_DIR / "gs_instance_layout.glsl").read_text()
