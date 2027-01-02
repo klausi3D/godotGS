@@ -39,6 +39,86 @@ _spec.loader.exec_module(glsl)
 # ---------------------------------------------------------------------------
 
 
+class FixedPayloadSupportNumerics(unittest.TestCase):
+    """#2058. Execute COUNT's range and predicate, then enumerate pixels independently."""
+
+    def test_support(self):
+        src = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        inc = (INCLUDES_DIR / "tile_projection_common.glsl").read_text(encoding="utf-8")
+        alpha = (INCLUDES_DIR / "gs_alpha_threshold.glsl").read_text(encoding="utf-8")
+        start = src.index("// Pass 1: count overlaps")
+        store = src.index("gs_store_binning_footprint(global_idx,", start)
+        self.assertIn("screen_pos, conic, ellipse_sigma2, raw_min_radius_px,", src[store:store + 130])
+        self.assertIn("gs_load_binning_footprint(global_idx, fp_center, fp_conic, fp_sigma2,", src[store:])
+        # The list of large splats (#2011) and the walk get the stored range; nothing changes it after the store.
+        end = src.index("// Evaluate SH for view-dependent color", store)
+        corners = r"ivec2\(min_tile_x, min_tile_y\),\s*ivec2\(max_tile_x, max_tile_y\)"
+        self.assertEqual(len(re.findall(corners, src[store:end])), 3)
+        self.assertRegex(src[store:end], r"gs_list_large_splat\(global_idx, gaussian_idx, splat_ref\.instance_id, " + corners)
+        self.assertNotRegex(src[store:], r"\b(min|max)_tile_[xy]\s*[-+]?=[^=]")
+        peak = src.index("float base_opacity = clamp(deformation.opacity *", 0, start)
+        self.assertIn("size_fade * aspect_fade * lens_fade * alpha_rescale_proj", src[peak:src.index(";", peak)])
+        self.assertIn("gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity,", src[store:])
+        body = src[start:src.index("// #1393: hand EMIT", start)]
+        body = body.replace("GS_DEBUG_INCREMENT(radius_reject);", "").replace("return;", "return false;")
+        body = body.replace("params.tile_count", "vec2(256.0)").replace("gs_get_lod_blend_factor()", "lod")
+        body = body.replace("gs_is_opacity_aware_culling_enabled()", "true")
+        functions = src[src.index("float gs_support_q("):src.index("// Debug counter macros")]
+        platform = (INCLUDES_DIR / "platform_compat.glsl").read_text(encoding="utf-8")
+        ramp = "\n".join(re.findall(r"^const (?:uint|float) GS_EXP_RAMP_\w+ = [^;]+;", platform, re.M))
+        code = "\n".join((alpha, inc, ramp, functions)) + """
+            bool hit(vec2 screen_pos, vec3 conic, float base_opacity, float lod, float effective_sigma, int tx, int ty) {
+                float ellipse_sigma2 = effective_sigma * effective_sigma;
+            """ + body + """
+                return tx >= min_tile_x && tx <= max_tile_x && ty >= min_tile_y && ty <= max_tile_y &&
+                        gs_tile_intersects_projected_ellipse(screen_pos, conic, ellipse_sigma2, tx, ty);
+            }
+        """
+        for fast, size, packed in itertools.product((0, 1), (8, 16), (False, True)):
+            defines = {"GS_FAST_EXP": str(fast), "TILE_SIZE": str(size)}
+            if packed:
+                defines["GS_PACKED_STAGE_DATA"] = "1"
+            prog = glsl.GlslProgram(code.replace("#if GS_FAST_EXP", "#if " + str(fast)), defines)
+            prog.namespace["log"] = math.log
+            hit = prog.fn("hit")
+            v2, v3 = prog.namespace["vec2"], prog.namespace["vec3"]
+            old = math.sqrt(2 * math.log(.0105 * 255))
+            self.assertTrue(hit(v2(1166, 960.5), v3(1/6400, 0, 1/6400), .0105, 1., old, 1280//size, 960//size))
+            # AABB-only regression. Even the old 8 px left padding at size 16
+            # misses pixel (111.5, 100.5) on the far side of the x=112 edge.
+            low = 1.501/255
+            self.assertTrue(hit(v2(193.5, 100.5), v3(1/6400, 0, 1/6400), low, 1.,
+                                math.sqrt(2 * math.log(1.501)), 111//size, 100//size))
+            # The first sample is 120 px away. Only the fast ramp can shade it.
+            self.assertEqual(hit(v2(1160.5, 960.5), v3(1/6400, 0, 1/6400), .0105, 1., old,
+                                 1280//size, 960//size), bool(fast))
+            for x, y, a, b, c, peak, lod in [
+                (12.2, 15.5, .2, -.191, .201, .0105, 1.),
+                (16.01, 7.99, .1, .089, .08, 2.501/255, .75),
+                (15.99, 16.51, 2., .36, 1., .8, .25),
+                (16.5, 16.5, .3, 0., .3, 1.501/255, .51),
+                (-2.0, 1.3, .03, -.011, .2, .14, .9),
+            ]:
+                center, shape = v2(x, y), v3(a, b, c)
+                byte = math.floor(peak * 255 + .5)
+                cross = struct.unpack("<e", struct.pack("<e", b))[0] if packed else b
+                included = set()
+                for j, i in itertools.product(range(25), range(35)):
+                    dx, dy = i + .5 - x, j + .5 - y
+                    q = max(0., a*dx*dx + 2*cross*dx*dy + c*dy*dy)
+                    if q > 11.08252716 or (byte / 255.) * lod <= 1/255:
+                        continue
+                    w = math.exp(-.5*q)
+                    if fast:
+                        bits = struct.unpack("<f", struct.pack("<f", 1065353216 - .5*q*12102203))[0]
+                        w = struct.unpack("<f", struct.pack("<I", int(bits)))[0]
+                    if min(.99, byte/255*w)*lod > 1/255:
+                        included.add((i//size, j//size))
+                self.assertTrue(included, (fast, size, packed, x, "empty oracle fixture"))
+                for tx, ty in included:
+                    self.assertTrue(hit(center, shape, peak, lod, .01, tx, ty), (fast, size, packed, x, tx, ty))
+
+
 class LowPassCompensationNumerics(unittest.TestCase):
     """#1737: the opacity ratio of the production shader. The GPU image is measured in tile_renderer_regression_test.cpp."""
 
@@ -160,7 +240,12 @@ class NearSheetNumerics(unittest.TestCase):
         eigen = src.index("EigenInfo eigen = compute_eigen(cov2d, sheet_depth, viewport_size);")
         count = src.index("gs_store_binning_footprint(global_idx", eigen)
         self.assertIn("size_fade * aspect_fade * lens_fade", src[eigen:count])
-        self.assertIn("size_fade * aspect_fade * lens_fade", src[count:])
+        # One peak for both passes: computed before COUNT, packed by EMIT.
+        peak = src.index("float base_opacity = clamp(", eigen)
+        self.assertLess(peak, count)
+        self.assertIn("size_fade * aspect_fade * lens_fade", src[peak:src.index(";", peak)])
+        self.assertEqual(re.findall(r"\bbase_opacity\s*[-+*/]?=(?!=)", src), ["base_opacity ="])
+        self.assertIn("gs_pack_projected_gaussian(payload, screen_pos, linear_depth, base_opacity,", src[count:])
 
     def _periodic_cell(self, size, distance, sheet=True, yaw=0):
         # Local linearization only. All neighbours share one Jacobian and
@@ -827,7 +912,11 @@ class NearSheetNumerics(unittest.TestCase):
         self.assertIn("gs_walk_tiles(fp_center, fp_conic,", src[pack:])
         code = TILE_PROJECTION_COMMON.read_text(encoding="utf-8") + "\n"
         code += src[src.index("float gs_conic_quadratic("):src.index("// Debug counter macros")]
-        code += "vec3 count_conic(vec3 conic) {\n" + src[start:store] + "return conic; }"
+        # The range and the contour (#2058) are built from the rounded conic and do not change it again.
+        support = src.index("float raster_q = gs_support_q(", start)
+        self.assertIn("gs_support_extent(conic, raster_q)", src[support:store])
+        self.assertNotRegex(src[support:store], r"\bconic(\.\w+)?\s*=[^=]")
+        code += "vec3 count_conic(vec3 conic) {\n" + src[start:support] + "return conic; }"
         # A 512 px major sigma at 45 degrees. The FP32 ellipse misses tile
         # (200,125) but nearest-half rounding brings the first pixel inside.
         raw = glsl.Vec([_f32(v * 2 ** -24) for v in (127.6, -63.6, 127.6)])
