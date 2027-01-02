@@ -4237,12 +4237,6 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
         apply_hlod_world_admission(snapshot, decision);
         return;
     }
-    // #2048: priced without the unused objects, which still lie in the atlas. They go first, under the old budget.
-    if ((decision.kind == WorldAdmission::WHOLE || decision.kind == WorldAdmission::STREAM) && state.hlod_instance_region.unused_assets &&
-            !state.hlod_instance_region.reserved_records && state.hlod_route_ledger.total() > decision.classes.g) {
-        hlod_yield_unused_assets();
-        return;
-    }
     const auto exchange = [&]() {
         SWAP(state.hlod_world_admission, decision.kind);
         SWAP(state.hlod_budget_classes, decision.classes);
@@ -4266,13 +4260,23 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
         const bool can_bridge = decision.kind == WorldAdmission::STREAM && decision.classes.g < state.hlod_budget_g_bytes &&
                 hlod_can_reduce_paged_pool(state) && get_lod_enabled() && state.hlod_prepared_snapshot == snapshot &&
                 decision.classes.inputs.splat_reserve == state.hlod_relative_capacity;
+        const bool lowering_whole = decision.classes.g < state.hlod_budget_g_bytes && !state.hlod_streaming &&
+                !state.hlod_objects_only && state.hlod_prepared_snapshot == snapshot;
         uint64_t owned_before = 0;
-        if (can_bridge && !get_hlod_owned_byte_upper_bound(owned_before)) { return; }
+        if ((can_bridge || lowering_whole) && !get_hlod_owned_byte_upper_bound(owned_before)) { return; }
+        // #2048: priced without the unused objects, which still lie in the atlas. They go first, under the old budget.
+        if (state.hlod_instance_region.unused_assets && !state.hlod_instance_region.reserved_records &&
+                state.hlod_route_ledger.total() > decision.classes.g) {
+            hlod_yield_unused_assets();
+            return;
+        }
+        // #2063: only live excess forces the whole bundle out. Retirement alone takes the normal hold.
+        // Price its fallback even for a WHOLE decision: a whole bundle need never have priced a root.
+        const bool needs_pool = lowering_whole && state.hlod_route_ledger.live_bytes() > decision.classes.g;
         exchange();
-        // The classes price a fresh route. This one also holds the record storage of its past: a budget the root does not fit
-        // beside it would release the pool and never draw the world again.
-        const bool lowered = state.hlod_budget_classes.g < decision.classes.g && state.hlod_world_admission == WorldAdmission::STREAM && state.hlod_streaming;
-        if (lowered && state.hlod_committed_edit.is_valid()) { // What the views need of an edited world moves with them.
+        const bool lowered = needs_pool || (state.hlod_budget_classes.g < decision.classes.g &&
+                state.hlod_world_admission == WorldAdmission::STREAM && state.hlod_streaming);
+        if (needs_pool || (lowered && state.hlod_committed_edit.is_valid())) {
             hlod_note_root_pool(state, *snapshot.ptr(), state.hlod_relative.quantized, state.hlod_relative_capacity, state.hlod_instance_rows, state.hlod_instance_region);
         }
         grid_goes = grid_goes ? hlod_root_fits_without_grid(drawn) : lowered && spare_grid && hlod_grid_in_the_way(drawn);
