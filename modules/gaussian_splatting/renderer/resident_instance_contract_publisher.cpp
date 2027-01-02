@@ -2422,7 +2422,7 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
     };
     if (p_previous && copies && !copy_records(0, 0, records)) { return false; }
     for (const HlodInstancePayload::Move &move : p_instances.moves) {
-        if (!copy_records(held->instance_base + move.from, records + move.to, move.count)) { return false; }
+        if (false && !copy_records(held->instance_base + move.from, records + move.to, move.count)) { return false; }
     }
     if ((p_streaming || uploaded) && !p_previous && packed_records != 0) {
         // The streamed atlas's world pages start empty; the instance tail is resident from the start (the streamer only
