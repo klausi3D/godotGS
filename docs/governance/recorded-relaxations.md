@@ -69,6 +69,13 @@ reaches, such as fork-only commits) but is not the boundary itself. Fork PRs can
 Way back: delete the workflow, or restrict `resolve` to protected branches, in a change that
 updates this record.
 
+## `gpu_single.yml` runs branch code on the GPU runner (user decision 2027-01-02)
+
+Trust-boundary use; needs explicit maintainer OK on the introducing PR. On `workflow_dispatch`, one test of any
+branch of this repository is built on `ci-cpu-1` and run on `gpu-linux-3080`, without a PR or review. The boundary and
+the way back are those of `cpu_batch.yml` above. New here: that runner holds the private scans. The job empties the
+variables that name them; that prevents accidents, not a branch that opens their path on purpose.
+
 ## `gpu-tests` no longer repeats work of the same commit (2026-12-23)
 
 Took effect with the maintainer's merge of the pull request that added this record. The module

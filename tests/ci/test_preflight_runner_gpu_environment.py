@@ -104,6 +104,7 @@ GPU_WORK_ANCHORS: Dict[Tuple[str, str], str] = {
     ("gs_combined_1.yml", "gs-combined-1-gpu"): "tests/runtime/run_runtime_validation.py",
     ("gs_game_1.yml", "gs-game-1-gpu"): "tests/runtime/gs_game_1_lane.py",
     ("gs_room_1.yml", "gs-room-1-gpu"): "tests/runtime/gs_room_1.py",
+    ("gpu_single.yml", "gpu-single"): "tests/ci/gpu_single.py",
     # Runs the exported binary (a live RenderingDevice and a window read-back).
     ("release_builds.yml", "export_smoke_windows"): "tests/runtime/run_export_smoke.py",
     ("release_builds.yml", "export_smoke_linux"): "tests/runtime/run_export_smoke.py",
