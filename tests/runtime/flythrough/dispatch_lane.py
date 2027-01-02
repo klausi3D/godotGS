@@ -1009,7 +1009,8 @@ def controls(
                 [sys.executable, str(entry), "--godot-binary", str(godot_binary), "--arm", "hlod", "--no-sweep",
                  "--world", f"A={mapping['worlds']['A']}", "--world-manifest", f"A={mapping['source_manifests']['A']}",
                  *_route_budget_args(route_budget_mb)],
-                Path(mapping["worlds"]["A"]), out / "controls", base, runner=runner, only=only)
+                Path(mapping["worlds"]["A"]), out / "controls", base, runner=runner, only=only,
+                route_budget_mb=route_budget_mb)
         data = {
             "verdict": rep["verdict"],
             "controls": [{k: r.get(k) for k in ("control", "expected", "observed", "status", "reason")}

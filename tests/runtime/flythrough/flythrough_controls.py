@@ -37,6 +37,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import flythrough_verdict as fv  # noqa: E402
+import probe_summary as ps  # noqa: E402
 import world_cache as wc  # noqa: E402
 
 SCHEMA = "godotgs-flythrough-controls/1"
@@ -169,6 +170,18 @@ def forcing_problem(control_id: str, summary: dict, thresholds: dict, cache: Opt
         return f"not measured: {type(exc).__name__}: {exc}"
 
 
+def route_budget_problem(summary: dict, requested_mb: int) -> Optional[str]:
+    """Why the control did not fly under the memory limit of the main flight, or None (#2051)."""
+    try:
+        record = summary["worlds"][THRESHOLDS_TIER]["hlod"]["diagnostics"]["route_budget"]
+        if record["requested_mb"] == requested_mb and record["status"] == ps.OK:
+            return None
+        return (f"the control did not run under the requested route budget of {requested_mb} MiB: "
+                f"{record['status']}, requested {record['requested_mb']} MiB, {record.get('reason', 'no reason')}")
+    except (KeyError, TypeError) as exc:
+        return f"route budget not measured: {type(exc).__name__}: {exc}"
+
+
 def judge(control_id: str, result: Optional[dict], harness_problem: Optional[str] = None) -> Dict[str, Any]:
     """Compare one control's gate verdict with its expected tuple. Pure."""
     gate, verdict, reason = definition(control_id)["expected"]
@@ -224,8 +237,10 @@ def _host_cache(base_inputs: dict) -> str:
 def run_hlod_controls(probe_cmd: Sequence[str], tree: Path, out: Path, base_inputs: dict, runner: Runner = subprocess.run,
                       only: Optional[Sequence[str]] = None, thresholds: Any = None,
                       residency_probe: Optional[Callable[[Path], Tuple[int, int]]] = None,
-                      warm: Callable[[Sequence[Path]], int] = wc.warm_page_cache) -> Dict[str, Any]:
-    """Every HLOD control on the admitted tree; `probe_cmd` is the main probe's command without `--out`."""
+                      warm: Callable[[Sequence[Path]], int] = wc.warm_page_cache, route_budget_mb: int = 0) -> Dict[str, Any]:
+    """Every HLOD control on the admitted tree; `probe_cmd` is the main probe's command without `--out`.
+
+    `route_budget_mb` is the memory limit that `probe_cmd` requests, 0 for none (#2051)."""
     thresholds = fv.load_thresholds() if thresholds is None else thresholds
     records = []
     for cid in (only or list(HLOD_CONTROLS)):
@@ -266,6 +281,9 @@ def run_hlod_controls(probe_cmd: Sequence[str], tree: Path, out: Path, base_inpu
         unforced = None if harness else forcing_problem(cid, summary, thresholds, cache)
         if unforced:
             harness = f"the forcing was not active: {unforced}"
+        if harness is None and route_budget_mb:
+            # The probe's exit code cannot tell another limit from a missed settle, which a control may have.
+            harness = route_budget_problem(summary, route_budget_mb)
         records.append(dict(judge(cid, result, harness), probe_exit_code=rc, forced=harness is None))
     verdict, reason = combine(records)
     rep = {"schema": SCHEMA, "verdict": verdict, "reason": reason, "controls": records}

@@ -2676,6 +2676,7 @@ class HlodProbeStep(_CacheCase):
                            "--cache-worlds", str(self.out / lane.CACHE_WORLDS_FILE), "--admission-id", "32:1", *extra])
             command = run.call_args.args[0]
             self.assertEqual(command[command.index(flag):] if flag in command else [], want)
+            self.assertEqual(run.call_args.kwargs["route_budget_mb"], int(want[1]) if want else 0)
 
     def test_a_warm_tree_is_invalid_and_the_probe_never_starts(self) -> None:
         record = self.fly(resident=0.02, summary={})
