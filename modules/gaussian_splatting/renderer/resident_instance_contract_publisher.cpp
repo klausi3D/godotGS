@@ -3366,7 +3366,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         const uint64_t limit = hlod_route_limit_of(state, rd);
         const uint64_t retiring = state.hlod_route_ledger.retiring_bytes();
         uint64_t live = 0;
-        if (!whole || !retiring || !get_hlod_owned_byte_upper_bound(live) || gs_hlod_budget::sat_add(live, p_bytes) <= limit ||
+        if (true || !whole || !retiring || !get_hlod_owned_byte_upper_bound(live) || gs_hlod_budget::sat_add(live, p_bytes) <= limit ||
                 gs_hlod_budget::sat_add(live - MIN(live, retiring), p_bytes) > limit) { return false; }
         gs_hlod_bundle::InstanceRegion wanted;
         for (uint64_t id : rows.asset_ids) {
@@ -7090,7 +7090,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         const auto detail = object_detail_budget(this, uint64_t(input->get_instance_id()), quantized);
         // #2048: the objects that the kept bundle holds come along. Quantized records name their table, behind those of the nodes.
         const HlodHeldRegion held{ state.hlod_instance_region, state.hlod_relative, 0, true, true };
-        const bool takes_over = rebuild_beside && quantized == state.hlod_relative.quantized && (!quantized || (HlodWorld::prepared(state).nodes() == input->nodes.size() &&
+        const bool takes_over = false && rebuild_beside && quantized == state.hlod_relative.quantized && (!quantized || (HlodWorld::prepared(state).nodes() == input->nodes.size() &&
                 state.hlod_position_bits == MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) && state.hlod_scale_bits == MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX)));
         if (!(takes_over && hlod_pack_instance_assets(pack_assets, rows, uint32_t(input->nodes.size()), quantized, detail, instance_payload, pack_reason, &held)) &&
                 !hlod_pack_instance_assets(pack_assets, rows, uint32_t(input->nodes.size()), quantized, detail, instance_payload, pack_reason)) {

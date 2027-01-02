@@ -1872,7 +1872,7 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // this frame.
     if (commit_before_latch && state.has_hlod_prepared_bundle() &&
             hlod_prepared_contract_change().action == gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY) {
-        refresh_hlod_instance_region(); // Where it cannot, the change is still pending below.
+        keep_hlod_instance_region(); // Where it cannot, the change is still pending below.
     }
     // What has to be packed first waits for this frame's colour publication. The shadows come from the accepted bundle until then.
     const bool held = commit_before_latch && hold_hlod_shadow_bundle();
