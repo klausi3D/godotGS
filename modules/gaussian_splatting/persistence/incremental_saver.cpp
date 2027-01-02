@@ -942,6 +942,7 @@ Error GaussianIncrementalSaver::_read_incremental_layout(const Ref<FileAccess> &
     const uint64_t payload_available = file_length - payload_start;
 
     uint64_t max_offset = 0;
+    uint64_t total_size = 0;
     for (uint32_t i = 0; i < r_entries.size(); i++) {
         const uint64_t offset = uint64_t(r_entries[i].data_offset);
         const uint64_t size = uint64_t(r_entries[i].data_size);
@@ -950,7 +951,14 @@ Error GaussianIncrementalSaver::_read_incremental_layout(const Ref<FileAccess> &
         ERR_FAIL_COND_V(!_safe_u64_add(offset, size, end), ERR_FILE_CORRUPT);
         ERR_FAIL_COND_V(end > payload_available, ERR_FILE_CORRUPT);
         max_offset = MAX(max_offset, end);
+        ERR_FAIL_COND_V(!_safe_u64_add(total_size, size, total_size), ERR_FILE_CORRUPT);
     }
+    // Every entry is decoded and kept on its own. save_changes() has always written the
+    // payloads one after another, so together they never exceed the payload section. Entries
+    // that share bytes could make a small file need a huge amount of memory.
+    ERR_FAIL_COND_V_MSG(total_size > max_offset, ERR_FILE_CORRUPT,
+            vformat("Corrupt incremental file %s: its %d changes claim %s payload bytes, but the payload section holds %s. Changes must not share data.",
+                    path, r_entries.size(), String::num_uint64(total_size), String::num_uint64(max_offset)));
     ERR_FAIL_COND_V(max_offset > MAX_INCREMENTAL_PAYLOAD_BYTES, ERR_FILE_CORRUPT);
     uint64_t payload_end = 0;
     ERR_FAIL_COND_V(!_safe_u64_add(payload_start, max_offset, payload_end), ERR_FILE_CORRUPT);
