@@ -519,6 +519,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   2.4 to 4.5 ms at 1080p. At 2160p one of four views is 0.8 ms faster and three are 0.8 to 2.0 ms slower, because more is drawn
   (RTX 3090). A scene of 30 ordinary objects is not slower. Each renderer whose tile grid has more than 256 tiles
   of 16 pixels takes 0.25 MiB more video memory for it, a smaller one 44 bytes (Refs #1554, #2011).
+- **Large splat worlds no longer get coarser as the camera comes closer.** The renderer counted the whole of each part of the
+  world against its limit, also what lies beside the picture. Close up it stopped at coarse levels, and a very close
+  orthographic view could draw nothing or take over 1 GiB more video memory. It now counts about what the picture shows. Close
+  views draw more splats where the limit allows, so they can take longer than the coarse picture did (Refs #1754).
 - **Faint splats keep their edges as the camera moves.** Overlapping splats could end in a straight line at a tile
   boundary when the raster rounded their opacity up. Tile selection now accounts for that rounding and the weight
   used to draw each pixel. Tiles in which a splat draws nothing are left out, so scenes of ordinary objects and

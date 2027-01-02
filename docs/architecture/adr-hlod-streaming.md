@@ -742,6 +742,24 @@ or a **declared residual** with an always-on counter that test 1 asserts is zero
     the plane at distance 1 over the solid angle: 1.62 at 60 degrees vertical in 16:9, 3.30 at 100. Without it a
     view of 100 degrees was estimated at 0.73 times its records and lost some at the budget after a hard cut. An
     orthographic view has `f_px` pixels per metre, `<1/d²>` = 1 and `w` = 1.
+  - *The part in the image (#1754).* `count` and `q` above price the whole node, also what lies beside the image. That
+    part grew without limit as the camera came closer: on a flat world of 2 million splats the estimate was 14 times
+    the records at 2.3 m of orthographic image height, 28 times at 0.8 m and 133 times at 0.3 m. The cut stopped at
+    coarse levels, and below about 1 m not even the coarsest one fitted: nothing was drawn until the record storage
+    had grown for the estimate (46.6 million records and 1.1 GiB more video memory at 0.3 m), and nothing at all where
+    the memory budget or the limit of 100 million records ended that growth. `ViewWindow` gives both terms a bound
+    from the node's box: `q <= 2 F / A x (image tiles under the box)` and `count x min(1, 2 x share)`. `F / A` is the
+    number of layers of splats, with `A` the outline of the box along the view axis, at most its largest side. In a
+    box thinner than its splats are wide, the splats lie in the plane of the box and are seen as foreshortened as it
+    is. `share` is the part of the box inside the image edge that cuts off most of it. A share of the ball's volume
+    would have been far too low for a wall. The smaller of the two prices counts, so a node seen whole from afar
+    usually keeps the one it had. The margin 2 stands for splats spread unevenly over the box. In a CPU model of 480
+    views of generated scenes (walls, ground, grass, poles, dense clumps) no estimate was below 0.9 of the counted
+    records with it; with 1.5 two were below 0.8 (0.73). Single nodes can be lower: a thin pole across the diagonal of
+    its box, or a dense clump in an almost empty box. They were below 0.8 before too (0.45 and 0.28 at worst) and are
+    lower now (0.13 and 0.18). Objects keep their rule: only a ball is known of them. Dense heaps of small splats
+    turned in all directions are still priced 2 to 7 times too high close up, because `F` counts each splat as a full
+    rectangle seen face-on; they can stay coarse at the default splat limit.
   - *Edge term.* It needs `sum (a + b)`, which is not baked. For equal square splats it is `2 sqrt(count x q)`; a spread
     of sizes and the image edge lower it, elongated splats raise it. **The factor 1.25 is empirical.** The condition,
     set beforehand: no estimate below 0.8 of the measured records (the 80% margin), and none lost at the budget.

@@ -2981,4 +2981,213 @@ TEST_CASE("[GaussianSplatting][HLOD] a stationary streamed view applies the reso
 		}
 	}
 }
+// #1754: the estimate of a node against its records in close views, counted splat by splat: the tiles that each splat's 3-sigma
+// ellipse touches, times the part of its box in the image, with the depth floor of tile_binning.glsl. One node of 80 x 80 thin square splats on a surface; the camera looks at a point on it.
+namespace {
+struct CloseView {
+	gs_hlod_runtime::CutRequest request;
+	Basis basis;
+	double width = 1920.0, height = 1080.0;
+	CloseView(const Vector3 &p_target, const Vector3 &p_euler, double p_distance, double p_fov, double p_ortho_height) {
+		basis = Basis::from_euler(p_euler);
+		request = sphere_request();
+		request.camera = p_target + basis.get_column(2) * real_t(p_distance);
+		Projection p;
+		request.orthographic = p_ortho_height > 0.0;
+		if (request.orthographic) {
+			p.set_orthogonal(real_t(p_ortho_height), 16.0f / 9.0f, 0.01f, 500.0f);
+			request.focal_pixels = height / p_ortho_height;
+		} else {
+			p.set_perspective(real_t(p_fov), 16.0f / 9.0f, 0.01f, 500.0f);
+			request.focal_pixels = height * 0.5 / std::tan(Math::deg_to_rad(p_fov) * 0.5);
+		}
+		const Vector<Plane> planes = p.get_projection_planes(Transform3D(basis, request.camera));
+		for (int i = 0; i < 6; ++i) { request.frustum[i] = planes[i]; }
+		request.frustum_enabled = true;
+		request.tau_pixels = 1e30;
+		request.node_budget = 1;
+		request.splat_budget = 1000000;
+		request.record_budget = 1e30;
+	}
+	double records(const Vector3 &p_center, const Vector3 *p_half_axes) const { // Of one splat; the half axes are three sigma long.
+		const Vector3 v = basis.xform_inv(p_center - request.camera);
+		const double depth = -double(v.z), sigma = double(MAX(p_half_axes[0].length(), p_half_axes[1].length())) / 3.0;
+		if (!request.orthographic && depth < 0.05) { return 0.0; } // The near plane.
+		const double floored = MAX(depth, MAX(0.02, 0.5 * sigma)), scale = request.focal_pixels / (request.orthographic ? 1.0 : floored);
+		double xx = 9.0 * 0.3, yy = 9.0 * 0.3, xy = 0.0; // The low-pass filter.
+		for (int k = 0; k < 3; ++k) {
+			const Vector3 h = basis.xform_inv(p_half_axes[k]);
+			const double x = (double(h.x) + (request.orthographic ? 0.0 : double(h.z) * double(v.x) / floored)) * scale;
+			const double y = (double(h.y) + (request.orthographic ? 0.0 : double(h.z) * double(v.y) / floored)) * scale;
+			xx += x * x;
+			yy += y * y;
+			xy += x * y;
+		}
+		const double half[2] = { std::sqrt(xx), std::sqrt(yy) }, size[2] = { width, height };
+		double tiles = 1.0 + 2.0 * (half[0] + half[1]) / 16.0 + Math::PI * std::sqrt(MAX(0.0, xx * yy - xy * xy)) / 256.0;
+		for (int a = 0; a < 2; ++a) {
+			const double middle = size[a] * 0.5 + double(v[a]) * request.focal_pixels / (request.orthographic ? 1.0 : depth);
+			if (middle + half[a] <= 0.0 || middle - half[a] >= size[a]) { return 0.0; }
+			tiles *= (MIN(middle + half[a] + 8.0, size[a]) - MAX(middle - half[a] - 8.0, 0.0)) / (2.0 * half[a] + 16.0);
+		}
+		return tiles;
+	}
+};
+struct CloseSurface {
+	GaussianSplatHlodRuntimeData data;
+	std::vector<Vector3> centers;
+	Vector3 half_axes[3];
+	// A 2 x 2 m piece through the origin with the given normal; the splats overlap about six times.
+	explicit CloseSurface(const Vector3 &p_normal) {
+		constexpr int SIDE = 80;
+		const Vector3 n = p_normal.normalized(), u = n.cross(std::fabs(n.y) < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)).normalized(), v = n.cross(u);
+		const real_t half = 0.5f * std::sqrt(6.0f) * 2.0f / SIDE; // Three sigma.
+		half_axes[0] = u * half;
+		half_axes[1] = v * half;
+		half_axes[2] = n * half * 0.1f;
+		Vector3 reach, low(1e9, 1e9, 1e9), high(-1e9, -1e9, -1e9);
+		for (int a = 0; a < 3; ++a) { reach[a] = Vector3(half_axes[0][a], half_axes[1][a], half_axes[2][a]).length(); }
+		for (int i = 0; i < SIDE * SIDE; ++i) {
+			const Vector3 c = u * ((i % SIDE + 0.5f) * 2.0f / SIDE - 1.0f) + v * ((i / SIDE + 0.5f) * 2.0f / SIDE - 1.0f);
+			centers.push_back(c);
+			low = low.min(c - reach);
+			high = high.max(c + reach);
+		}
+		data.nodes.resize(1);
+		auto &node = data.nodes.write[0];
+		node.topology.payload_count = SIDE * SIDE;
+		node.topology.aabb_min = low;
+		node.topology.aabb_max = high;
+		node.topology.radius = 1.42f + half * 1.42f;
+		node.footprint = double(SIDE) * SIDE * 4.0 * half * half;
+		data.prepare_placement_reserve();
+	}
+	double counted(const CloseView &p_view) const {
+		double sum = 0.0;
+		for (const Vector3 &c : centers) { sum += p_view.records(c, half_axes); }
+		return sum;
+	}
+	double estimated(const CloseView &p_view) const {
+		gs_hlod_runtime::CutHistory history;
+		if (!history.reserve(1)) { return -1.0; }
+		const auto cut = history.select(data, p_view.request);
+		return cut.status == gs_hlod_runtime::CutHistory::COMPLETE ? cut.estimated_records : -1.0;
+	}
+};
+} // namespace
+TEST_CASE("[GaussianSplatting][HLOD] close to a surface the record estimate follows what the image shows, and never falls below 0.8 of it (#1754)") {
+	struct Case { const char *name; Vector3 normal, euler; };
+	const Case cases[] = {
+		{ "wall, head on", Vector3(0, 0, 1), Vector3(0, 0, 0) },
+		{ "wall, from the side", Vector3(0, 0, 1), Vector3(-0.2f, 1.1f, 0) },
+		{ "ground, from above", Vector3(0, 1, 0), Vector3(-1.2f, 0.4f, 0) },
+		{ "ground, along it", Vector3(0, 1, 0), Vector3(-0.15f, 0.4f, 0) },
+		{ "wall at 45 degrees", Vector3(1, 0, 1), Vector3(-0.3f, 0.7f, 0) },
+		{ "slanted roof", Vector3(1, 2, 1), Vector3(-0.6f, 0.3f, 0) },
+	};
+	for (const Case &c : cases) {
+		const CloseSurface surface(c.normal);
+		for (const double size : { 8.0, 3.0, 1.0, 0.3, 0.15 }) { // Metres of image height at the surface.
+			for (const double fov : { 0.0, 4.0, 60.0, 100.0 }) { // 0: orthographic.
+				for (const Vector3 &target : { Vector3(), surface.centers[80 * 60 + 15] }) {
+					const double distance = fov > 0.0 ? size * 0.5 / std::tan(Math::deg_to_rad(fov) * 0.5) : 10.0;
+					const CloseView view(target, c.euler, distance, fov, fov > 0.0 ? 0.0 : size);
+					const double counted = surface.counted(view), estimated = surface.estimated(view);
+					INFO(String(c.name), " size ", size, " fov ", fov, " counted ", counted, " estimated ", estimated);
+					CHECK(counted > 0.0);
+					CHECK(estimated >= 0.8 * counted);
+					// The price of the whole node is up to 140 times too high here.
+					if (size <= 0.3) { CHECK(estimated <= 8.0 * counted); }
+				}
+			}
+		}
+	}
+}
+TEST_CASE("[GaussianSplatting][HLOD] a close orthographic view draws the finest level, where the price of the whole nodes drew nothing (#1754)") {
+	// A ground of 64 x 64 m: root, four quarters and sixteen leaves of 16 m, ten layers of splats each.
+	GaussianSplatHlodRuntimeData data;
+	data.nodes.resize(21);
+	for (int i = 0; i < 21; ++i) {
+		auto &n = data.nodes.write[i];
+		const int level = i == 0 ? 0 : (i < 5 ? 1 : 2), first = level == 0 ? 0 : (level == 1 ? 1 : 5), per_side = 1 << level;
+		// Children follow their parent: leaf 5 + 4 p + c lies in quarter p.
+		const int index = i - first;
+		const int x = level == 2 ? ((index / 4) % 2) * 2 + index % 2 : index % 2, z = level == 2 ? (index / 8) * 2 + (index % 4) / 2 : index / 2;
+		const real_t side = 64.0f / per_side;
+		n.bounds_center = Vector3((x + 0.5f) * side - 32.0f, 0, (z + 0.5f) * side - 32.0f);
+		n.topology.aabb_min = Vector3(-side * 0.5f, -0.05f, -side * 0.5f);
+		n.topology.aabb_max = -n.topology.aabb_min;
+		n.topology.radius = side * 0.7072f + 0.05f;
+		n.topology.payload_count = 10000;
+		n.topology.geometric_error = level == 0 ? 0.4f : (level == 1 ? 0.2f : 0.0f);
+		n.footprint = 10.0 * side * side;
+		if (level < 2) { n.topology.first_child = level == 0 ? 1 : 5 + 4 * (i - 1); n.topology.child_count = 4; }
+	}
+	data.prepare_placement_reserve();
+	gs_hlod_runtime::CutHistory history;
+	if (!history.reserve(21)) { FAIL("cut workspace unavailable"); return; }
+	for (const double height : { 40.0, 10.0, 2.0, 0.5 }) {
+		INFO("height ", height);
+		CloseView view(Vector3(3, 0, 5), Vector3(-0.8f, 0.3f, 0), 60.0, 0.0, height);
+		view.request.tau_pixels = 1.0;
+		view.request.record_budget = 1000000.0;
+		view.request.node_budget = 21;
+		history.invalidate();
+		const auto cut = history.select(data, view.request);
+		CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+		CHECK_FALSE(cut.budget_bound);
+		CHECK(cut.selected_count > 0);
+		for (uint32_t i = 0; i < cut.selected_count; ++i) { CHECK(history.selected_node(i) >= 5); }
+	}
+}
+TEST_CASE("[GaussianSplatting][HLOD] the record estimate moves without steps when a node leaves the image, passes the camera or is looked around in (#1754)") {
+	const CloseSurface surface(Vector3(0, 1, 0));
+	auto smooth = [&](const char *p_what, int p_steps, auto p_view) {
+		double previous = 0.0, top = 0.0, widest = 0.0, least = 1e30;
+		for (int i = 0; i <= p_steps; ++i) {
+			CloseView view = p_view(double(i) / p_steps);
+			view.request.frustum_enabled = false; // Culling removes the node at its ball; the price itself is looked at here.
+			const double e = surface.estimated(view);
+			least = MIN(least, e);
+			if (i > 0) { widest = MAX(widest, std::fabs(e - previous)); }
+			top = MAX(top, e);
+			previous = e;
+		}
+		INFO(String(p_what), " least ", least, " widest step ", widest, " of ", top);
+		CHECK(top > 6400.0);
+		CHECK(widest < 0.02 * top);
+		return least / top;
+	};
+	CHECK(smooth("sideways, perspective", 4000, [](double t) { return CloseView(Vector3(real_t(-6.0 + 12.0 * t), 0, 0), Vector3(-0.5f, 0, 0), 0.6, 60.0, 0.0); }) == 0.0); // Out of the image: free.
+	CHECK(smooth("sideways, orthographic", 4000, [](double t) { return CloseView(Vector3(real_t(-4.0 + 8.0 * t), 0, 0), Vector3(-0.5f, 0, 0), 9.0, 0.0, 1.0); }) == 0.0); // Out of the image: free.
+	CHECK(smooth("over it and past", 4000, [](double t) { return CloseView(Vector3(0.3f, 0, real_t(6.0 - 12.0 * t)), Vector3(-0.3f, 0, 0), 0.5, 75.0, 0.0); }) == 0.0); // Out of the image: free.
+	smooth("turning on it", 4000, [](double t) { return CloseView(Vector3(0.2f, 0.3f, 0.1f), Vector3(-0.3f, real_t(6.2831853 * t), 0), 0.0, 75.0, 0.0); });
+	smooth("zooming in", 4000, [](double t) { return CloseView(Vector3(), Vector3(-0.5f, 0.3f, 0), 9.0, 0.0, 10.0 * std::pow(0.01, t)); });
+}
+TEST_CASE("[GaussianSplatting][HLOD] a displacement margin never lowers the price of the part of a node in the image (#1754)") {
+	CloseSurface surface(Vector3(0, 1, 0));
+	auto &node = surface.data.nodes.write[0];
+	const auto rest = node;
+	for (const double size : { 3.0, 1.0, 0.3 }) {
+		for (const double fov : { 0.0, 60.0 }) {
+			const CloseView view(Vector3(0.9f, 0, 0), Vector3(-0.5f, 0.3f, 0), fov > 0.0 ? size * 0.866 : 10.0, fov, fov > 0.0 ? 0.0 : size);
+			node = rest;
+			const double before = surface.estimated(view);
+			CloseView whole = view; // Without planes nothing is known about the image: the price of the whole node.
+			for (Plane &plane : whole.request.frustum) { plane = Plane(); }
+			whole.request.frustum_enabled = false;
+			CHECK(before <= surface.estimated(whole) * (fov > 0.0 ? 2.0 : 1.0)); // The view angle factor is missing in it.
+			if (size < 1.0 && fov == 0.0) { CHECK(before < 0.2 * surface.estimated(whole)); }
+			for (const float margin : { 0.01f, 0.3f, 2.0f }) { // As ViewSet::prepare_displacement_bounds() builds the copy.
+				INFO("size ", size, " fov ", fov, " margin ", margin);
+				node.topology.radius = rest.topology.radius + std::sqrt(3.0f) * margin;
+				node.topology.aabb_min = rest.topology.aabb_min - Vector3(margin, margin, margin);
+				node.topology.aabb_max = rest.topology.aabb_max + Vector3(margin, margin, margin);
+				node.footprint_inflation = gs_hlod_runtime::inflated_radius_footprint_scale(rest.topology.radius, node.topology.radius);
+				node.footprint = rest.footprint * node.footprint_inflation;
+				CHECK(surface.estimated(view) >= before * 0.999);
+			}
+		}
+	}
+}
 }

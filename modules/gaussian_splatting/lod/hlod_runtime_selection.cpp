@@ -7,17 +7,35 @@
 
 namespace gs_hlod_runtime {
 
-// The overlap-record estimate of one node in the request's view (estimate_overlap_records, ADR 6.5).
-static double node_records(const GaussianSplatHlodRuntimeData::Node &p_node, const CutRequest &p_request, double p_view_angle_factor) {
-	if (p_request.orthographic) {
-		return estimate_overlap_records_orthographic(double(p_node.topology.payload_count), p_node.footprint, p_request.focal_pixels, p_request.tile_area);
+// The overlap-record estimate of a node in the request's view (estimate_overlap_records, ADR 6.5): the cut and its fades.
+struct NodeRecords {
+	const CutRequest &request;
+	const double angle_factor;
+	const ViewWindow window;
+
+	explicit NodeRecords(const CutRequest &p_request) :
+			request(p_request), angle_factor(view_angle_factor(p_request.frustum)), window(p_request.frustum, p_request.camera, p_request.orthographic) {}
+	double operator()(const GaussianSplatHlodRuntimeData::Node &p_node) const {
+		const double radius = double(p_node.topology.radius);
+		double splats = double(p_node.topology.payload_count);
+		const double center[3] = { double(p_node.bounds_center.x) - request.camera.x, double(p_node.bounds_center.y) - request.camera.y,
+			double(p_node.bounds_center.z) - request.camera.z };
+		// A displaced copy (wind) has a box larger by a margin on each side, a ball larger by sqrt(3) times it, and the same splats
+		// (ViewSet::prepare_displacement_bounds()): they are spread over the box at rest.
+		const double margin = p_node.footprint_inflation > 1.0 ? radius * (1.0 - 1.0 / std::sqrt(p_node.footprint_inflation)) / std::sqrt(3.0) : 0.0;
+		double half[3], rest[3];
+		for (int i = 0; i < 3; ++i) {
+			half[i] = 0.5 * (double(p_node.topology.aabb_max[i]) - double(p_node.topology.aabb_min[i]));
+			rest[i] = MAX(0.0, half[i] - margin);
+		}
+		const double limit = window.bound(center, half, rest, p_node.footprint / p_node.footprint_inflation, request.focal_pixels, request.tile_area, splats);
+		if (request.orthographic) {
+			return estimate_overlap_records_orthographic(splats, p_node.footprint, request.focal_pixels, request.tile_area, limit);
+		}
+		return estimate_overlap_records(splats, p_node.footprint, std::sqrt(center[0] * center[0] + center[1] * center[1] + center[2] * center[2]),
+				radius, request.focal_pixels, request.tile_area, angle_factor, limit);
 	}
-	const double dx = double(p_node.bounds_center.x) - p_request.camera.x;
-	const double dy = double(p_node.bounds_center.y) - p_request.camera.y;
-	const double dz = double(p_node.bounds_center.z) - p_request.camera.z;
-	return estimate_overlap_records(double(p_node.topology.payload_count), p_node.footprint, std::sqrt(dx * dx + dy * dy + dz * dz),
-			double(p_node.topology.radius), p_request.focal_pixels, p_request.tile_area, p_view_angle_factor);
-}
+};
 
 bool CutHistory::reserve(uint32_t p_nodes) {
 	if (p_nodes == 0 || p_nodes > GaussianSplatHlodRuntimeData::MAX_NODES) {
@@ -245,8 +263,8 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		return true;
 	};
 	auto error = [&](uint32_t p_node) { return refinement_error_pixels(p_data, p_request, p_node); };
-	const double angle_factor = view_angle_factor(p_request.frustum);
-	auto cost = [&](uint32_t p_node) { return node_records(p_data.nodes[p_node], p_request, angle_factor); };
+	const NodeRecords records_of(p_request);
+	auto cost = [&](uint32_t p_node) { return records_of(p_data.nodes[p_node]); };
 	auto lower_priority = [](const Candidate &a, const Candidate &b) {
 		if (a.priority != b.priority) { return a.priority < b.priority; }
 		return a.tie == b.tie ? a.node > b.node : a.tie > b.tie;
@@ -1074,8 +1092,8 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 	for (uint32_t g = 0; g < group_count; ++g) { group_mark.write[groups[g].root] = 0; }
 	// 4. Admission from the headroom, oldest group first (the list keeps creation order): the old nodes a group draws on
 	// top of the cut must fit the caps together with the cut and the groups admitted before it.
-	const double angle_factor = view_angle_factor(p_request.frustum);
-	auto node_cost = [&](uint32_t p_node) { return node_records(p_data.nodes[p_node], p_request, angle_factor); };
+	const NodeRecords records_of(p_request);
+	auto node_cost = [&](uint32_t p_node) { return records_of(p_data.nodes[p_node]); };
 	auto usable = [&](const FadeMember &p_member, float p_t) {
 		const bool available = !p_request.resident || p_request.resident[p_member.node] != 0;
 		return available && !p_data.is_stale(p_member.node) && fade_cover(1.0 - p_t) * p_member.weight >= kFadeMinWeight;
