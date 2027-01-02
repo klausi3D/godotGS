@@ -1,0 +1,220 @@
+name: One GPU test (dispatch-only)
+
+# One GPU test, runtime scenario or script of a branch on the RTX 3080 runner, without a PR; with `base` also on a
+# second commit (red and green, before and after). Dispatch-only, report-only, never a required check.
+# Inputs reach shell steps only through env (tests/ci/test_gpu_single_workflow.py). How to use it: README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch name or full 40-hex commit SHA of this repository
+        type: string
+        required: true
+      base:
+        description: Optional second commit ("before"), same rules
+        type: string
+        default: ''
+      kind:
+        description: What `name` is
+        type: choice
+        required: true
+        options:
+          - gpu-test
+          - runtime-scenario
+          - script
+      name:
+        description: doctest filter, name of a runtime scenario, or path of a script below tests/runtime
+        type: string
+        required: true
+      minutes:
+        description: Time limit for each commit, 1 to 30
+        type: string
+        default: '10'
+
+permissions:
+  contents: read
+
+# GitHub keeps one running and one pending run per group.
+concurrency:
+  group: gpu-single-${{ inputs.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  GPU_SINGLE_REF: ${{ inputs.ref }}
+  GPU_SINGLE_BASE: ${{ inputs.base }}
+  GPU_SINGLE_KIND: ${{ inputs.kind }}
+  GPU_SINGLE_NAME: ${{ inputs.name }}
+  GPU_SINGLE_MINUTES: ${{ inputs.minutes }}
+
+jobs:
+  resolve:
+    name: Check the inputs and resolve the commits (hosted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ref_sha: ${{ steps.resolve.outputs.ref_sha }}
+      base_sha: ${{ steps.resolve.outputs.base_sha }}
+      arms: ${{ steps.resolve.outputs.arms }}
+    steps:
+      # Credentials stay for this hosted job only: it fetches the branch heads to find the commits.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Refuse a bad name or a commit that no branch of this repository reaches
+        id: resolve
+        run: python3 tests/ci/gpu_single.py resolve
+
+  # Everything is compiled here, before the GPU job starts.
+  build:
+    name: Build ${{ matrix.arm }} (self-hosted CPU)
+    needs: resolve
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.resolve.outputs.arms) }}
+    runs-on: [self-hosted, Linux, X64, cpu]
+    timeout-minutes: 120
+    env:
+      ARM_SHA: ${{ matrix.sha }}
+    defaults:
+      run:
+        working-directory: tools
+        shell: bash
+    steps:
+      - name: Configure Git safe.directory for self-hosted workspace
+        working-directory: ${{ github.workspace }}
+        run: git config --global --get-all safe.directory | grep -qxF '*' || git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          ref: ${{ matrix.sha }}
+          fetch-depth: 1
+          submodules: recursive
+          persist-credentials: false
+          set-safe-directory: false
+      # The CI scripts come from the workflow's own commit.
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          sparse-checkout: tests/ci
+          fetch-depth: 1
+          persist-credentials: false
+          set-safe-directory: false
+      # Runner disk hygiene: rationale in tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+      - name: Check Linux build toolchain
+        run: bash tests/ci/linux_gpu_runner.sh check-tools --build-only
+      - name: Install SCons
+        run: bash tests/ci/linux_gpu_runner.sh venv
+      # The same editor as gs_room_1.yml. Branch code only reads the object cache of the world lanes.
+      - name: Build optimized tests-enabled editor
+        working-directory: repo
+        run: |
+          tree="$(git rev-parse HEAD:thirdparty)"  # README, "Object caches"
+          python -m SCons platform=linuxbsd target=editor optimize=speed_trace dev_build=no tests=yes gs_native_arch=no -j16 --cache-readonly cache_path=/opt/actions-runner/godotgs-scons-cache-opt cppdefines="GS_THIRDPARTY_TREE=$tree"
+      - name: Stage binary with commit provenance
+        working-directory: repo
+        run: GITHUB_SHA="$ARM_SHA" bash ../tools/tests/ci/linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 "$RUNNER_TEMP/godot-build"
+      - name: Upload pinned binary
+        uses: actions/upload-artifact@v4
+        timeout-minutes: 10
+        with:
+          name: gpu-single-binary-${{ matrix.arm }}
+          path: ${{ runner.temp }}/godot-build/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
+  gpu-single:
+    name: Run the test (GPU)
+    needs: [resolve, build]
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Linux, X64, gpu, rtx3080]
+    # 2 x 30 minutes of test, up to 15 minutes of waiting for a free GPU, and the steps around them.
+    timeout-minutes: 90
+    env:
+      GPU_SINGLE_REF_SHA: ${{ needs.resolve.outputs.ref_sha }}
+      GPU_SINGLE_BASE_SHA: ${{ needs.resolve.outputs.base_sha }}
+      # The private scans of this runner: hidden from the whole job, and by gpu_single.py from the test.
+      GS_TESTDATA: ''
+      GS_ROOM_SCAN: ''
+      GS_REAL_SCAN_DIR: ''
+      # #875: keep third-party Vulkan implicit layers out of this job's GPU processes.
+      VK_LOADER_LAYERS_DISABLE: '~implicit~'
+      DISABLE_VULKAN_OBS_CAPTURE: '1'
+      DISABLE_VULKAN_OW_OBS_CAPTURE: '1'
+      DISABLE_VULKAN_OW_OVERLAY_LAYER: '1'
+      NODEVICE_SELECT: '1'
+    defaults:
+      run:
+        working-directory: tools
+        shell: bash
+    steps:
+      - name: Configure Git safe.directory for self-hosted workspace
+        working-directory: ${{ github.workspace }}
+        run: git config --global --get-all safe.directory | grep -qxF '*' || git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          sparse-checkout: tests/ci
+          fetch-depth: 1
+          persist-credentials: false
+          set-safe-directory: false
+      - uses: actions/checkout@v4
+        with:
+          path: ref
+          ref: ${{ needs.resolve.outputs.ref_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          set-safe-directory: false
+      # C++ tests are in the binary, so base gets its own files. A scenario or script comes from ref for both.
+      - uses: actions/checkout@v4
+        if: ${{ needs.resolve.outputs.base_sha != '' }}
+        with:
+          path: base
+          ref: ${{ inputs.kind == 'gpu-test' && needs.resolve.outputs.base_sha || needs.resolve.outputs.ref_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          set-safe-directory: false
+      # Runner disk hygiene: rationale in tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+      - name: Check Linux GPU toolchain
+        run: bash tests/ci/linux_gpu_runner.sh check-tools
+      - name: Install numpy
+        run: bash tests/ci/linux_gpu_runner.sh venv --with-test-data
+      - name: Download the binaries of this run
+        uses: actions/download-artifact@v4
+        timeout-minutes: 5
+        with:
+          pattern: gpu-single-binary-*
+          path: ${{ runner.temp }}/gpu-single-binaries
+      - name: Preflight - GPU contention
+        run: python3 tests/ci/runner_gpu_contention.py preflight
+      - name: Preflight - runner GPU environment
+        run: python3 tests/ci/preflight_runner_gpu_environment.py
+      - name: Run the test
+        run: python3 tests/ci/gpu_single.py run
+      - name: Upload logs, report and pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        timeout-minutes: 3
+        with:
+          name: gpu-single-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gpu-single/
+          if-no-files-found: warn
+          retention-days: 7
+      # #875: a contended run is void, not passed. Exits 75 when void.
+      - name: Postflight - GPU contention verdict
+        if: always()
+        run: python3 tests/ci/runner_gpu_contention.py postflight
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish

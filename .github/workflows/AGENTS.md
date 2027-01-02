@@ -51,6 +51,10 @@ workflow inventory and the runner trust policy.
   `pull_request` build must never write `/opt/actions-runner/godotgs-scons-cache-opt`, the
   object cache the world lanes build from. Record: `docs/governance/recorded-relaxations.md`; caches:
   `README.md` ("Build and GPU-test split").
+- Recorded trust-boundary use (2027-01-02): on `workflow_dispatch`, `gpu_single.yml` runs one test of any branch of this
+  repository on `gpu-linux-3080`, without a PR or review. The boundary is write access. That runner holds the private
+  scans: keep `GS_TESTDATA`, `GS_ROOM_SCAN` and `GS_REAL_SCAN_DIR` empty for the job and the test, keep the workflow
+  dispatch-only, and let it only read the object cache. Record: `docs/governance/recorded-relaxations.md`.
 
 ## Process rules
 
