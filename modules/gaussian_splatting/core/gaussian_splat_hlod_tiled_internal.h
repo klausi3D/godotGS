@@ -21,6 +21,9 @@ struct PlanNode {
 	uint32_t depth = 0;
 	uint32_t parent = kNoParent; // plan parent survives replacement by a tile-local root
 	bool work = false;
+#ifdef TESTS_ENABLED
+	bool fine_root = false;
+#endif
 	bool ready = false; // coordinator only, after emission; workers never access it
 	// Grouped leaves select octants of record.cell. Index-split leaves select a
 	// (Morton, global-index) interval, with exclusive lower/inclusive upper ends.
@@ -48,6 +51,9 @@ struct Context : public TiledBakeBudget {
 	const TiledBakeParams &params;
 	TiledBakeReport &report;
 	TiledBakeSink &sink;
+#ifdef TESTS_ENABLED
+	const bool coverage_enabled = sink.coverage_candidate();
+#endif
 	TiledBakeSourceInfo info;
 	LocalVector<Chunk> chunks; // enumeration order, immutable after descriptors
 	LocalVector<uint32_t> ordered_chunks;
@@ -80,6 +86,13 @@ struct Context : public TiledBakeBudget {
 	bool reserve_metadata(uint32_t p_nodes);
 	Error read(uint32_t p_chunk, TiledBakeChunk &r_chunk);
 	OfflineJob job(uint32_t p_count) const;
+	bool candidate() const {
+#ifdef TESTS_ENABLED
+		return coverage_enabled;
+#else
+		return false;
+#endif
+	}
 };
 
 // Theoretical tree-size validator and each tile's OfflineJob bound. Resident
@@ -97,11 +110,14 @@ struct Context : public TiledBakeBudget {
 // - Every interior has at most eight children, and the root is one more node.
 // The beside term adds N / 4,097 interiors to about N / 128 for the others, so the
 // bound grows by about 3 %.
-inline uint64_t node_bound(uint32_t p_count) {
+// The opt-in experiment also permits disjoint interiors of at least L/16.
+// A worker can receive one of them as its forced root even below L.
+inline uint64_t node_bound(uint32_t p_count, bool p_candidate = false) {
 	if (p_count <= kMaxNodeSplats) {
-		return 1u;
+		return p_candidate && p_count >= kMaxNodeSplats / 16u ? 1u + kMaxChildren : 1u;
 	}
-	const uint64_t large = uint64_t(p_count / (kMaxNodeSplats + 1u)) * kMaxHeight + p_count / (kMaxNodeSplats / 4u + 1u);
+	const uint32_t minimum = p_candidate ? kMaxNodeSplats / 16u : kMaxNodeSplats / 4u + 1u;
+	const uint64_t large = uint64_t(p_count / (kMaxNodeSplats + 1u)) * kMaxHeight + p_count / minimum;
 	const uint64_t small = 2u * ((uint64_t(p_count) + kMaxNodeSplats - 1u) / kMaxNodeSplats);
 	return 1u + (large + small) * kMaxChildren;
 }

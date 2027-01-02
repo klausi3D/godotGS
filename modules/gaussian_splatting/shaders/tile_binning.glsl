@@ -1648,6 +1648,13 @@ void main() {
     float alpha_rescale_proj;   // Mip-Splatting α-rescale companion to the cov2d low-pass.
     vec2 depth_slope;           // Depth per pixel for the clip against the scene depth (#1922)
     bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;
+#if defined(GS_TESTS_ENABLED) && defined(GS_HLOD_RELATIVE_PAYLOAD)
+    // #1972/#1883: the larger proxy can move out of the sub-pixel ramp. Use
+    // the existing full rescale once, in COUNT and EMIT, only on the marked draw.
+    compensate_low_pass = compensate_low_pass || (selected.camera_offset.w == 1.0 &&
+            selected.level > 0u && selected.level != GS_DRAWN_NODE_LEVEL_NONE &&
+            (instance_flags & GS_INSTANCE_FLAG_SHADOW_PASS) == 0u);
+#endif
     // The rescale is always computed: without the flag an instance uses it only for its sub-pixel splats (#1851, below).
     float sheet_depth;
     vec3 anchor_shift;

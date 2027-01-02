@@ -92,6 +92,9 @@ Error stitch_node(Context &p_context, uint32_t id) {
 	const GaussianSplatHlodTree frame;
 	InteriorBakeParams params;
 	params.preserve_layers = true;
+#ifdef TESTS_ENABLED
+	params.coverage_candidate = p_context.candidate();
+#endif
 	params.measure_region_compression = p_context.params.measure_region_compression;
 	if (p_context.check() != OK) {
 		return p_context.check();
@@ -341,6 +344,9 @@ Error stitch_and_assemble(Context &p_context) {
 	tree.leaf_splat_count = p_context.info.splat_count;
 	tree.sh_high_order_count = p_context.info.sh_high_order_count;
 	tree.bake_rule_version = p_context.used_layer_merge ? kLayerBakeRuleVersion : kBakeRuleVersion;
+#ifdef TESTS_ENABLED
+	if (p_context.candidate()) { tree.bake_rule_version = kCoverageCandidateRule; }
+#endif
 	LocalVector<NodeRef> refs;
 	if (!fallible_resize(refs, total_nodes, "gs_hlod::tiled assembly refs") ||
 			!fallible_resize(tree.nodes, total_nodes, "gs_hlod::tiled assembly nodes")) {

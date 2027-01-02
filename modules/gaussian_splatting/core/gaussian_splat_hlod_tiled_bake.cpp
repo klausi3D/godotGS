@@ -168,7 +168,7 @@ Error Context::read(uint32_t p_chunk, TiledBakeChunk &r_chunk) {
 OfflineJob Context::job(uint32_t p_count) const {
 	OfflineJob result;
 	result.input = p_count;
-	result.nodes = tiled_bake::node_bound(p_count);
+	result.nodes = tiled_bake::node_bound(p_count, candidate());
 	result.prepared = MIN(uint64_t(UINT32_MAX), uint64_t(p_count) + (uint64_t(p_count) + 2u) / 3u + result.nodes);
 	result.scratch = params.limits.max_ram_bytes;
 	result.output = params.limits.max_ram_bytes;
@@ -199,6 +199,9 @@ struct Reservation {
 };
 
 struct Counts {
+#ifdef TESTS_ENABLED
+	CoverageScale scale;
+#endif
 	uint32_t count = 0;
 	Vector3 first;
 	Vector3 lo;
@@ -213,19 +216,44 @@ struct Counts {
 			return;
 		}
 		identical = identical && p_other.identical && std::memcmp(&first, &p_other.first, sizeof(Vector3)) == 0;
+#ifdef TESTS_ENABLED
+		scale.add(p_other.scale);
+#endif
 		for (int a = 0; a < 3; ++a) {
 			lo[a] = MIN(lo[a], p_other.lo[a]);
 			hi[a] = MAX(hi[a], p_other.hi[a]);
 		}
 		count += p_other.count; // disjoint subsets of the validated uint32 input
 	}
-	void add(const Vector3 &p_position) {
+	void add(const Gaussian &p_g, bool p_candidate) {
 		Counts one;
 		one.count = 1;
-		one.first = one.lo = one.hi = p_position;
+		one.first = one.lo = one.hi = p_g.position;
+#ifdef TESTS_ENABLED
+		if (p_candidate) { one.scale.observe(p_g); }
+#else
+		(void)p_candidate;
+#endif
 		add(one);
 	}
 };
+
+static uint8_t fine_octants(const Counts *p_counts) {
+#ifdef TESTS_ENABLED
+	double coarse = 0.0;
+	for (uint32_t c = 0; c < kMaxChildren; ++c) {
+		coarse = MAX(coarse, p_counts[c].scale.smallest);
+	}
+	uint8_t mask = 0;
+	for (uint32_t c = 0; c < kMaxChildren; ++c) {
+		if (p_counts[c].scale.fine(p_counts[c].count, coarse)) { mask |= uint8_t(1u << c); }
+	}
+	return mask;
+#else
+	(void)p_counts;
+	return 0;
+#endif
+}
 
 struct Bin {
 	GaussianSplatHlodCell cell;
@@ -430,6 +458,7 @@ class LevelCounts {
 		uint32_t total = 0;
 		uint32_t counts[kMaxChildren] = {};
 		uint8_t identical = 0; // one bit per octant
+		uint8_t fine_mask = 0; // all fine cells are delegated to a worker, never split by walk()
 		bool counted = false;
 		bool beside = false; // split as a node beside an overfull sibling (#1741 parent rule)
 		bool operator<(const Cell &p_other) const {
@@ -580,7 +609,7 @@ class LevelCounts {
 				if (found < p_to) {
 					const uint32_t octant = (double(p.x) >= double(2 * cell.ix + 1) * half ? 1u : 0u) |
 							(double(p.y) >= double(2 * cell.iy + 1) * half ? 2u : 0u) | (double(p.z) >= double(2 * cell.iz + 1) * half ? 4u : 0u);
-					work[(found - p_from) * kMaxChildren + octant].add(p);
+					work[(found - p_from) * kMaxChildren + octant].add(chunk.gaussians[i], context.candidate());
 				}
 			}
 		}
@@ -593,6 +622,7 @@ class LevelCounts {
 				cell.identical |= uint8_t(counts.identical ? 1u << c : 0u);
 				sum += counts.count;
 			}
+			if (context.candidate()) { cell.fine_mask = fine_octants(work.ptr() + (i - p_from) * kMaxChildren); }
 			cell.counted = sum == cell.total; // otherwise the planner reads and judges it
 		}
 		return context.check();
@@ -667,8 +697,8 @@ public:
 		return context.check();
 	}
 
-	// Counts and the identical flag only; that is all the planner asks of a child.
-	bool find(const GaussianSplatHlodNode &p_node, Counts r_counts[kMaxChildren]) const {
+	// Retain the decision for all siblings together, without eight scale ranges per cached cell.
+	bool find(const GaussianSplatHlodNode &p_node, Counts r_counts[kMaxChildren], uint8_t &r_fine_mask) const {
 		const int64_t level = int64_t(fine) - p_node.cell.e;
 		if ((p_node.flags & kNodeFlagOriginCentredRoot) || level < 0 || level >= int64_t(kLevels)) {
 			return false;
@@ -679,6 +709,7 @@ public:
 		if (at >= cells.size() || !cells[at].counted) {
 			return false;
 		}
+		r_fine_mask = cells[at].fine_mask;
 		for (uint32_t c = 0; c < kMaxChildren; ++c) {
 			r_counts[c].count = cells[at].counts[c];
 			r_counts[c].identical = (cells[at].identical >> c) & 1u;
@@ -723,7 +754,7 @@ class Planner {
 		return id;
 	}
 
-	Error child_counts(uint32_t p_node, Counts r_counts[kMaxChildren]) {
+	Error child_counts(uint32_t p_node, Counts r_counts[kMaxChildren], uint8_t &r_fine_mask) {
 		const GaussianSplatHlodNode record = context.plan[p_node].record;
 		if (child_cell(record, 0).e >= fine_exponent) {
 			for (uint32_t c = 0; c < kMaxChildren; ++c) {
@@ -731,7 +762,8 @@ class Planner {
 					r_counts[c] = *found;
 				}
 			}
-		} else if (!levels.find(record, r_counts)) {
+			if (context.candidate()) { r_fine_mask = fine_octants(r_counts); }
+		} else if (!levels.find(record, r_counts, r_fine_mask)) {
 			// An overfull fine cell LevelCounts had no room for: read it alone
 			// instead of retaining a splat-sized partition.
 			++context.report.plan_cell_reads;
@@ -757,10 +789,11 @@ class Planner {
 					if (contains(record, p)) {
 						const uint32_t octant = (double(p.x) >= lo[0] + edge * 0.5 ? 1u : 0u) |
 								(double(p.y) >= lo[1] + edge * 0.5 ? 2u : 0u) | (double(p.z) >= lo[2] + edge * 0.5 ? 4u : 0u);
-						r_counts[octant].add(p);
+						r_counts[octant].add(chunk.gaussians[i], context.candidate());
 					}
 				}
 			}
+			if (context.candidate()) { r_fine_mask = fine_octants(r_counts); }
 		}
 		uint64_t sum = 0;
 		for (uint32_t c = 0; c < kMaxChildren; ++c) {
@@ -897,7 +930,8 @@ public:
 			return split_by_index(p_node);
 		}
 		Counts counts[kMaxChildren];
-		if (child_counts(p_node, counts) != OK) {
+		uint8_t fine_mask = 0;
+		if (child_counts(p_node, counts, fine_mask) != OK) {
 			return context.check();
 		}
 		if (p_beside) {
@@ -938,12 +972,22 @@ public:
 			if (count == 0u) {
 				continue;
 			}
-			if (count > part) {
+			const bool fine = !p_beside && (fine_mask & (1u << c)) != 0;
+			if (count > part || fine) {
 				if (flush() != OK) {
 					return context.check();
 				}
 				const uint32_t id = add_child(p_node, child_cell(record, c), count, 0u);
-				if (id == kNoParent || split(id, counts[c], overfull && !p_beside && count <= kMaxNodeSplats) != OK) {
+				if (id == kNoParent) { return context.check(); }
+#ifdef TESTS_ENABLED
+				if (fine) {
+					// The worker partitions the whole isolated octant once, exactly as bake_world does.
+					context.plan[id].fine_root = true;
+					context.plan[id].work = true;
+					continue;
+				}
+#endif
+				if (split(id, counts[c], overfull && !p_beside && count <= kMaxNodeSplats) != OK) {
 					return context.check();
 				}
 			} else {
@@ -1057,7 +1101,7 @@ Error histogram_and_plan_attempt(Context &p_context, int32_t p_fine, int32_t p_c
 					return ctx.check();
 				}
 				Counts one;
-				one.add(chunk.gaussians[i].position);
+				one.add(chunk.gaussians[i], ctx.candidate());
 				total.add(one);
 				GaussianSplatHlodCell cell;
 				if (!cell_at(one.first, p_fine, cell)) {
@@ -1174,7 +1218,7 @@ Error TiledAutoTree::build_streamed(const TiledBakeSource &p_source, const Tiled
 		return fail(ERR_INVALID_DATA);
 	}
 	context.payload_bytes = sizeof(Gaussian) + uint64_t(context.info.sh_high_order_count) * sizeof(Vector3);
-	context.node_bound = tiled_bake::node_bound(context.info.splat_count);
+	context.node_bound = tiled_bake::node_bound(context.info.splat_count, context.candidate());
 	if (context.node_bound > UINT32_MAX) {
 		return fail(ERR_OUT_OF_MEMORY);
 	}
@@ -1223,12 +1267,22 @@ class MemorySink : public TiledBakeSink {
 	uint64_t retained_bytes;
 
 public:
-	MemorySink(BakeResult &r_result, const TiledBakeSourceInfo &p_info) : result(r_result) {
+#ifdef TESTS_ENABLED
+	bool candidate = false;
+	bool coverage_candidate() const override { return candidate; }
+#endif
+	MemorySink(BakeResult &r_result, const TiledBakeSourceInfo &p_info, const TiledBakeParams &p_params) : result(r_result) {
+#ifdef TESTS_ENABLED
+		candidate = p_params.coverage_candidate;
+#else
+		(void)p_params;
+		constexpr bool candidate = false;
+#endif
 		if (p_info.sh_high_order_count > 21u) {
 			retained_bytes = UINT64_MAX;
 			return;
 		}
-		const uint64_t nodes = tiled_bake::node_bound(p_info.splat_count);
+		const uint64_t nodes = tiled_bake::node_bound(p_info.splat_count, candidate);
 		const uint64_t interiors = (uint64_t(p_info.splat_count) + 2u) / 3u + nodes;
 		const uint64_t bytes = sizeof(Gaussian) + uint64_t(p_info.sh_high_order_count) * sizeof(Vector3);
 		retained_bytes = 4u * (uint64_t(p_info.splat_count) + interiors) * bytes + uint64_t(p_info.splat_count) * 64u;
@@ -1358,7 +1412,7 @@ public:
 Error TiledAutoTree::build(const TiledBakeSource &p_source, const TiledBakeParams &p_params,
 		BakeResult &r_result, TiledBakeReport &r_report, String *r_error) {
 	r_result = BakeResult();
-	MemorySink sink(r_result, p_source.get_info());
+	MemorySink sink(r_result, p_source.get_info(), p_params);
 	const Error error = build_streamed(p_source, p_params, sink, r_report, r_error);
 	if (error != OK) {
 		r_result = BakeResult();

@@ -9716,6 +9716,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         state.clear_hlod_level_drawn();
         world_shadow_versions.resize(selected_count);
+#ifdef TESTS_ENABLED
+        const bool fit_parent = input->coverage_candidate &&
+                gs::settings::get_antialiasing_compensation_mode(ProjectSettings::get_singleton()) == gs_low_pass::MODE_AUTOMATIC;
+#endif
         for (uint32_t i = 0; i < selected_count; ++i) {
             world_shadow_versions[i] = gs_shadow_refresh::hash_value(outcome.records[i].version.content_revision,
                     outcome.records[i].version.bake_rule_revision);
@@ -9726,6 +9730,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             const uint32_t level = input->nodes[node].topology.height;
             bundle.draw_entries.write[i] = gs_hlod_gpu::make_drawn_node(gs_hlod_bundle::WORLD_ROW, node, outcome.records[i].camera_offset, level,
                     outcome.records[i].fade);
+#ifdef TESTS_ENABLED
+            if (fit_parent && level > 0u && input->nodes[node].topology.get_kind() == gs_hlod::NODE_KIND_MERGED) {
+                bundle.draw_entries.write[i].camera_offset[3] = 1.0f;
+            }
+#endif
             const uint32_t level_slot = gs_hlod_level_stat_slot(level);
             state.hlod_level_drawn_nodes[level_slot]++;
             state.hlod_level_drawn_splats[level_slot] += input->nodes[node].topology.payload_count;

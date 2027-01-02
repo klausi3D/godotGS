@@ -95,6 +95,8 @@ struct TiledBakeParams {
 	TiledBakeLimits limits;
 #ifdef TESTS_ENABLED
 	const TiledBakeTestHooks *test_hooks = nullptr;
+	// Only the memory sink in build() opts in. A streamed writer never emits the test generation.
+	bool coverage_candidate = false;
 #endif
 };
 
@@ -115,6 +117,9 @@ public:
 class TiledBakeSink {
 public:
 	virtual ~TiledBakeSink() = default;
+#ifdef TESTS_ENABLED
+	virtual bool coverage_candidate() const { return false; }
+#endif
 	virtual void set_budget(TiledBakeBudget *) {}
 	virtual Error trim_memory() { return OK; }
 	// Order pass, optional. Asks for a scratch file of p_bytes. ERR_UNAVAILABLE (the default):

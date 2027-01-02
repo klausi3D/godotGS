@@ -828,6 +828,66 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] a compact prop of 2 or 20 regi
 	}
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] a fine sibling gets one proxy across tile boundaries (#1883)") {
+	const CoverageScale interval{ 1.0, 1.0 };
+	CHECK_FALSE(interval.fine(1023, 16.0));
+	CHECK(interval.fine(1024, 16.0));
+	CHECK(interval.fine(4096, 16.0));
+	CHECK_FALSE(interval.fine(4097, 16.0));
+	CHECK_FALSE(interval.fine(3969, 15.99));
+
+	for (float unit : { 1.0f, 0.0625f }) {
+		Input input;
+		for (int side : { 63, 136 }) {
+			const bool fine = side == 63;
+			const float s = (fine ? 0.05f : 0.25f) * unit;
+			for (int i = 0; i < side; ++i) {
+				for (int j = 0; j < side; ++j) {
+					Gaussian g;
+					g.position = (fine ? Vector3(8.25f + i * 0.25f, 8.25f + j * 0.25f, 8.0f) :
+							Vector3(33.0f + i * 30.0f / side, 1.0f + j * 30.0f / side, 8.0f)) * unit;
+					g.scale = Vector3(s, s, s);
+					g.rotation = Quaternion();
+					g.opacity = 0.9f;
+					input.gaussians.push_back(g);
+				}
+			}
+		}
+		BakeResult expected, baseline;
+		BakeParams opt;
+		String error;
+		D2_TILED_NEED(bake_world(input.view(), opt, baseline, &error));
+		D2_TILED_NEED(baseline.tree.nodes.size() > 1u);
+		CHECK(baseline.tree.nodes[1].is_leaf());
+		opt.interior.coverage_candidate = true;
+		D2_TILED_NEED(bake_world(input.view(), opt, expected, &error));
+		D2_TILED_NEED(expected.tree.nodes.size() > 1u);
+		const auto &a = expected.tree.nodes[1];
+		CHECK(a.height == 1u);
+		CHECK(a.child_count == 4u);
+		CHECK(a.payload_count <= (63u * 63u + 3u) / 4u);
+		CHECK(expected.tree.bake_rule_version == kCoverageCandidateRule);
+		Source source(input, true);
+		for (int pass = 0; pass < 3; ++pass) {
+			TiledBakeParams options = params(2);
+			options.coverage_candidate = true;
+			if (pass > 0) { options.max_tile_splats = 17000; }
+			TiledBakeTestHooks hooks;
+			if (pass == 2) {
+				hooks.plan_count_bytes = 0;
+				options.test_hooks = &hooks;
+			}
+			TiledBakeReport report;
+			BakeResult actual;
+			D2_TILED_NEED(TiledAutoTree::build(source, options, actual, report, &error) == OK);
+			if (pass > 0) { CHECK(report.tiles_baked > 1u); }
+			if (pass == 2 && unit < 1.0f) { CHECK(report.plan_cell_reads > 0u); }
+			CHECK(actual.tree.bake_rule_version == kCoverageCandidateRule);
+			same_content(expected, actual);
+		}
+	}
+}
+
 #undef D2_TILED_NEED
 
 } // namespace TestHlodD2TiledBake

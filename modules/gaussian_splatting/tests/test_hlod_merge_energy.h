@@ -337,3 +337,62 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] no leaf beside a deeper sibling ke
 		CHECK(baked.leaf_gaussians.size() == ground.size());
 	}
 }
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a supported sheet retains projected mass without boosting its rim (#1972)") {
+	using namespace gs_hlod;
+	// Nine cells, four equal samples per cell. Only the middle one has four neighbours.
+	for (int control = 0; control < 3; ++control) {
+		const float s = control == 1 ? 0.002f : 0.004f; // disjoint or touching
+		LocalVector<Gaussian> members;
+		for (int i = 0; i < 6; ++i) {
+			for (int j = 0; j < 6; ++j) {
+				Gaussian g;
+				g.position = Vector3((i + 0.5f) / 128, 0.1f, (j + 0.5f) / 128);
+				g.scale = Vector3(s, 0.3f * s, s);
+				g.rotation = Quaternion();
+				g.opacity = 0.9f;
+				members.push_back(g);
+			}
+		}
+		const SplatSpan child = TestGaussianSplatHlod::hlod_span(members);
+		InteriorBakeScratch scratch;
+		InteriorBakeResult results[2];
+		String error;
+		for (int pass = 0; pass < 2; ++pass) {
+			InteriorBakeParams options;
+			options.interior_children = control == 2 ? 1 : 0; // never refit proxies
+			options.coverage_candidate = pass == 1;
+			if (!bake_interior_node(&child, 1, Vector3(), 1.0, 0.0, options, scratch, results[pass], &error) ||
+					results[pass].payload.gaussians.size() != 9u) {
+				FAIL("expected nine merge cells ", error);
+				return;
+			}
+		}
+		uint32_t changed = 0;
+		for (const Gaussian &g : results[1].payload.gaussians) {
+			// Importance ordering can change. Join on the unchanged centre.
+			const Gaussian *original = nullptr;
+			for (const Gaussian &other : results[0].payload.gaussians) {
+				if (other.position == g.position) { original = &other; }
+			}
+			if (!original) { FAIL("centre moved"); return; }
+			if (control != 0 || g.position.x != 3.0f / 128 || g.position.z != 3.0f / 128) {
+				CHECK(g.scale == original->scale);
+				CHECK(g.rotation == original->rotation);
+				CHECK(g.opacity == original->opacity);
+				continue;
+			}
+			++changed;
+			CHECK(g.opacity == members[0].opacity);
+			CHECK(g.scale == members[0].scale * 2);
+			double cov[6];
+			TestGaussianSplatHlod::hlod_covariance(g, cov);
+			for (double mu : { 1.0, 1.6 / 9.0, 0.0 }) {
+				const double area = std::sqrt(cov[0] * (mu * mu * cov[5] + (1 - mu * mu) * cov[3]));
+				const double reference = 4.0 * s * s * std::sqrt(mu * mu + 0.09 * (1 - mu * mu));
+				CHECK(std::abs(area / reference - 1.0) < 1e-5);
+			}
+		}
+		CHECK(changed == (control == 0 ? 1u : 0u));
+	}
+}

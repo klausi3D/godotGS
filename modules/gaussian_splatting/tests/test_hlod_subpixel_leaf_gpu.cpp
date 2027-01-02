@@ -101,9 +101,9 @@ static double c_reference_coverage(int p_x0, int p_x1, int p_y0, int p_y1, bool 
 	return sum / (64.0 * double((p_x1 - p_x0) * (p_y1 - p_y0)));
 }
 
-static Ref<GaussianSplatWorld> paged_world(const LocalVector<Gaussian> &p_splats, const String &p_path);
+static Ref<GaussianSplatWorld> paged_world(const LocalVector<Gaussian> &p_splats, const String &p_path, bool p_candidate = false, int p_root_e = 6);
 
-static Ref<GaussianSplatWorld> fine_leaf_world(const String &p_path) {
+static Ref<GaussianSplatWorld> fine_leaf_world(const String &p_path, bool p_candidate) {
 	LocalVector<Gaussian> splats;
 	splats.resize(A_SIDE * A_SIDE + B_SIDE * B_SIDE + C_COLS * C_ROWS);
 	for (uint32_t i = 0; i < splats.size(); ++i) {
@@ -130,11 +130,11 @@ static Ref<GaussianSplatWorld> fine_leaf_world(const String &p_path) {
 			g.sh_dc = Color(1.5f, -1.5f, -1.5f, 1.0f); // Red.
 		}
 	}
-	return paged_world(splats, p_path);
+	return paged_world(splats, p_path, p_candidate);
 }
 
-// Bakes the splats into an HLOD tree with the root cell [0, 64) m forced, writes it as a paged world and loads it back.
-static Ref<GaussianSplatWorld> paged_world(const LocalVector<Gaussian> &p_splats, const String &p_path) {
+// Production cases round-trip through a paged world. The private test rule stays in memory.
+static Ref<GaussianSplatWorld> paged_world(const LocalVector<Gaussian> &p_splats, const String &p_path, bool p_candidate, int p_root_e) {
 	Ref<GaussianData> data;
 	data.instantiate();
 	LocalVector<Gaussian> splats = p_splats;
@@ -146,9 +146,10 @@ static Ref<GaussianSplatWorld> paged_world(const LocalVector<Gaussian> &p_splats
 	input.gaussians = snapshot.get_gaussians().ptr();
 	input.count = snapshot.get_gaussians().size();
 	GaussianSplatHlodCell root;
-	root.e = 6;
+	root.e = p_root_e;
 	gs_hlod::BakeParams params;
 	params.forced_root = &root;
+	params.interior.coverage_candidate = p_candidate;
 	gs_hlod::BakeResult baked;
 	String reason;
 	Vector<StaticChunk> chunks;
@@ -163,6 +164,7 @@ static Ref<GaussianSplatWorld> paged_world(const LocalVector<Gaussian> &p_splats
 	source->set_gaussian_data(leaves);
 	source->set_static_chunks(chunks);
 	source->set_hlod_tree(std::move(baked.tree));
+	if (p_candidate) { return source; } // The candidate is resident only, never persisted under an existing rule.
 	if (source->save_hlod_paged(p_path) != OK) { return Ref<GaussianSplatWorld>(); }
 	Error err = ERR_BUG;
 	ResourceFormatLoaderGaussianSplatWorld loader;
@@ -202,7 +204,7 @@ static int64_t lit_in(const Vector<uint8_t> &p_pixels, int p_x0, int p_x1, int p
 
 // p_antialiased: antialiasing_compensation "always" (1), so the world's row carries GS_INSTANCE_FLAG_ANTIALIASED and every
 // splat gets the full low-pass compensation; by default (automatic) a world with merged levels gets none.
-static void subpixel_leaf_case(bool p_antialiased) {
+static void subpixel_leaf_case(bool p_antialiased, bool p_candidate = false) {
 	const char *row_kind = p_antialiased ? "antialiased row (compensation always)" : "default row (compensation automatic)";
 	MESSAGE(String(row_kind)); // a bare const char * would print its address
 	ScopedDefault low_pass("rendering/gaussian_splatting/rasterization/antialiasing_compensation", p_antialiased ? Variant(1) : Variant());
@@ -234,7 +236,7 @@ static void subpixel_leaf_case(bool p_antialiased) {
 		DirAccess::remove_absolute(path);
 	};
 
-	Ref<GaussianSplatWorld> world = fine_leaf_world(path);
+	Ref<GaussianSplatWorld> world = fine_leaf_world(path, p_candidate);
 	if (world.is_null()) { cleanup(); FAIL("the world could not be baked, written or loaded as a paged world"); return; }
 	node = memnew(GaussianSplatWorld3D);
 	node->set_auto_apply_on_ready(false);
@@ -284,14 +286,26 @@ static void subpixel_leaf_case(bool p_antialiased) {
 	int32_t leaf = -1, coarse = -1;
 	for (uint32_t c = root.topology.first_child; c < root.topology.first_child + root.topology.child_count && c < uint32_t(snapshot->nodes.size()); ++c) {
 		const GaussianSplatHlodRuntimeData::Node &child = snapshot->nodes[c];
-		if (child.topology.is_leaf() && child.bounds_center.x < 32.0f && child.bounds_center.y < 32.0f) { leaf = int32_t(c); }
+		if (child.topology.is_leaf() != p_candidate && child.bounds_center.x < 32.0f && child.bounds_center.y < 32.0f) { leaf = int32_t(c); }
 		if (!child.topology.is_leaf() && child.bounds_center.x > 32.0f) { coarse = int32_t(c); }
 	}
 	String drawn;
 	for (int i = 0; i < state.hlod_cut_telemetry.drawn_ids.size(); ++i) { drawn += itos(state.hlod_cut_telemetry.drawn_ids[i]) + " "; }
 	MESSAGE(snapshot->nodes.size(), " nodes; root children ", int64_t(root.topology.child_count), "; fine leaf ", leaf, ", coarse interior ", coarse, "; drawn ", drawn);
-	const bool shaped = leaf >= 0 && coarse >= 0 && snapshot->nodes[leaf].topology.payload_count == uint32_t(A_SIDE * A_SIDE);
-	CHECK_MESSAGE(shaped, "premise: the root's children are not one leaf of the fine plane beside an interior node of the coarse one");
+	if (p_candidate) {
+		if (leaf < 0 || coarse < 0 || !snapshot->coverage_candidate) {
+			cleanup();
+			FAIL("expected a separate candidate parent for A beside the interior for B");
+			return;
+		}
+		const auto &a = snapshot->nodes[leaf].topology;
+		CHECK(a.height == 1u);
+		CHECK(a.child_count >= 2u);
+		CHECK(a.payload_count <= (A_SIDE * A_SIDE + 3u) / 4u);
+	} else {
+		const bool shaped = leaf >= 0 && coarse >= 0 && snapshot->nodes[leaf].topology.payload_count == uint32_t(A_SIDE * A_SIDE);
+		CHECK_MESSAGE(shaped, "premise: the root's children are not one leaf of the fine plane beside an interior node of the coarse one");
+	}
 	const double sigma_px = a_sigma() * pixels_per_metre();
 	const double enter_px = sigma_px * std::sqrt(2.0 * std::log(0.9 * 255.0));
 	CHECK_MESSAGE(enter_px < 0.25, "premise: the fine splats' minor radius ", enter_px, " px is not clearly below the 0.3 px sub-pixel edge");
@@ -306,8 +320,15 @@ static void subpixel_leaf_case(bool p_antialiased) {
 	const int64_t a_lit = lit_in(pixels, 26, 38, 26, 38);
 	MESSAGE("fine leaf drawn: ", leaf_drawn, ", its inner pixels lit: ", a_lit, " of 144, coarse plane lit: ", b_lit, ", ", int64_t(state.hlod_selected_nodes), " nodes, ", int64_t(state.hlod_selected_splats), " splats");
 	CHECK_MESSAGE(a_lit == 144, "the fine plane's area is black in ", 144 - a_lit, " of 144 pixels", String(leaf_drawn ? " although its leaf is drawn" : ""));
-	// The leaf itself must draw the plane: a cut that draws the parent instead hides the defect, it does not fix it.
-	CHECK_MESSAGE(leaf_drawn, "the fine leaf is not in the drawn set: the plane is drawn by another level");
+	// The production cases still require the actual leaf. The independent candidate must use A's own proxy.
+	CHECK_MESSAGE(leaf_drawn, "the requested fine-plane node is not in the drawn set");
+	if (p_candidate) {
+		const auto &a = snapshot->nodes[leaf].topology;
+		for (int i = 0; i < state.hlod_cut_telemetry.drawn_ids.size(); ++i) {
+			const auto id = state.hlod_cut_telemetry.drawn_ids[i];
+			CHECK_FALSE((uint32_t(id) >= a.first_child && uint32_t(id) < a.first_child + a.child_count));
+		}
+	}
 
 	// Brightness. Lit is not enough: a renderer that keeps the sub-pixel splats but dilates them at full alpha paints the plane
 	// several times too bright (the opposite error). The target is the true picture, 1.0 x the true coverage; the allowance
@@ -384,6 +405,7 @@ static void subpixel_leaf_case(bool p_antialiased) {
 			return;
 		}
 		const double coverage = mean_channel(1, 26, 38, 26, 38, decode) / full;
+		if (p_candidate) { CHECK(std::abs(coverage - coverage_true) <= 0.03); }
 		const double allowed = c_dev + rounding(a_code);
 		MESSAGE("fine plane coverage ", coverage, " against the true ", coverage_true, " (", coverage / coverage_true, " x), allowed +/- ", allowed,
 				", ", String(srgb ? "sRGB" : "linear"), " target");
@@ -399,7 +421,7 @@ static void subpixel_leaf_case(bool p_antialiased) {
 // cross-fade, and returns the pixels (RGBA8, rows from the top; empty when it never settled, after a FAIL).
 template <typename TBody>
 static void review_view_case(const LocalVector<Gaussian> &p_splats, const Size2i &p_view, float p_fov, const Vector3 &p_camera,
-		float p_opacity, const Variant &p_low_pass, TBody p_body) {
+		float p_opacity, const Variant &p_low_pass, TBody p_body, bool p_floor_candidate = false) {
 	ScopedDefault low_pass("rendering/gaussian_splatting/rasterization/antialiasing_compensation", p_low_pass);
 	SceneTree *tree = SceneTree::get_singleton();
 	TestGaussianSplatting::GsTestPresentTarget target{ p_view };
@@ -428,7 +450,7 @@ static void review_view_case(const LocalVector<Gaussian> &p_splats, const Size2i
 		g_quantization_config.per_chunk_quantization = quantized_before;
 		DirAccess::remove_absolute(path);
 	};
-	Ref<GaussianSplatWorld> world = paged_world(p_splats, path);
+	Ref<GaussianSplatWorld> world = paged_world(p_splats, path, p_floor_candidate, p_floor_candidate ? 0 : 6);
 	if (world.is_null()) { cleanup(); FAIL("the world could not be baked, written or loaded as a paged world"); return; }
 	node = memnew(GaussianSplatWorld3D);
 	node->set_auto_apply_on_ready(false);
@@ -441,7 +463,8 @@ static void review_view_case(const LocalVector<Gaussian> &p_splats, const Size2i
 	if (renderer.is_null()) { cleanup(); FAIL("World3D did not obtain its shared renderer"); return; }
 	RenderSceneDataRD scene_data;
 	RenderDataRD render_data;
-	scene_data.cam_transform = Transform3D(Basis(), p_camera);
+	const Basis camera_basis = p_floor_candidate ? Basis(Vector3(1, 0, 0), -std::atan(1.6f / 8.1f)) : Basis();
+	scene_data.cam_transform = Transform3D(camera_basis, p_camera);
 	scene_data.cam_projection.set_perspective(p_fov, float(p_view.x) / float(p_view.y), 0.1f, 200.0f);
 	render_data.scene_data = &scene_data;
 	render_data.render_buffers = target.get_buffers();
@@ -467,6 +490,14 @@ static void review_view_case(const LocalVector<Gaussian> &p_splats, const Size2i
 		});
 		if (!settled.ready()) { FAIL("the view never settled: ", settled.describe()); return Vector<uint8_t>(); }
 		if (pixels.size() != int64_t(p_view.x) * p_view.y * 4) { FAIL("the view's pixels could not be read"); return Vector<uint8_t>(); }
+		if (p_floor_candidate) {
+			const auto &ids = state.hlod_cut_telemetry.drawn_ids;
+			if (state.hlod_snapshot.is_null() || !state.hlod_snapshot->coverage_candidate ||
+					ids.size() != 1 || ids[0] != 0 || state.hlod_selected_splats != 4096) {
+				FAIL("expected only the height-one floor proxy");
+				return Vector<uint8_t>();
+			}
+		}
 		return pixels;
 	};
 	p_body(draw);
@@ -590,6 +621,48 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a leaf of su
 
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] the sub-pixel leaf on an antialiased row is drawn at its true brightness (#1851)") {
 	subpixel_leaf_case(true);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a fine sibling draws its own energy-corrected proxy (#1883)") {
+	subpixel_leaf_case(false, true);
+}
+
+// One 1 m parent at 8.26 m slant distance, with the focal length of the 540p view.
+// A small interior strip avoids the silhouette. This is a separate regression, not
+// the full 286k floor or the two-background measurement from the issue.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a distant floor proxy retains coverage at two opacities (#1972)") {
+	LocalVector<Gaussian> floor;
+	for (int z = 0; z < 143; ++z) {
+		for (int x = 0; x < 143; ++x) {
+			Gaussian g;
+			g.position = Vector3(0.003f + 0.007f * x, 0.5f, 0.003f + 0.007f * z);
+			g.scale = Vector3(0.004f, 0.0012f, 0.004f);
+			g.rotation = Quaternion();
+			g.opacity = 0.9f;
+			g.sh_dc = Color(1.5f, -1.5f, -1.5f, 1.0f);
+			floor.push_back(g);
+		}
+	}
+	const Size2i view(128, 128);
+	const float fov = float(360.0 / Math::PI * std::atan(64.0 * std::tan(37.5 * Math::PI / 180.0) / 270.0));
+	for (float opacity : { 1.0f, 0.3f }) {
+		review_view_case(floor, view, fov, Vector3(0.5f, 2.1f, 8.6f), opacity, Variant(), [&](const auto &p_draw) {
+			const Vector<uint8_t> pixels = p_draw(0.3f);
+			if (pixels.is_empty()) { return; } // draw reports its own failure
+			const bool srgb = mean_linear(pixels, 128, 1, 54, 74, 62, 66, false) > 0.06;
+			const double red = 1.5 / (1.0 + std::exp(-1.5)) - 0.25;
+			const double coverage = mean_linear(pixels, 128, 0, 54, 74, 62, 66, srgb) / red;
+			MESSAGE("floor multiplier ", opacity, " coverage ", coverage);
+			// Interior acceptance windows around the 8–8.5 m reference. The second
+			// rejects a blanket opacity boost even where the opaque case saturates.
+			if (opacity == 1.0f) {
+				CHECK(coverage >= 0.93);
+				CHECK(coverage <= 1.02);
+			} else {
+				CHECK(std::abs(coverage - 0.662) <= 0.07);
+			}
+		}, true);
+	}
 }
 
 } // namespace TestHlodSubpixelLeaf
