@@ -19,6 +19,11 @@ extends SceneTree
 #
 # The side view of the right wall also runs with a sun and a spot. Local lights with a world outside the camera
 # are measured separately (#1424). Append -- skip-side-caster to disable just the new positive shadow control.
+# Then splat objects change beside two that cast: one stops or starts to cast, is hidden and shown, a copy and an object with
+# a new asset come and go. All other shadows must be in every picture from the very next one on, in the lamp and in the sun.
+# Last, one of the two goes in the very frame in which a new asset comes: its shadow must be gone from the next picture on.
+# It returns later: its shadow must be there in the picture after the first one that draws it. The automatic object detail changes too.
+# This runs beside a streamed world, beside a world that is whole in memory, and with objects alone.
 # Append -- keep-light-on to leave the lamp burning. The exposed wall beside the shadow must catch it.
 # GODOTGS_OMNI_FACES_IMAGES=<dir> writes images for a person to look at.
 
@@ -37,10 +42,11 @@ const OUTLINE := 1.3 # The splat ball in radii: its splats have a sigma of a ten
 const OUTLINE_MARGIN := deg_to_rad(1.5) # The shadow map's texels and filter.
 const LIT_LIMIT := 3.0 / 255.0 # Two 8-bit steps and a rounding: the shadow map itself is the same in both pictures.
 
+const OBJECT_DETAIL := "rendering/gaussian_splatting/lod/automatic_object_detail" # Off by default.
 const FACES := {"right": Vector3.RIGHT, "left": Vector3.LEFT, "up": Vector3.UP, "down": Vector3.DOWN, "back": Vector3.BACK, "front": Vector3.FORWARD}
 
 var _report := GsRuntimeReport.new(SCENARIO)
-var _metrics := {"omni_faces_status": "not_started", "cases": {}, "side_views": {}, "offscreen_world": {}}
+var _metrics := {"omni_faces_status": "not_started", "cases": {}, "side_views": {}, "offscreen_world": {}, "change_beside": {}}
 var _deadline := 0
 var _failed := false
 var _scene: Node3D
@@ -112,7 +118,7 @@ func _object(at: Vector3) -> GaussianSplatNode3D:
 	return node
 
 
-func _world(at: Vector3) -> GaussianSplatWorld3D:
+func _world(at: Vector3, paged := true) -> GaussianSplatWorld3D:
 	var ball := _ball(at)
 	var positions: PackedVector3Array = ball[0]
 	var scales := PackedVector3Array()
@@ -135,13 +141,15 @@ func _world(at: Vector3) -> GaussianSplatWorld3D:
 	world.gaussian_data = data
 	if world.bake_hlod() != OK:
 		return null
-	var path := "user://omni_faces_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
-	if world.save_hlod_paged(path) != OK:
-		return null
-	_paged_paths.append(path)
+	if paged:
+		var path := "user://omni_faces_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+		if world.save_hlod_paged(path) != OK:
+			return null
+		_paged_paths.append(path)
+		world = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
 	var node := GaussianSplatWorld3D.new()
 	node.set_auto_apply_on_ready(false)
-	node.world = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
+	node.world = world
 	node.set_hlod_tau_px(1.0)
 	return node
 
@@ -417,6 +425,137 @@ func _side_lights(caster: Node3D, at: Vector3, label: String) -> bool:
 	return true
 
 
+# Splat objects change beside two casters whose shadows are in view: `beside` (a world or an object) and the object `second`.
+# _picture() waits until the view stands still, so here every single picture counts.
+func _run_change_beside(what: String, beside: Node3D) -> bool:
+	if not _check(beside != null, "change beside %s: it could not be built" % what):
+		return false
+	_scene.add_child(beside)
+	if beside is GaussianSplatWorld3D:
+		beside.apply_world()
+	var place := Vector3(1.2, 0.6, -0.36) # From the lamp. The view has this object, and its shadow in both lights, side by side.
+	var second := _object(LAMP + place)
+	_scene.add_child(second)
+	var neighbour := _object(LAMP + Vector3.FORWARD * AWAY)
+	_scene.add_child(neighbour)
+	var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
+	for direction in [Vector3.RIGHT, place, Vector3.FORWARD]:
+		_look(LAMP, direction)
+		while true:
+			var ready := await _picture()
+			if ready == null or not _check(Time.get_ticks_msec() < limit, "change beside %s: a caster was not in the image in time" % what):
+				return false
+			var c := ready.get_pixel(VIEW.x / 2, VIEW.y / 2)
+			if c.r > 2.0 * c.g:
+				break
+	var from := LAMP + Vector3.BACK * 1.2
+	_look(from, LAMP + Vector3.RIGHT * ROOM - from)
+	_left_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # For the sun.
+	ProjectSettings.set_setting(OBJECT_DETAIL, true)
+	var budget: int = second.get_renderer().get_max_splats()
+	var body := Vector2i(_camera.unproject_position(LAMP + place)) # `second` itself.
+	var result := {}
+	for kind in ["omni", "sun"]:
+		var sun: DirectionalLight3D = null
+		var own := Vector2i(_camera.unproject_position(LAMP + place * (ROOM / place.x))) # The shadow of `second` on the wall.
+		if kind == "sun":
+			_lamp.hide()
+			sun = DirectionalLight3D.new()
+			sun.light_energy = _lamp.light_energy
+			sun.shadow_enabled = true
+			_scene.add_child(sun)
+			sun.look_at_from_position(LAMP, LAMP + Vector3.RIGHT)
+			own = Vector2i(_camera.unproject_position(LAMP + Vector3(ROOM, place.y, place.z)))
+		_set_casting(beside, false)
+		_set_casting(second, false)
+		var lit := await _wall_sample("change_%s_%s_lit" % [what, kind], own)
+		_set_casting(beside, true)
+		_set_casting(second, true)
+		var steady := await _wall_sample("change_%s_%s_steady" % [what, kind], own)
+		var copy := neighbour.duplicate() as GaussianSplatNode3D
+		copy.position += Vector3.UP
+		var fresh: Array[GaussianSplatNode3D] = []
+		for i in range(3): # Each has an asset of its own, which has to be packed.
+			fresh.append(_object(neighbour.position + Vector3.DOWN))
+		var changes := {
+			"cast_off": neighbour.set_cast_shadow.bind(false), "cast_on": neighbour.set_cast_shadow.bind(true),
+			"hide": neighbour.hide, "show": neighbour.show,
+			"add_copy": _scene.add_child.bind(copy), "remove_copy": copy.queue_free,
+			"add_new": _scene.add_child.bind(fresh[0]), "remove_new": fresh[0].queue_free,
+			"second_hides_as_new_comes": func(): second.hide(); _scene.add_child(fresh[1]),
+			"second_shows": second.show,
+			"second_goes_as_new_comes": func(): _scene.remove_child(second); _scene.add_child(fresh[2]),
+			"second_returns": _scene.add_child.bind(second),
+			"less_detail": func(): second.get_renderer().set_max_splats(3000),
+			"full_detail": func(): second.get_renderer().set_max_splats(budget),
+		}
+		var after := {}
+		var divisors := {}
+		for change in changes:
+			(changes[change] as Callable).call()
+			after[change] = []
+			for i in range(3):
+				await GsRuntimeReport.frame_drawn()
+				var img := get_root().get_texture().get_image()
+				_save(img, "change_%s_%s_%s_%d" % [what, kind, change, i])
+				var c := img.get_pixelv(body)
+				after[change].append([img.get_pixel(VIEW.x / 2, VIEW.y / 2).g, img.get_pixelv(own).g, c.r > 2.0 * c.g])
+			divisors[change] = int(neighbour.get_renderer().get_render_stats().get("hlod_instance_detail_divisor", -1))
+			var wait_until := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
+			while true: # The last entry is the settled picture. An object that returns may have to be streamed first.
+				var settled := await _picture()
+				if settled == null or not _check(Time.get_ticks_msec() < wait_until, "change beside %s: no settled picture after %s" % [what, change]):
+					return false
+				var c := settled.get_pixelv(body)
+				if c.r > 2.0 * c.g or change.ends_with("_comes"):
+					after[change].append([settled.get_pixel(VIEW.x / 2, VIEW.y / 2).g, settled.get_pixelv(own).g, c.r > 2.0 * c.g])
+					break
+		for i in [1, 2]:
+			fresh[i].queue_free()
+		if sun != null:
+			sun.free()
+			_lamp.show()
+		var wrong := []
+		for change in after:
+			var gone: bool = change.begins_with("second_") and change.ends_with("_comes")
+			for i in range(4):
+				var g: Array = after[change][i]
+				if g[0] >= steady.x + LIT_LIMIT:
+					wrong.append("%s, picture %d: the shadow beside is gone" % [change, i])
+				if gone and g[1] <= lit.y - LIT_LIMIT:
+					wrong.append("%s, picture %d: an object that is gone casts" % [change, i])
+				# One that returns has to be packed again, as the new asset took its place. It casts one picture after it is drawn.
+				var returns: bool = change in ["second_shows", "second_returns"] and (i == 0 or not after[change][i - 1][2]) and i < 3
+				if not gone and not returns and g[1] >= steady.y + LIT_LIMIT:
+					wrong.append("%s, picture %d: the shadow of the second object is gone" % [change, i])
+		result[kind] = {"lit": [lit.x, lit.y], "steady": [steady.x, steady.y], "after": after, "divisors": divisors, "wrong": wrong}
+	_metrics["change_beside"][what] = result
+	_left_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	ProjectSettings.set_setting(OBJECT_DETAIL, false)
+	for node in [neighbour, second, beside]:
+		node.queue_free()
+	await process_frame
+	return true
+
+
+func _check_change_beside() -> bool:
+	for what in ["streamed world", "world in memory", "objects alone"]:
+		for kind in ["omni", "sun"]:
+			var seen: Dictionary = _metrics["change_beside"][what][kind]
+			for i in range(2):
+				if not _check(seen["steady"][i] < 0.6 * seen["lit"][i], "change beside, %s, %s: caster %d casts no shadow: %s" % [what, kind, i, seen]):
+					return false
+			if what != "objects alone" and not _check(seen["divisors"]["less_detail"] > 1 and seen["divisors"]["full_detail"] == 1,
+					"change beside, %s, %s: forcing premise: the object detail did not change: %s" % [what, kind, seen["divisors"]]):
+				return false
+	for what in _metrics["change_beside"]:
+		for kind in _metrics["change_beside"][what]:
+			var wrong: Array = _metrics["change_beside"][what][kind]["wrong"]
+			if not _check(wrong.is_empty(), "change beside, %s, %s: %s" % [what, kind, wrong]):
+				return false
+	return true
+
+
 func _wall_distance(direction: Vector3) -> float:
 	return ROOM / maxf(absf(direction.x), maxf(absf(direction.y), absf(direction.z)))
 
@@ -445,6 +584,12 @@ func _run() -> void:
 		var at: Vector3 = LAMP + (places[place] as Vector3).normalized() * AWAY
 		if not await _run_case("world_" + place, _world(at), at):
 			return
+	var beside_at := LAMP + Vector3.RIGHT * AWAY
+	for casters in [["streamed world", _world(beside_at)], ["world in memory", _world(beside_at, false)], ["objects alone", _object(beside_at)]]:
+		if not await _run_change_beside(casters[0], casters[1]):
+			return
+	if not _check_change_beside():
+		return
 	if not _check(_metrics["side_views"].size() == 6 and _metrics["offscreen_world"].size() == 2,
 			"missing side views or offscreen world diagnostics"):
 		return

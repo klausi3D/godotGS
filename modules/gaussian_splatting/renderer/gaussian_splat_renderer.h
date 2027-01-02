@@ -1029,6 +1029,7 @@ public:
     bool refresh_hlod_instance_rows(gs_shadow_caster::Refusal *r_shadow_refusal = nullptr);
     // Render thread, before positional cache decisions or the first directional shadow pass; retains the previous list.
     gs_shadow_caster::Refusal refresh_hlod_shadow_rows();
+    bool hold_hlod_shadow_bundle() const;
     // Render thread, after refresh_hlod_shadow_rows() succeeded for this RS frame: forms the light views' caster list
     // (renderer/hlod_shadow_light_view.h: the main view's world records plus every casting object of the current rows),
     // the per-row margins and the per-view culling snapshot over it, once per RS frame. False when they cannot be formed.
