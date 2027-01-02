@@ -10,3 +10,7 @@ config/name="GodotGS Resident HLOD Main View"
 
 window/size/viewport_width=64
 window/size/viewport_height=64
+
+[rendering]
+
+gaussian_splatting/quality/tier_preset="steam_deck"
