@@ -658,7 +658,7 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 			while Time.get_ticks_msec() < kept_deadline and not kept:
 				await RenderingServer.frame_post_draw
 				var ks: Dictionary = _renderer.get_render_stats()
-				kept = bool(ks.get("hlod_active", false)) and int(ks.get("hlod_world_draw_records", 0)) > 0 and int(ks.get("hlod_instance_unused_records", -1)) == capacity_reserve + 64
+				kept = Time.get_ticks_msec() < kept_deadline and bool(ks.get("hlod_active", false)) and int(ks.get("hlod_world_draw_records", 0)) > 0 and int(ks.get("hlod_instance_unused_records", -1)) == capacity_reserve + 64
 			if not _check(kept, "Capacity control: the world does not draw over the kept splats of the removed object"):
 				return false
 			var same_grading := ColorGradingResource.new()
