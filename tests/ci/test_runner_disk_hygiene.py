@@ -184,7 +184,7 @@ class WorkflowContract(unittest.TestCase):
                 return scratch / "world.gsplatworld", {}, {}
 
             args = mock.Mock(out=scratch / "out", job_id="1-1", godot_binary=binary, cache_root=cache_root,
-                             prime_world_cache=False, png_dir=None)
+                             prime_world_cache=False, png_dir=None, route_vram_budget_mb=0)
             with mock.patch.object(lane.cache, "cache_lock", cache_lock), \
                     mock.patch.object(lane.cache, "key_lease", key_lease), \
                     mock.patch.object(lane.cache, "ensure_format"), \
