@@ -82,6 +82,7 @@ struct InstanceRegion {
 	uint32_t detail_unmerged_chunks = 0;
 	uint64_t source_row_splats = 0;
 	// #2048: packed assets that no row names: hidden, removed or out of range. They stay until their memory is needed.
+	// unused_records counts the gaps between the assets too.
 	uint32_t unused_assets = 0;
 	uint64_t unused_records = 0;
 	uint64_t drawn_records() const { return records - unused_records; } // What the next packing keeps: the price of the objects.
@@ -100,17 +101,37 @@ struct InstanceRegion {
 	}
 };
 
-// #2048: whether the atlas already holds all that p_needed (planned, not packed) asks for: the same splats at the same level.
+// #2048: the packed asset with the same splats as p_asset (planned, not packed), or -1. Ask for regions of the same level.
+inline int find_same_splats(const InstanceRegion &p_packed, const InstanceAsset &p_asset) {
+	const int index = p_packed.find(p_asset.asset_id);
+	if (index < 0 || p_asset.data_id == 0) { return -1; }
+	const InstanceAsset &packed = p_packed.assets[index];
+	return packed.data_id == p_asset.data_id && packed.data_revision == p_asset.data_revision &&
+			packed.detail_source.eligible == p_asset.detail_source.eligible ? index : -1;
+}
+// How many assets of p_needed the atlas already holds: the same splats at the same level.
+inline uint32_t count_held(const InstanceRegion &p_packed, const InstanceRegion &p_needed) {
+	uint32_t held = 0;
+	for (const InstanceAsset &asset : p_needed.assets) { held += uint32_t(find_same_splats(p_packed, asset) >= 0); }
+	return p_packed.detail_divisor == p_needed.detail_divisor ? held : 0;
+}
 inline bool region_holds(const InstanceRegion &p_packed, const InstanceRegion &p_needed) {
-	if (p_packed.detail_divisor != p_needed.detail_divisor) { return false; }
-	for (const InstanceAsset &asset : p_needed.assets) {
-		const int index = p_packed.find(asset.asset_id);
-		if (index < 0 || asset.data_id == 0) { return false; }
-		const InstanceAsset &packed = p_packed.assets[index];
-		if (packed.data_id != asset.data_id || packed.data_revision != asset.data_revision ||
-				packed.detail_source.eligible != asset.detail_source.eligible) { return false; }
+	return p_packed.detail_divisor == p_needed.detail_divisor && count_held(p_packed, p_needed) == p_needed.assets.size();
+}
+// A run of records or of chunk tables.
+struct RegionSpan {
+	uint64_t first = 0;
+	uint64_t count = 0;
+};
+// The first place below p_end where p_count entries touch no taken one, or UINT64_MAX.
+inline uint64_t find_free_place(LocalVector<RegionSpan> p_taken, uint64_t p_count, uint64_t p_end) {
+	std::sort(p_taken.ptr(), p_taken.ptr() + p_taken.size(), [](const RegionSpan &a, const RegionSpan &b) { return a.first < b.first; });
+	uint64_t at = 0;
+	for (const RegionSpan &span : p_taken) {
+		if (span.first >= at && span.first - at >= p_count) { break; }
+		at = MAX(at, span.first + span.count);
 	}
-	return true;
+	return at <= p_end && p_count <= p_end - at ? at : UINT64_MAX;
 }
 // Unused assets keep their place up to this share of the route's memory limit (on a card with 8 GB: about 600 MB).
 constexpr uint64_t UNUSED_ASSETS_SHARE = 8;
@@ -170,12 +191,11 @@ inline bool tally_rows(const Rows &p_rows, InstanceRegion &r_region) {
 		r_region.reduced_rows += uint32_t(asset.splat_count < asset.detail_source.count);
 	}
 	r_region.unused_assets = 0;
-	r_region.unused_records = 0;
+	uint64_t drawn = 0;
 	for (const InstanceAsset &asset : r_region.assets) {
-		if (asset.detail_source.copies) { continue; }
-		++r_region.unused_assets;
-		r_region.unused_records += asset.splat_count;
+		if (asset.detail_source.copies) { drawn += asset.splat_count; } else { ++r_region.unused_assets; }
 	}
+	r_region.unused_records = r_region.records > drawn ? r_region.records - drawn : 0;
 	return true;
 }
 

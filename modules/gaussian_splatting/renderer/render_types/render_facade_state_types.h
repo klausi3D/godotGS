@@ -90,6 +90,11 @@ struct HlodBundle {
     uint64_t draw_list_signature = 0;
     // CPU-only per-chunk geometry/content retained with this bundle and released by hlod_free_bundle.
     LocalVector<gs_shadow_refresh::Geometry> shadow_instance_geometry;
+    // #2048: the tables of the instance region as packed (region-local), for the next packing that takes its splats over.
+    LocalVector<ChunkMetaGPU> instance_chunks;
+    LocalVector<ChunkQuantizationGPU> instance_quantization;
+    LocalVector<AssetMetaGPU> instance_assets;
+    uint32_t instance_base = 0; // The atlas record where that region begins.
 };
 
 struct ResourceState {
@@ -590,6 +595,7 @@ struct ResourceState {
     // #2048: a view, the sorter or the device needs memory that unused assets hold: the next publication packs without them.
     bool hlod_unused_assets_yield_asked = false; // By a frame. In force with the next publication: a frame keeps the contract it began with.
     bool hlod_unused_assets_yield = false;
+    uint64_t hlod_instance_region_extensions = 0; // Changes that packed only what the atlas lacked (#2048).
     uint64_t hlod_instance_region_keeps = 0; // Changes of the drawn objects that packed nothing.
     gs_hlod_bundle::Rows hlod_instance_row_data;
     LocalVector<uint64_t> hlod_instance_row_keys;

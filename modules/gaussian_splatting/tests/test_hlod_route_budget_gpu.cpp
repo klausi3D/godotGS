@@ -5472,6 +5472,41 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	MESSAGE("the new object drew after ", stage.frames, " frames");
 }
 
+// Two objects come in two frames, and the limit holds one spare atlas. The second waits until the first old one is gone: no gap, no
+// whole packing, never over the limit. Mutation: no waits() in refresh_hlod_instance_region() (red: a build or a refusal).
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a second new object waits for the memory of the first (#2048)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	constexpr uint32_t LARGE = 200000, ADDED = 20000;
+	HiddenObjectStage stage(target, dense_wall_world(4096, 0.06f));
+	if (stage.renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const auto &state = stage.state();
+	stage.large = stage.add(LARGE);
+	if (!stage.settle([&]() { return state.hlod_instance_region.records >= LARGE + 4u; }).ready()) { FAIL("premise: the large object does not draw: ", state.hlod_reason); return; }
+	if (state.hlod_streaming) { FAIL("premise: the world is not whole"); return; }
+	const uint64_t room = uint64_t(ADDED) * sizeof(PackedGaussian);
+	const uint64_t limit = state.hlod_route_ledger.total() + state.hlod_relative.bytes + 4u * room;
+	stage.renderer->test_set_hlod_route_limit_override(int64_t(limit));
+	stage.count_from_here();
+	const uint64_t refusals = state.hlod_object_admission_refusals, builds = state.hlod_bundle_builds, extensions = state.hlod_instance_region_extensions;
+	stage.added = stage.add(ADDED);
+	stage.frame();
+	CHECK_MESSAGE(state.hlod_instance_region.assets.size() == 3, "the first draws at once: ", state.hlod_reason);
+	GaussianSplatNode3D *second = stage.add(ADDED);
+	stage.frame();
+	CHECK_MESSAGE(state.hlod_instance_region.assets.size() == 3, "premise: nothing retired, so the second had no need to wait");
+	uint64_t most = 0;
+	const auto drawn = stage.settle([&]() { most = MAX(most, state.hlod_route_ledger.total()); return state.hlod_instance_region.assets.size() == 4; });
+	CHECK_MESSAGE(drawn.ready(), "assets ", state.hlod_instance_region.assets.size(), ", ", state.hlod_last_object_admission_refusal, " ", drawn.describe());
+	CHECK_MESSAGE(stage.gaps == 0, stage.gaps, " of ", stage.frames, " frames with a gap, ", stage.gap);
+	CHECK_MESSAGE(state.hlod_bundle_builds == builds, "built for ", state.hlod_last_rebuild_reason);
+	CHECK(state.hlod_instance_region_extensions == extensions + 2);
+	CHECK(state.hlod_object_admission_refusals == refusals);
+	CHECK_MESSAGE(most <= limit, most, " of ", limit);
+	MESSAGE("both drawn after ", stage.frames, " frames, at most ", most, " of ", limit);
+	stage.scene.parent->remove_child(second);
+	memdelete(second);
+}
+
 } // namespace TestHlodRouteBudget
 
 extern "C" int test_hlod_route_budget_gpu_cpp_force_link() { return 0; }

@@ -244,6 +244,33 @@ TEST_CASE("[GaussianSplatting][HLOD] an atlas is kept only for the same content 
 	CHECK(unused_assets_may_stay(packed, 100, 400 * 100 * UNUSED_ASSETS_SHARE));
 	CHECK_FALSE(unused_assets_may_stay(packed, 100, 400 * 100 * UNUSED_ASSETS_SHARE - 8));
 
+	// What of it is the same is taken over, whatever else the rows ask for.
+	needed.assets.push_back(packed.assets[1]);
+	CHECK(count_held(packed, needed) == 1);
+	needed.detail_divisor = 2;
+	CHECK(count_held(packed, needed) == 0);
+
+	// A gap between two objects counts as unused, and the next object goes into the first one that holds it.
+	InstanceRegion gaps = packed;
+	gaps.assets[0].first_record = 100;
+	gaps.assets[1].first_record = 700;
+	gaps.records = 1100;
+	Rows rows;
+	rows.asset_ids.push_back(WORLD_ASSET_ID);
+	rows.asset_ids.push_back(11);
+	CHECK(tally_rows(rows, gaps));
+	CHECK(gaps.unused_records == 700);
+	CHECK(gaps.unused_assets == 1);
+	LocalVector<RegionSpan> taken;
+	taken.push_back({ 700, 400 }); // Not in order.
+	taken.push_back({ 100, 400 });
+	CHECK(find_free_place(taken, 100, 1100) == 0);
+	CHECK(find_free_place(taken, 101, 1100) == 500);
+	CHECK(find_free_place(taken, 200, 1100) == 500);
+	CHECK(find_free_place(taken, 201, 1100) == UINT64_MAX);
+	CHECK(find_free_place(taken, 201, 1301) == 1100);
+	CHECK(find_free_place(taken, 0, 1100) == 0);
+
 	// A changed object in the rows of now may still reuse the tables beside an unused one, but not in its place.
 	InstanceRegion candidate = packed;
 	candidate.assets.resize(1);

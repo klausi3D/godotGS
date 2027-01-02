@@ -215,7 +215,7 @@
       },
       {
         "name": "WorldSceneTree",
-        "minimum_test_cases": 72,
+        "minimum_test_cases": 74,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,
@@ -239,7 +239,7 @@
       },
       {
         "name": "RouteBudgetSceneTree",
-        "minimum_test_cases": 74,
+        "minimum_test_cases": 75,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,
@@ -255,7 +255,7 @@
       },
       {
         "name": "SceneDirectorSceneTree",
-        "minimum_test_cases": 14,
+        "minimum_test_cases": 15,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,

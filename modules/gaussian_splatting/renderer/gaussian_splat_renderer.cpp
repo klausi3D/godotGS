@@ -1800,11 +1800,11 @@ static uint64_t hlod_shadow_held_change(const GaussianRenderFacadeState::Resourc
 
 // Whether the shadow passes of this frame cast from the accepted bundle although splat objects wait to be packed: a new or edited
 // asset, or another detail. The publication that packs them runs after these passes, so the bundle is still whole, and without
-// it the picture would have no splat shadow at all. An object that only hides, returns or changes its shadow never gets here
-// (keep_hlod_instance_region). The rows are not refreshed and not latched, so the publication stays free to change them (#1545).
-// Only an object that is visible and casts now does so: the record looks it up by its key. For any other reason, such as another
-// world, device or grading or a buffer that is gone, the passes refuse as before. A change holds for one frame: without a main
-// view nothing is published, and the old objects must not go on casting (#1577).
+// it the picture would have no splat shadow at all. An object that only hides, returns or changes its shadow never gets here,
+// nor does a new one whose splats alone are packed (refresh_hlod_instance_region). The rows are not refreshed and not latched, so
+// the publication stays free to change them (#1545). Only an object that is visible and casts now does so: the record looks it up
+// by its key. For any other reason, such as another world, device or grading or a buffer that is gone, the passes refuse as
+// before. A change holds for one frame: without a main view nothing is published, and the old objects must not go on casting (#1577).
 bool GaussianSplatRenderer::hold_hlod_shadow_bundle() const {
     const auto &state = get_resource_state();
     if (!state.has_hlod_prepared_bundle()) { return false; }
@@ -1868,10 +1868,11 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
         }
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
-    // #2048: an object that hid or returned changes the rows alone. Do it now, or every shadow is missing for this frame.
+    // #2048: an object that hid, returned or came changes the rows, and may add splats. Do it now, or every shadow is missing for
+    // this frame.
     if (commit_before_latch && state.has_hlod_prepared_bundle() &&
             hlod_prepared_contract_change().action == gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY) {
-        keep_hlod_instance_region(); // Where it cannot, the change is still pending below.
+        refresh_hlod_instance_region(); // Where it cannot, the change is still pending below.
     }
     // What has to be packed first waits for this frame's colour publication. The shadows come from the accepted bundle until then.
     const bool held = commit_before_latch && hold_hlod_shadow_bundle();

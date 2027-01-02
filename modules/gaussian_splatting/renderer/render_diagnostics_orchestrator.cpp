@@ -1760,6 +1760,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_instance_assets"] = int64_t(resource_state.hlod_instance_region.assets.size());
     stats["hlod_instance_unused_assets"] = int64_t(resource_state.hlod_instance_region.unused_assets);
     stats["hlod_instance_unused_records"] = int64_t(resource_state.hlod_instance_region.unused_records);
+    stats["hlod_instance_region_extensions"] = int64_t(resource_state.hlod_instance_region_extensions);
     stats["hlod_instance_region_keeps"] = int64_t(resource_state.hlod_instance_region_keeps);
     stats["hlod_instance_region_records"] = int64_t(resource_state.hlod_instance_region.records);
     stats["hlod_instance_detail_divisor"] = int64_t(resource_state.hlod_instance_region.detail_divisor);

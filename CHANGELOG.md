@@ -561,6 +561,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The pause when a splat object is shown, hidden, added or removed is about a third shorter.** In a scene without a splat world
   with 70 different objects of 50,000 splats it went from about 2.2 to 1.4 seconds, and the main memory needed at its
   peak went down by 2 GB. The pause is still far too long for a game (Refs #2048).
+- **A new splat object no longer stops the picture while all others are packed again.** Only the splats of the new or edited object
+  are packed, the graphics card copies the others. A large object still delays the picture it appears in (Refs #2048).
 - **The Hue Shift slider shows the degree sign correctly** in the colour grading Inspector (Refs #1214).
 
 - **Large PLY loads report when they would use too much memory** (#762). The error gives the estimated peak and the load budget
