@@ -585,7 +585,10 @@ def judge(row, m, cap):
         if not truth(m, "hlod"):
             return "FAIL", m
         omni, spot = number(m, "omni_splat_shadow_pixels"), number(m, "spot_splat_shadow_pixels")
-        return (MEASURED if omni > 0 and spot > 0 else "FAIL"), m  # ADR §7 L2 has no ADR number.
+        # The picture with the shadow is nowhere brighter than the one without. Otherwise the difference is something else, such as
+        # a false shadow in the other picture. No tolerance: two settled pictures of one view are equal byte for byte.
+        brighter = number(m, "omni_brighter_pixels") + number(m, "spot_brighter_pixels")
+        return (MEASURED if omni > 0 and spot > 0 and brighter == 0 else "FAIL"), m  # ADR §7 L2 has no ADR number.
     if row == "M1":
         ledger, external = number(m, "ledger_bytes"), number(m, "external_vram_bytes")
         upload = number(m, "upload_bytes_per_second")

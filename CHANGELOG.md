@@ -517,7 +517,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `rendering/gaussian_splatting/hlod/route_vram_budget_mb` was lowered while the camera was close to the world in a large view, the
   world could disappear until the budget was raised again. Now a budget that the world cannot be drawn with at that moment is refused
   with a warning, and the world keeps drawing under the old one. A refused budget can be set again after the old value was set in
-  between, and it is taken at once when the view becomes smaller in the same frame (Refs #2063).
+  between, and it is taken if the view becomes smaller in the same frame and that leaves enough room (Refs #2063).
+- **Splat shadows no longer vanish for one picture when a splat object with a new asset appears.** Adding such an object, or another
+  automatic object detail, took away the shadows of all splat objects and of the splat world in the next picture, in every light.
 - **Walls of large flat splats let less of the background through when the camera is close to them or looks along them.** Such splats
   were drawn smaller than they are. They now keep their full size on screen, and splats over more than 256 tiles are shared out
   in blocks, so that one of them no longer holds up the whole frame. 30 cm from generated walls a frame takes 1.4 to 3.4 instead of

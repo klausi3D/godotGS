@@ -823,6 +823,10 @@ struct ResourceState {
     // Render-thread diagnostics: successful pre-shadow row sync in the RS frame, independently of main-view count.
     uint64_t hlod_shadow_rows_server_frame = UINT64_MAX;
     uint64_t hlod_shadow_rows_bundle_builds = 0;
+    // The frame, pending change and draw list whose shadows came from the accepted bundle (hold_hlod_shadow_bundle).
+    uint64_t hlod_shadow_rows_held_frame = UINT64_MAX;
+    uint64_t hlod_shadow_rows_held_change = 0;
+    uint64_t hlod_shadow_rows_held_upload = UINT64_MAX;
     uint64_t hlod_shadow_rows_contract_refused_frame = UINT64_MAX; // Terminal colour refusal, including nested publishers.
     // #1545: frames whose shadow rows refused to latch over a pending contract rebuild (commit before latch), and every
     // latched-contract refusal of a publication with the site and the pending change that caused it (lifetime counts).

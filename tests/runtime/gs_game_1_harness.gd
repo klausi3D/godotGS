@@ -371,6 +371,21 @@ func _count_diff(a: Image, b: Image) -> int:
 	return changed
 
 
+# Pixels where `a` is brighter than `b` in any colour.
+func _count_brighter(a: Image, b: Image) -> int:
+	if a == null or b == null or a.get_size() != b.get_size():
+		return -1
+	var images = [a.duplicate(), b.duplicate()]
+	for image in images:
+		image.convert(Image.FORMAT_RGB8)
+	var aa = images[0].get_data()
+	var bb = images[1].get_data()
+	var count = 0
+	for i in range(0, aa.size(), 3):
+		count += 1 if aa[i] > bb[i] or aa[i + 1] > bb[i + 1] or aa[i + 2] > bb[i + 2] else 0
+	return count
+
+
 func _count_lit(dark: Image, lit: Image) -> int:
 	if dark == null or lit == null or dark.get_size() != lit.get_size():
 		return -1
@@ -1421,6 +1436,7 @@ func _shadow_pixels(light: Light3D) -> Dictionary:
 	var unshadow_proof = _last_image_proof.duplicate(true) if unshadowed != null else {}
 	light.shadow_enabled = true
 	return {"pixels": _count_diff(shadowed, unshadowed) if shadow_proof.get("drawn_digest") != null and shadow_proof.get("drawn_digest") == unshadow_proof.get("drawn_digest") else null,
+		"brighter": _count_brighter(shadowed, unshadowed), # A shadow only takes light away.
 		"shadow_frame": shadow_proof, "unshadow_frame": unshadow_proof, "shadowed_sha256": _image_sha(shadowed),
 		"unshadowed_sha256": _image_sha(unshadowed), "hlod": _renderer.get_render_stats().get("hlod_active") == true}
 
@@ -1444,7 +1460,8 @@ func _lighting_rows() -> void:
 	var omni = await _shadow_pixels(_omnis[0])
 	var spot = await _shadow_pixels(_spot)
 	_raw["rows"]["L2"] = {"hlod": omni["hlod"] and spot["hlod"],
-		"omni_splat_shadow_pixels": omni["pixels"], "spot_splat_shadow_pixels": spot["pixels"], "omni": omni, "spot": spot}
+		"omni_splat_shadow_pixels": omni["pixels"], "spot_splat_shadow_pixels": spot["pixels"],
+		"omni_brighter_pixels": omni["brighter"], "spot_brighter_pixels": spot["brighter"], "omni": omni, "spot": spot}
 	_sun.light_energy = 1
 	for light in _omnis:
 		light.light_energy = 1

@@ -118,7 +118,8 @@ def record():
         "S1": {"before_drawn_nodes": 8, "spawn_drawn_nodes": [8, 8], "root_nodes": 1, "new_asset": True},
         "O2": {"object_offsets_px": [0.1], "caster_colour_offsets_texels": [0.1]},
         "L1": {"lit_pixels": 8, "lighting_verified": True},
-        "L2": {"hlod": True, "omni_splat_shadow_pixels": 8, "spot_splat_shadow_pixels": 8},
+        "L2": {"hlod": True, "omni_splat_shadow_pixels": 8, "spot_splat_shadow_pixels": 8,
+               "omni_brighter_pixels": 0, "spot_brighter_pixels": 0},
         "M1": {"ledger_bytes": 100, "external_vram_bytes": 120, "upload_bytes_per_second": 10},
         "F3": {"region_keyed_interior_bytes": 110, "single_region_interior_bytes": 100,
                "world": "synthetic T0", "producer": "B2"},
@@ -749,6 +750,20 @@ class VerdictTests(unittest.TestCase):
         r = record()
         r["rows"]["L2"]["measurement"]["spot_splat_shadow_pixels"] = 0
         self.assertEqual(self.evaluate(r)["rows"]["L2"]["state"], "FAIL")
+
+    def test_l2_shadow_only_takes_light_away(self):
+        # The run of 25 December passed with these pixel counts. Its report had no brighter pixels yet. The same steps with a program
+        # of that day changed 487199 pixels, and in all of them the picture with the shadow was the brighter one.
+        r = record()
+        r["rows"]["L2"]["measurement"].update(omni_splat_shadow_pixels=486446, omni_brighter_pixels=486446, spot_splat_shadow_pixels=66225)
+        self.assertEqual(self.evaluate(r)["rows"]["L2"]["state"], "FAIL")
+        for light in ("omni", "spot"):
+            r = record()
+            r["rows"]["L2"]["measurement"][light + "_brighter_pixels"] = 1
+            self.assertEqual(self.evaluate(r)["rows"]["L2"]["state"], "FAIL", light)
+            for unmeasured, state in ((None, "NOT_RUN"), (-1, "INVALID")):  # -1: the two pictures could not be compared.
+                r["rows"]["L2"]["measurement"][light + "_brighter_pixels"] = unmeasured
+                self.assertEqual(self.evaluate(r)["rows"]["L2"]["state"], state, light)
 
     def test_no_adr_number_never_passes(self):
         for row in ("L1", "L2", "M1", "R2", "S1"):
