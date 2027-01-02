@@ -1769,7 +1769,7 @@ static HlodRegionReuse hlod_region_reuse(const GaussianSplatRenderer *p_renderer
     p_renderer->hlod_build_admitted_rows(p_director, r_rows.instances, r_rows.grading, r_rows.asset_ids, r_keys, state.hlod_objects_only);
     p_renderer->hlod_collect_admitted_assets(p_director, registered);
     if (!object_detail_plan(registered, r_rows, object_detail_budget(p_renderer, key, quantized), needed, sources)) { return HlodRegionReuse::NONE; }
-    const auto partly = !state.hlod_streaming && gs_hlod_bundle::count_held(state.hlod_instance_region, needed) ? HlodRegionReuse::EXTENDS : HlodRegionReuse::NONE;
+    const auto partly = false && gs_hlod_bundle::count_held(state.hlod_instance_region, needed) ? HlodRegionReuse::EXTENDS : HlodRegionReuse::NONE;
     if (!gs_hlod_bundle::region_holds(state.hlod_instance_region, needed)) { return partly; }
     r_region = state.hlod_instance_region;
     return gs_hlod_bundle::tally_rows(r_rows, r_region) &&
