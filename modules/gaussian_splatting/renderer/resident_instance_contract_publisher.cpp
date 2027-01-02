@@ -4348,7 +4348,8 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
         }
     }
     // The view became smaller just now, with the budget: its larger grid counts as spare one frame later. Not refused before that.
-    if (decision.kind == WorldAdmission::REFUSED && smaller_view && !spare_grid) { return; }
+    // The second view of a frame does not wait: two of them can fill the grid in one direction each, and it never becomes spare.
+    if (decision.kind == WorldAdmission::REFUSED && smaller_view && !spare_grid && state.hlod_single_view_this_frame) { return; }
     reduction = {};
     if (decision.kind == WorldAdmission::REFUSED || decision.kind == WorldAdmission::UNKNOWN) {
         // Refused: G_old stays the route's limit (the admission changed nothing), and this value is not tried again until

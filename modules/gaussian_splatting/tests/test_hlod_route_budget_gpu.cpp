@@ -4512,6 +4512,46 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(dark_small == 0, "smaller view: ", dark_small, " of ", window, " frames dark, ", state.hlod_reason);
 	CHECK_MESSAGE(state.hlod_budget_g_bytes == uint64_t(mb) * MIB, "the smaller view did not get the budget: G ", state.hlod_budget_g_bytes / MIB, " MiB, ", state.hlod_budget_change_last_refusal);
 	CHECK(ledger.total() <= state.hlod_budget_g_bytes);
+
+	// Two views of one frame that fill the grid of an earlier one in one direction each: it never counts as spare. A budget that does
+	// not fit is still refused, once, and not asked for again in every frame.
+	struct Pair {
+		const char *name;
+		Size2i first, second;
+	};
+	for (const Pair &pair : { Pair{ "two halves", Size2i(320, 360), Size2i(320, 360) }, Pair{ "a wide and a high view", Size2i(640, 180), Size2i(320, 360) } }) {
+		settings.budget.set(0);
+		for (int i = 0; i < 4; ++i) { CHECK(draws()); }
+		TestGaussianSplatting::GsTestPresentTarget first(pair.first), second(pair.second);
+		if (!first.is_valid() || !second.is_valid()) { FAIL("no target for ", pair.name); return; }
+		View views[] = { View(first), View(second) };
+		const auto dark_views = [&]() {
+			int dark = 0;
+			scene.tree->process(0.0);
+			for (View &each : views) {
+				renderer->render_scene_instance(&each.render);
+				dark += state.hlod_frame_active && state.hlod_world_draw_records > 0 ? 0 : 1;
+			}
+			advance_device_frame();
+			return dark;
+		};
+		int dark = 0;
+		for (int i = 0; i < 8; ++i) { dark += dark_views(); }
+		const Vector2i full(small.get_size());
+		if (state.hlod_view_extent.allocated != full || state.hlod_view_extent.drawn == full || state.hlod_budget_g_bytes != old_g) {
+			FAIL(pair.name, ": premise: grid ", String(state.hlod_view_extent.allocated), ", view ", String(state.hlod_view_extent.drawn), ", G ", state.hlod_budget_g_bytes);
+			return;
+		}
+		const uint64_t refused_before = state.hlod_budget_change_refusals;
+		settings.budget.set(1);
+		for (int i = 0; i < 4; ++i) { dark += dark_views(); }
+		const uint64_t refused_soon = state.hlod_budget_change_refusals - refused_before;
+		for (int i = 0; i < 40; ++i) { dark += dark_views(); }
+		CHECK_MESSAGE(refused_soon == 1, pair.name, ": ", refused_soon, " refusals in 4 frames");
+		CHECK_MESSAGE(state.hlod_budget_change_refusals == refused_before + 1, pair.name, ": ", state.hlod_budget_change_refusals - refused_before, " refusals in 44 frames");
+		CHECK_MESSAGE(dark == 0, pair.name, ": ", dark, " dark views, ", state.hlod_reason);
+		CHECK(state.hlod_budget_g_bytes == old_g);
+	}
 }
 
 // Leaves of the two +10 % window cases. The window has to be wider than their search resolution (16 KiB, about 6800 records
