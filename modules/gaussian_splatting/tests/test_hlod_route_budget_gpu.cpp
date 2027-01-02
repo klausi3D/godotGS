@@ -4458,6 +4458,62 @@ static Ref<GaussianSplatWorld> close_wall_world(uint32_t p_count) {
 	return world;
 }
 
+// #2063 as it comes up in a game: the record storage grows for a large view that is close to the world, nothing is grown by hand. The
+// budget is the lowest one whose price the world fits, and the route holds more than that. The world stays in every frame, and the same
+// budget is taken once the view needs less: also when it becomes smaller in the very frame in which the budget is lowered again.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a lower budget does not darken a whole world after a large close view (#2063)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	using namespace gs_hlod_budget;
+	settings.budget.set(0);
+	Scene scene(false, true);
+	scene.add_world(close_wall_world(256));
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	TestGaussianSplatting::GsTestPresentTarget large(Size2i(1920, 1080)), small(Size2i(640, 360));
+	if (renderer.is_null() || !large.is_valid() || !small.is_valid()) { FAIL("no renderer or no target"); return; }
+	View large_view(large), small_view(small);
+	large_view.scene.cam_projection.set_perspective(70.0f, 16.0f / 9.0f, 0.1f, 100.0f);
+	small_view.scene.cam_projection = large_view.scene.cam_projection;
+	View *view = &large_view;
+	auto &state = renderer->get_resource_state();
+	const auto &ledger = state.hlod_route_ledger;
+	const auto draws = [&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view->render);
+		advance_device_frame();
+		return state.hlod_frame_active && state.hlod_world_draw_records > 0;
+	};
+	int64_t mb = 0;
+	const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
+		if (!draws() || state.hlod_world_admission != WorldAdmission::WHOLE || state.hlod_streaming || ledger.retiring_bytes()) { return false; }
+		mb = 0;
+		while (++mb < 1024 && renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats(), mb).kind != WorldAdmission::WHOLE) {}
+		return ledger.live_bytes() > uint64_t(mb) * MIB;
+	});
+	if (!grown.ready()) { FAIL("the route never held more than the lowest budget of the world: ", mb, " MiB, live ", ledger.live_bytes(), ", ", state.hlod_reason, " ", grown.describe()); return; }
+	const uint64_t old_g = state.hlod_budget_g_bytes, refusals = state.hlod_budget_change_refusals;
+	const int window = int(rd->get_frame_delay()) + 2 + 2 * int(gs_hlod_route_policy::BRAKE_BACKOFF.max_wait);
+	const auto dark_frames = [&]() {
+		int dark = 0;
+		for (int i = 0; i < window; ++i) { dark += draws() ? 0 : 1; }
+		return dark;
+	};
+	MESSAGE("lowest budget ", mb, " MiB, live ", ledger.live_bytes() / MIB, " MiB, G ", old_g / MIB, " MiB");
+	settings.budget.set(mb);
+	const int dark_large = dark_frames();
+	CHECK_MESSAGE(dark_large == 0, "large view: ", dark_large, " of ", window, " frames dark, ", state.hlod_reason);
+	CHECK(state.hlod_budget_change_refusals == refusals + 1);
+	CHECK(state.hlod_budget_g_bytes == old_g);
+
+	settings.budget.set(0);
+	CHECK(draws());
+	view = &small_view;
+	settings.budget.set(mb);
+	const int dark_small = dark_frames();
+	CHECK_MESSAGE(dark_small == 0, "smaller view: ", dark_small, " of ", window, " frames dark, ", state.hlod_reason);
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == uint64_t(mb) * MIB, "the smaller view did not get the budget: G ", state.hlod_budget_g_bytes / MIB, " MiB, ", state.hlod_budget_change_last_refusal);
+	CHECK(ledger.total() <= state.hlod_budget_g_bytes);
+}
+
 // Leaves of the two +10 % window cases. The window has to be wider than their search resolution (16 KiB, about 6800 records
 // of demand at 24 B each). Five leaves reached that only through the overestimate of a close node before #1734.
 static constexpr uint32_t WINDOW_WALL_LEAVES = 40;

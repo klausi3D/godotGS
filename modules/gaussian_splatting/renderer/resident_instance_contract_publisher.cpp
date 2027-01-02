@@ -4189,6 +4189,7 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
             (!refused && state.hlod_world_admission != WorldAdmission::WHOLE && state.hlod_world_admission != WorldAdmission::STREAM)) { return; }
     ProjectSettings *ps = ProjectSettings::get_singleton();
     const int64_t setting = ps ? int64_t(gs::settings::get_int(ps, ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
+    if (setting == state.hlod_budget_g_setting_mb) { state.hlod_budget_g_refused_setting_mb = -1; } // Set back: a refused value may be tried again.
     auto &reduction = state.hlod_reduction;
     // Only an exchange keeps G_old until the room is there: a next paged world waits, or its draw handoff was refused and not withdrawn yet.
     // Without one a changed G applies at once, and the pool gives way within the margin (ADR 13.5).
@@ -4213,7 +4214,8 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     const bool pricing_changed = refused && region_current && hlod_admission_pricing_key(this) != state.hlod_world_admission_refused_pricing;
     // The grid of an earlier, larger view is no reason to refuse a world or a budget the view of now fits in.
     const Vector2i drawn = state.hlod_view_extent.drawn;
-    const bool spare_grid = state.hlod_view_extent.allocated != drawn && drawn.x > 0 && drawn.y > 0 && !hlod_grid_filled_lately(state);
+    const bool smaller_view = state.hlod_view_extent.allocated != drawn && drawn.x > 0 && drawn.y > 0;
+    const bool spare_grid = smaller_view && !hlod_grid_filled_lately(state);
     // A world installed before its view is known is priced for the window. Refused, it is admitted again for the view that asks for it,
     // the largest one of this frame and the last, and then only when that size changes (#1934). Of two sizes the smaller one asks too.
     const bool two_sizes = hlod_two_view_sizes(state);
@@ -4270,8 +4272,9 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
             hlod_yield_unused_assets();
             return;
         }
-        // #2063: only live excess forces the whole bundle out. Retirement alone takes the normal hold.
-        // Price its fallback even for a WHOLE decision: a whole bundle need never have priced a root.
+        // The classes price a fresh route. This one also holds the record storage of its past: a budget the root does not fit
+        // beside it would release the pool and never draw the world again. For a whole world (#2063) only live excess forces the
+        // bundle out, retirement alone takes the normal hold. It may never have priced a root: that is done here.
         const bool needs_pool = lowering_whole && state.hlod_route_ledger.live_bytes() > decision.classes.g;
         exchange();
         const bool lowered = needs_pool || (state.hlod_budget_classes.g < decision.classes.g &&
@@ -4344,6 +4347,8 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
             state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame());
         }
     }
+    // The view became smaller just now, with the budget: its larger grid counts as spare one frame later. Not refused before that.
+    if (decision.kind == WorldAdmission::REFUSED && smaller_view && !spare_grid) { return; }
     reduction = {};
     if (decision.kind == WorldAdmission::REFUSED || decision.kind == WorldAdmission::UNKNOWN) {
         // Refused: G_old stays the route's limit (the admission changed nothing), and this value is not tried again until
