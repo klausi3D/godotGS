@@ -1,5 +1,12 @@
 var NAVTREEINDEX43 =
 {
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#acdfa8495390c26b54fcaf0f12e80803f":[1,0,124,1,26],
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#ae927ed10704be2ac42b30772e6faaaaa":[1,0,124,1,16],
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#afe35a98e6ea822ab9637176ace650837":[1,0,124,1,18],
+"structGaussianSplatRayIndexCache_1_1Bounds.html":[1,0,126,0],
+"structGaussianSplatRayIndexCache_1_1Bounds.html#a17e49256384d5f93b2146a6dcf8178df":[1,0,126,0,0],
+"structGaussianSplatRayIndexCache_1_1Bounds.html#ace45d8ce9300f8155d1f95b6b6df7d9c":[1,0,126,0,1],
+"structGaussianSplatRayIndex_1_1Node.html":[1,0,125,0],
 "structGaussianSplatRayIndex_1_1Node.html#a4ee82709945f82c306cd276b7e4026e5":[1,0,125,0,0],
 "structGaussianSplatRayIndex_1_1Node.html#a7503cb9334bbb4148a9c26e3c2b17f3c":[1,0,125,0,1],
 "structGaussianSplatRayIndex_1_1Node.html#aa355f43afcce0f81c5ec25a9e63a5a19":[1,0,125,0,3],
@@ -242,12 +249,5 @@ var NAVTREEINDEX43 =
 "structGaussianSplatSceneDirector_1_1SharedWorld_1_1DeformationVisibilityCache.html#aee9dfe19b3a8d90a4b104bddf2e50dde":[1,0,135,16,0,1],
 "structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html":[1,0,135,12],
 "structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a38b15fd75e1d69bd7ab52815c3bd6b38":[1,0,135,12,9],
-"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a4a98e62a0937453c5cd920d54435328f":[1,0,135,12,4],
-"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a4f477229e9fe61480d179d8d13bee148":[1,0,135,12,17],
-"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a64ff15eee21c8ae3b842d7fb943f6ed8":[1,0,135,12,3],
-"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a6ff239a4d21dbe28ad503ba151ac88c7":[1,0,135,12,8],
-"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a7e13a8f7e7edda9cf77cb7eca0cfffff":[1,0,135,12,15],
-"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a811fea4c07f709ddc89e418541a01465":[1,0,135,12,16],
-"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a858f36aa93b9f5940a5cff911100d6ad":[1,0,135,12,18],
-"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a8ce6f29750fd2d23ceb65bfd65e671b1":[1,0,135,12,11]
+"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a4a98e62a0937453c5cd920d54435328f":[1,0,135,12,4]
 };

@@ -1,5 +1,12 @@
 var NAVTREEINDEX60 =
 {
+"structgs_1_1settings_1_1GSSphereEffectorSettings.html#af36fe830ed43d2deb960d57e8cea0dfd":[1,0,10,0,0,2],
+"structgs_1_1settings_1_1GSSphereEffectorSettings.html#af4f4cd074c8ba5c40fa6848c3ae5c4b9":[0,0,15,0,0,8],
+"structgs_1_1settings_1_1GSSphereEffectorSettings.html#af4f4cd074c8ba5c40fa6848c3ae5c4b9":[1,0,10,0,0,8],
+"structgs_1_1settings_1_1GSWindSettings.html":[0,0,15,0,1],
+"structgs_1_1settings_1_1GSWindSettings.html":[1,0,10,0,1],
+"structgs_1_1settings_1_1GSWindSettings.html#a2757d6e9b83c0d8349fd5c5973f7e17d":[0,0,15,0,1,3],
+"structgs_1_1settings_1_1GSWindSettings.html#a2757d6e9b83c0d8349fd5c5973f7e17d":[1,0,10,0,1,3],
 "structgs_1_1settings_1_1GSWindSettings.html#a51708effa8e79842db6a2d1b8e7e8734":[0,0,15,0,1,5],
 "structgs_1_1settings_1_1GSWindSettings.html#a51708effa8e79842db6a2d1b8e7e8734":[1,0,10,0,1,5],
 "structgs_1_1settings_1_1GSWindSettings.html#a6fcfdf1731e1d5e0e56706320bc847db":[0,0,15,0,1,0],
@@ -242,12 +249,5 @@ var NAVTREEINDEX60 =
 "structgs__hlod_1_1BakeParams.html#a3d2cf9c51ae133612a692bd68732e423":[1,0,15,4,1],
 "structgs__hlod_1_1BakeParams.html#addc2db4f29179112e7f672e8a3e3eecc":[0,0,22,4,2],
 "structgs__hlod_1_1BakeParams.html#addc2db4f29179112e7f672e8a3e3eecc":[1,0,15,4,2],
-"structgs__hlod_1_1BakeParams.html#af60d94726a9a62de61debee901cc6ed1":[0,0,22,4,4],
-"structgs__hlod_1_1BakeParams.html#af60d94726a9a62de61debee901cc6ed1":[1,0,15,4,4],
-"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521ae":[0,0,22,4,0],
-"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521ae":[1,0,15,4,0],
-"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aea130011b2ecec547a67a382887f5c134f":[0,0,22,4,0,1],
-"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aea130011b2ecec547a67a382887f5c134f":[1,0,15,4,0,1],
-"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aeae06fbb056555eb46decd6ec11dd82ab7":[0,0,22,4,0,0],
-"structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521aeae06fbb056555eb46decd6ec11dd82ab7":[1,0,15,4,0,0]
+"structgs__hlod_1_1BakeParams.html#af60d94726a9a62de61debee901cc6ed1":[0,0,22,4,4]
 };

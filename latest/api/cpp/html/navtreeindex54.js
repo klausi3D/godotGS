@@ -1,5 +1,12 @@
 var NAVTREEINDEX54 =
 {
+"structHlodNodeStreamer_1_1Telemetry.html#a92d8cbf7df42e9a9fd91152977d3d2d0":[1,0,168,2,53],
+"structHlodNodeStreamer_1_1Telemetry.html#a98b21510bfbac8eb63705a3c16ceab05":[1,0,168,2,33],
+"structHlodNodeStreamer_1_1Telemetry.html#a9b8b550481d9c87ad920258250422434":[1,0,168,2,56],
+"structHlodNodeStreamer_1_1Telemetry.html#a9e43b61fdedecae826fbea44bb00a20e":[1,0,168,2,68],
+"structHlodNodeStreamer_1_1Telemetry.html#aa131947d173381e5a75c497f44600813":[1,0,168,2,74],
+"structHlodNodeStreamer_1_1Telemetry.html#aa2b1922ceceb37440035dfe603d9c520":[1,0,168,2,35],
+"structHlodNodeStreamer_1_1Telemetry.html#aa400e95245444b232a80a3285f13c2df":[1,0,168,2,87],
 "structHlodNodeStreamer_1_1Telemetry.html#aa670e84cea74e0ddd990cc24a3f50f9e":[1,0,168,2,49],
 "structHlodNodeStreamer_1_1Telemetry.html#aa74c1805f9bd1fc5379c72e3e54416d9":[1,0,168,2,47],
 "structHlodNodeStreamer_1_1Telemetry.html#aa7d43debf5c897fdc71c71b0d6186462":[1,0,168,2,99],
@@ -242,12 +249,5 @@ var NAVTREEINDEX54 =
 "structOutputCompositor_1_1CachedFramebuffer.html":[1,0,205,0],
 "structOutputCompositor_1_1CachedFramebuffer.html#a3e8d6eacfca383b79adc380c84267a70":[1,0,205,0,0],
 "structOutputCompositor_1_1CachedFramebuffer.html#a8bdc32ddda8fb7103c773e3954021cce":[1,0,205,0,1],
-"structOutputCompositor_1_1CachedFramebuffer.html#affb4e1937d868fc88fb64c116d813a65":[1,0,205,0,2],
-"structOutputCompositor_1_1FramebufferValidationCacheEntry.html":[1,0,205,1],
-"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#a169115204dd51be0c50c1c07e4ffd845":[1,0,205,1,1],
-"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#a5b94e19d42cd0929b994656545add366":[1,0,205,1,3],
-"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#a9a4265891f0e91a388422ca7004a268f":[1,0,205,1,2],
-"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#aada19b75415704e1caaff853b056eae1":[1,0,205,1,0],
-"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#aeb039d18a77cd8857ad5b29c5ff8ffa2":[1,0,205,1,4],
-"structOutputCompositor_1_1LastCompositeStats.html":[1,0,205,3]
+"structOutputCompositor_1_1CachedFramebuffer.html#affb4e1937d868fc88fb64c116d813a65":[1,0,205,0,2]
 };

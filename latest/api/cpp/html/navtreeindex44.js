@@ -1,5 +1,12 @@
 var NAVTREEINDEX44 =
 {
+"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a4f477229e9fe61480d179d8d13bee148":[1,0,135,12,17],
+"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a64ff15eee21c8ae3b842d7fb943f6ed8":[1,0,135,12,3],
+"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a6ff239a4d21dbe28ad503ba151ac88c7":[1,0,135,12,8],
+"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a7e13a8f7e7edda9cf77cb7eca0cfffff":[1,0,135,12,15],
+"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a811fea4c07f709ddc89e418541a01465":[1,0,135,12,16],
+"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a858f36aa93b9f5940a5cff911100d6ad":[1,0,135,12,18],
+"structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a8ce6f29750fd2d23ceb65bfd65e671b1":[1,0,135,12,11],
 "structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#a9f1dd9bc16cf183ffdc9a97604b344f9":[1,0,135,12,1],
 "structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#aaca66e02ca54942022f41a1db467d115":[1,0,135,12,7],
 "structGaussianSplatSceneDirector_1_1SphereEffectorRecord.html#ab14755071f13b0e05547b3994a1144ee":[1,0,135,12,2],
@@ -242,12 +249,5 @@ var NAVTREEINDEX44 =
 "structGaussianSplatting_1_1ChunkHeader.html#a50c06bcf480052dcf34ebeb4a3f59f51":[1,0,9,16,1],
 "structGaussianSplatting_1_1ChunkHeader.html#a7efbb002c46a1fafaea42ceb615ac1db":[0,0,12,17,2],
 "structGaussianSplatting_1_1ChunkHeader.html#a7efbb002c46a1fafaea42ceb615ac1db":[1,0,9,16,2],
-"structGaussianSplatting_1_1ChunkHeader.html#ac24b06e120973aae7724eedd188bd8fd":[0,0,12,17,3],
-"structGaussianSplatting_1_1ChunkHeader.html#ac24b06e120973aae7724eedd188bd8fd":[1,0,9,16,3],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html":[0,0,12,0,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html":[1,0,9,0,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[0,0,12,0,1,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[1,0,9,0,1,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[0,0,12,0,1,0],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[1,0,9,0,1,0]
+"structGaussianSplatting_1_1ChunkHeader.html#ac24b06e120973aae7724eedd188bd8fd":[0,0,12,17,3]
 };

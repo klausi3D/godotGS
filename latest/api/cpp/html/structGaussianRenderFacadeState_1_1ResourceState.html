@@ -430,6 +430,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a9625ae1083b3047fa26a2939eaa3a02f" id="r_a9625ae1083b3047fa26a2939eaa3a02f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1OffscreenPassStats.html">gs_shadow_caster::OffscreenPassStats</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9625ae1083b3047fa26a2939eaa3a02f">hlod_shadow_offscreen_stats</a></td></tr>
 <tr class="memitem:a920604069f52bfa4ae4a27a3c6ab1c00" id="r_a920604069f52bfa4ae4a27a3c6ab1c00"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a920604069f52bfa4ae4a27a3c6ab1c00">hlod_shadow_rows_server_frame</a> = UINT64_MAX</td></tr>
 <tr class="memitem:aade66c568095a938ceb89cb48c1be321" id="r_aade66c568095a938ceb89cb48c1be321"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aade66c568095a938ceb89cb48c1be321">hlod_shadow_rows_bundle_builds</a> = 0</td></tr>
+<tr class="memitem:ad367ebfe8c5e95bf1952bedbd3372799" id="r_ad367ebfe8c5e95bf1952bedbd3372799"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad367ebfe8c5e95bf1952bedbd3372799">hlod_shadow_rows_held_frame</a> = UINT64_MAX</td></tr>
+<tr class="memitem:aa4979db54f634c22472162b8e708b865" id="r_aa4979db54f634c22472162b8e708b865"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa4979db54f634c22472162b8e708b865">hlod_shadow_rows_held_change</a> = 0</td></tr>
+<tr class="memitem:a2c0a9e87f0813e388c300edb2418136f" id="r_a2c0a9e87f0813e388c300edb2418136f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2c0a9e87f0813e388c300edb2418136f">hlod_shadow_rows_held_upload</a> = UINT64_MAX</td></tr>
 <tr class="memitem:ac8c652b487c49d2d90f0be593cdae721" id="r_ac8c652b487c49d2d90f0be593cdae721"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac8c652b487c49d2d90f0be593cdae721">hlod_shadow_rows_contract_refused_frame</a> = UINT64_MAX</td></tr>
 <tr class="memitem:ae41272e980acb8c34e14508e1ab29243" id="r_ae41272e980acb8c34e14508e1ab29243"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae41272e980acb8c34e14508e1ab29243">hlod_shadow_rows_commit_pending_refusals</a> = 0</td></tr>
 <tr class="memitem:afef537d13d07fdda9d66d380218acdf7" id="r_afef537d13d07fdda9d66d380218acdf7"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afef537d13d07fdda9d66d380218acdf7">hlod_shadow_rows_contract_refusals</a> = 0</td></tr>
@@ -4114,6 +4117,48 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">Vector2i GaussianRenderFacadeState::ResourceState::hlod_shadow_rows_give_way_view</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa4979db54f634c22472162b8e708b865" name="aa4979db54f634c22472162b8e708b865"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa4979db54f634c22472162b8e708b865">&#9670;&#160;</a></span>hlod_shadow_rows_held_change</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_shadow_rows_held_change = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad367ebfe8c5e95bf1952bedbd3372799" name="ad367ebfe8c5e95bf1952bedbd3372799"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad367ebfe8c5e95bf1952bedbd3372799">&#9670;&#160;</a></span>hlod_shadow_rows_held_frame</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_shadow_rows_held_frame = UINT64_MAX</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2c0a9e87f0813e388c300edb2418136f" name="a2c0a9e87f0813e388c300edb2418136f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2c0a9e87f0813e388c300edb2418136f">&#9670;&#160;</a></span>hlod_shadow_rows_held_upload</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_shadow_rows_held_upload = UINT64_MAX</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -1,5 +1,6 @@
 var NAVTREEINDEX30 =
 {
+"render__debug__types_8h.html":[2,0,0,0,11,0,1],
 "render__debug__types_8h_source.html":[2,0,0,0,11,0,1],
 "render__device__manager_8cpp.html":[2,0,0,0,4,21],
 "render__device__manager_8h.html":[2,0,0,0,4,22],
@@ -248,6 +249,5 @@ var NAVTREEINDEX30 =
 "structChunkMetaGPU.html#ae77a4b4f21d5b490481aeeb7dfe161e2":[1,0,63,13],
 "structChunkMetaGPU.html#ae814f922f5b735f6561d32fce619a517":[1,0,63,1],
 "structChunkMetaGPU.html#af0ac5afba594cc1422c6f736355fc489":[1,0,63,6],
-"structChunkQuantizationGPU.html":[1,0,65],
-"structChunkQuantizationGPU.html#a05010d92d38371faafd6e015ce00be6e":[1,0,65,4]
+"structChunkQuantizationGPU.html":[1,0,65]
 };

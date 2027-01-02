@@ -1,5 +1,12 @@
 var NAVTREEINDEX69 =
 {
+"structgs__hlod__world__route__check_1_1ImportFailure.html#aee3eb8cf4bacc13f590dd8b268da75e0":[1,0,29,0,1],
+"structgs__hlod__world__route__check_1_1ImportNote.html":[0,0,40,1],
+"structgs__hlod__world__route__check_1_1ImportNote.html":[1,0,29,1],
+"structgs__hlod__world__route__check_1_1ImportNote.html#a1f60df77c93a04ec9b9cccc5772a32e6":[0,0,40,1,0],
+"structgs__hlod__world__route__check_1_1ImportNote.html#a1f60df77c93a04ec9b9cccc5772a32e6":[1,0,29,1,0],
+"structgs__hlod__world__route__check_1_1ImportNote.html#a2235be325a8dbf6f17c1a302c8786953":[0,0,40,1,3],
+"structgs__hlod__world__route__check_1_1ImportNote.html#a2235be325a8dbf6f17c1a302c8786953":[1,0,29,1,3],
 "structgs__hlod__world__route__check_1_1ImportNote.html#a2b33cde434e2468d2b4a585c7aeebed1":[0,0,40,1,2],
 "structgs__hlod__world__route__check_1_1ImportNote.html#a2b33cde434e2468d2b4a585c7aeebed1":[1,0,29,1,2],
 "structgs__hlod__world__route__check_1_1ImportNote.html#aba0079c213ac0a039d2e24f71691baec":[0,0,40,1,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__shadow__caster_1_1FrameStats.html#ae3af37578b5a705ad8d00244e42ba178":[1,0,35,6,15],
 "structgs__shadow__caster_1_1FrameStats.html#ae8a121491c219167f3344be5f20e2341":[0,0,49,6,20],
 "structgs__shadow__caster_1_1FrameStats.html#ae8a121491c219167f3344be5f20e2341":[1,0,35,6,20],
-"structgs__shadow__caster_1_1FrameStats.html#af36da4ce77f135a8722ccaeeee5eaf42":[0,0,49,6,27],
-"structgs__shadow__caster_1_1FrameStats.html#af36da4ce77f135a8722ccaeeee5eaf42":[1,0,35,6,27],
-"structgs__shadow__caster_1_1LightFrameStats.html":[0,0,49,8],
-"structgs__shadow__caster_1_1LightFrameStats.html":[1,0,35,8],
-"structgs__shadow__caster_1_1LightFrameStats.html#a0667477979924935d0d0a9ab5c123f04":[0,0,49,8,8],
-"structgs__shadow__caster_1_1LightFrameStats.html#a0667477979924935d0d0a9ab5c123f04":[1,0,35,8,8],
-"structgs__shadow__caster_1_1LightFrameStats.html#a227aa80a42e04ad0e6ee184c2a684599":[0,0,49,8,7],
-"structgs__shadow__caster_1_1LightFrameStats.html#a227aa80a42e04ad0e6ee184c2a684599":[1,0,35,8,7]
+"structgs__shadow__caster_1_1FrameStats.html#af36da4ce77f135a8722ccaeeee5eaf42":[0,0,49,6,27]
 };

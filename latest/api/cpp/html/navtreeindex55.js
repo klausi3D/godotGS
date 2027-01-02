@@ -1,5 +1,12 @@
 var NAVTREEINDEX55 =
 {
+"structOutputCompositor_1_1FramebufferValidationCacheEntry.html":[1,0,205,1],
+"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#a169115204dd51be0c50c1c07e4ffd845":[1,0,205,1,1],
+"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#a5b94e19d42cd0929b994656545add366":[1,0,205,1,3],
+"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#a9a4265891f0e91a388422ca7004a268f":[1,0,205,1,2],
+"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#aada19b75415704e1caaff853b056eae1":[1,0,205,1,0],
+"structOutputCompositor_1_1FramebufferValidationCacheEntry.html#aeb039d18a77cd8857ad5b29c5ff8ffa2":[1,0,205,1,4],
+"structOutputCompositor_1_1LastCompositeStats.html":[1,0,205,3],
 "structOutputCompositor_1_1LastCompositeStats.html#a3fd5a5f38bc90de37f495ca2a12cc770":[1,0,205,3,1],
 "structOutputCompositor_1_1LastCompositeStats.html#a489b7765ff75b0ccaf3ef12b031c2b44":[1,0,205,3,4],
 "structOutputCompositor_1_1LastCompositeStats.html#a621dde5aac6908a55fe2f5e3464f6ca0":[1,0,205,3,5],
@@ -242,12 +249,5 @@ var NAVTREEINDEX55 =
 "structPipelineFeatureSet.html#a865ad5b949b92e7ab20e1f2636fefac7":[1,0,217,4],
 "structPipelineFeatureSet.html#a893fbfe989e570da588732afe56a5ff1":[1,0,217,11],
 "structPipelineFeatureSet.html#a8de1b23a1aed7d6053830cd8a8cf620d":[1,0,217,1],
-"structPipelineFeatureSet.html#a997415bd942bbb2a253fcb33733d29e9":[1,0,217,17],
-"structPipelineFeatureSet.html#aa83760b29e961e3f0098141614ff757a":[1,0,217,7],
-"structPipelineFeatureSet.html#abb8ace4f925be8a0d2f95fc0afc957ae":[1,0,217,9],
-"structPipelineFeatureSet.html#acc149efdadccf7f8c8c3eae27a1e3aff":[1,0,217,0],
-"structPipelineFeatureSet.html#ace6da7a5c5e537f43c0a9ce963e89a19":[1,0,217,2],
-"structQualityTierConfig.html":[1,0,219],
-"structQualityTierConfig.html#a1410b59a909d4c4c0391a1ff4091b78a":[1,0,219,1],
-"structQualityTierConfig.html#a1b13ac59b0407fa830c7880d859ac3c7":[1,0,219,9]
+"structPipelineFeatureSet.html#a997415bd942bbb2a253fcb33733d29e9":[1,0,217,17]
 };

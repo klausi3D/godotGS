@@ -1,5 +1,12 @@
 var NAVTREEINDEX57 =
 {
+"structRenderDeviceManager_1_1CrossDeviceOperation.html#add73a45939871f925f6fd5aecf620d31":[1,0,236,1,3],
+"structRenderDeviceManager_1_1TextureTraceEntry.html":[1,0,236,0],
+"structRenderDeviceManager_1_1TextureTraceEntry.html#a245309b025316bbf7e0556d62ccbe423":[1,0,236,0,1],
+"structRenderDeviceManager_1_1TextureTraceEntry.html#a412146e361dc3b9b22e9c9619dc4089d":[1,0,236,0,0],
+"structRenderDeviceManager_1_1TextureTraceEntry.html#ad84b5d6d907a374842c31f3dcda7c977":[1,0,236,0,2],
+"structRenderDeviceManager_1_1TextureTraceEntry.html#af971d43449f8baee85db325c67f8758b":[1,0,236,0,3],
+"structRenderDiagnosticsOrchestrator_1_1Dependencies.html":[1,0,238,1],
 "structRenderDiagnosticsOrchestrator_1_1Dependencies.html#a40d598dbbe18bef58cc5aaee4148fe83":[1,0,238,1,2],
 "structRenderDiagnosticsOrchestrator_1_1Dependencies.html#a5ffc2508881779e0f4198f2fa0290a83":[1,0,238,1,0],
 "structRenderDiagnosticsOrchestrator_1_1Dependencies.html#aabd2b706a8a40f1f244b9f6161fe5dd9":[1,0,238,1,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX57 =
 "structSortRuntimeState.html#ae29f0e545e71445db6cc0f97c0f19ee7":[1,0,274,4],
 "structSortViewContext.html":[1,0,275],
 "structSortViewContext.html#a93fa88c462ffcea1a1ca1b6b1666b1a3":[1,0,275,0],
-"structSortViewContext.html#ab0f6df9b122bf156a5a43b980ea1d588":[1,0,275,1],
-"structSorterCapabilities.html":[1,0,264],
-"structSorterCapabilities.html#a1603d75f63828764a2a9308b789c5b59":[1,0,264,2],
-"structSorterCapabilities.html#a2d8101f9725f82c66756bce69bffd09d":[1,0,264,4],
-"structSorterCapabilities.html#a86690ca2eb61eb597d0bd2336b4ce558":[1,0,264,3],
-"structSorterCapabilities.html#ac605420a7f0ba0fe3fa3cca8efbb94f2":[1,0,264,0],
-"structSorterCapabilities.html#ae6be83923a86eabb33df0466dbb49b50":[1,0,264,1],
-"structSortingMetrics.html":[1,0,266]
+"structSortViewContext.html#ab0f6df9b122bf156a5a43b980ea1d588":[1,0,275,1]
 };

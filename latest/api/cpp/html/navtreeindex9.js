@@ -1,5 +1,6 @@
 var NAVTREEINDEX9 =
 {
+"classGaussianSplatWorld3D.html#ae893fb1480fcbbcff938b5b6aaf6f4b3afa2e29aa988cb6fe4f30bbed712cea25":[1,0,141,0,1],
 "classGaussianSplatWorld3D.html#aeb39e58c8024514ecb42a7ad6102673b":[1,0,141,23],
 "classGaussianSplatWorld3D.html#af3d2088d8abbd5caa504f56cf248ee29":[1,0,141,58],
 "classGaussianSplatWorld3D.html#aff12847a9ad58147a08a95756d600a2f":[1,0,141,36],
@@ -248,6 +249,5 @@ var NAVTREEINDEX9 =
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a5c57befef8a73c7e40885984a582bdff":[0,0,12,20,19],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a5c57befef8a73c7e40885984a582bdff":[1,0,9,19,19],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a5d462adcc78428fd1cd9986424f1a14d":[0,0,12,20,23],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#a5d462adcc78428fd1cd9986424f1a14d":[1,0,9,19,23],
-"classGaussianSplatting_1_1GaussianSceneSerializer.html#a60e77e3625b5636c02e7ccfd3a7fa6e8":[0,0,12,20,9]
+"classGaussianSplatting_1_1GaussianSceneSerializer.html#a5d462adcc78428fd1cd9986424f1a14d":[1,0,9,19,23]
 };

@@ -1,5 +1,6 @@
 var NAVTREEINDEX31 =
 {
+"structChunkQuantizationGPU.html#a05010d92d38371faafd6e015ce00be6e":[1,0,65,4],
 "structChunkQuantizationGPU.html#a0ce3d37ab9f5a6e27352de8f0841bbf9":[1,0,65,6],
 "structChunkQuantizationGPU.html#a1aa139de3a82006ee48bd6ac9250bb1b":[1,0,65,7],
 "structChunkQuantizationGPU.html#a4ff376c3841550a2da7dd6109be1b829":[1,0,65,0],
@@ -248,6 +249,5 @@ var NAVTREEINDEX31 =
 "structGPUCuller_1_1CullingState.html#a52b4f1bdfc6311f0e84ab32b0bc669cc":[1,0,147,1,8],
 "structGPUCuller_1_1CullingState.html#a57bbf52c082e1b5f6f1ebca06e7ea6cc":[1,0,147,1,28],
 "structGPUCuller_1_1CullingState.html#a5cb299b74391736d028c9f6ccca624ee":[1,0,147,1,37],
-"structGPUCuller_1_1CullingState.html#a6487e492a7f157ed64fac81d6a408a1e":[1,0,147,1,10],
-"structGPUCuller_1_1CullingState.html#a65c3d3141ae97a8099aa7e5b4686ac1c":[1,0,147,1,18]
+"structGPUCuller_1_1CullingState.html#a6487e492a7f157ed64fac81d6a408a1e":[1,0,147,1,10]
 };

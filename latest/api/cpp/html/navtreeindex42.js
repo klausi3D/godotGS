@@ -1,5 +1,12 @@
 var NAVTREEINDEX42 =
 {
+"structGaussianRenderState_1_1SortingState.html#a97b504facdbbf3dc8736db4ba9a87798":[0,0,9,4,2],
+"structGaussianRenderState_1_1SortingState.html#a97b504facdbbf3dc8736db4ba9a87798":[1,0,7,4,2],
+"structGaussianRenderState_1_1SortingState.html#a9f44841c70242e9720b8faf37fe73155":[0,0,9,4,12],
+"structGaussianRenderState_1_1SortingState.html#a9f44841c70242e9720b8faf37fe73155":[1,0,7,4,12],
+"structGaussianRenderState_1_1SortingState.html#aabfc642d7bd2960c18c13a16dfb3803f":[0,0,9,4,19],
+"structGaussianRenderState_1_1SortingState.html#aabfc642d7bd2960c18c13a16dfb3803f":[1,0,7,4,19],
+"structGaussianRenderState_1_1SortingState.html#ab9215d90bb41f02c914018236ffc972f":[0,0,9,4,3],
 "structGaussianRenderState_1_1SortingState.html#ab9215d90bb41f02c914018236ffc972f":[1,0,7,4,3],
 "structGaussianRenderState_1_1SortingState.html#abacb099ea587abaeaf589abd4e5e99ca":[0,0,9,4,28],
 "structGaussianRenderState_1_1SortingState.html#abacb099ea587abaeaf589abd4e5e99ca":[1,0,7,4,28],
@@ -242,12 +249,5 @@ var NAVTREEINDEX42 =
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#aad8d4e641b6b1cb7c4cc024b2615ce78":[1,0,124,1,3],
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#ab50e233f835cdc85918cc23bbc666d44":[1,0,124,1,17],
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#abbeff2a8ea452790020aa579953c6a32":[1,0,124,1,7],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#abf71623a1a5ebf0689b8a7a9bd274b97":[1,0,124,1,19],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#acdfa8495390c26b54fcaf0f12e80803f":[1,0,124,1,26],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#ae927ed10704be2ac42b30772e6faaaaa":[1,0,124,1,16],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#afe35a98e6ea822ab9637176ace650837":[1,0,124,1,18],
-"structGaussianSplatRayIndexCache_1_1Bounds.html":[1,0,126,0],
-"structGaussianSplatRayIndexCache_1_1Bounds.html#a17e49256384d5f93b2146a6dcf8178df":[1,0,126,0,0],
-"structGaussianSplatRayIndexCache_1_1Bounds.html#ace45d8ce9300f8155d1f95b6b6df7d9c":[1,0,126,0,1],
-"structGaussianSplatRayIndex_1_1Node.html":[1,0,125,0]
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#abf71623a1a5ebf0689b8a7a9bd274b97":[1,0,124,1,19]
 };

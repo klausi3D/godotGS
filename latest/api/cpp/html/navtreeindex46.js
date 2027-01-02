@@ -1,5 +1,12 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a74a9efe75e7346ff8f331bc775741833":[1,0,9,1,7,3],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a861385e2beb0c6b81c8c7ed95e8fee96":[0,0,12,2,7,9],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a861385e2beb0c6b81c8c7ed95e8fee96":[1,0,9,1,7,9],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a8efbf0ea2db7a611eea99c439fd7354c":[0,0,12,2,7,6],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a8efbf0ea2db7a611eea99c439fd7354c":[1,0,9,1,7,6],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a9849da47012e1035e91576fee48f5b64":[0,0,12,2,7,1],
+"structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#a9849da47012e1035e91576fee48f5b64":[1,0,9,1,7,1],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#ac8a45e5edd7716033b5da6ff0f70e08a":[0,0,12,2,7,7],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#ac8a45e5edd7716033b5da6ff0f70e08a":[1,0,9,1,7,7],
 "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#acdcde538dc55fba8bda86a2f3f57fd7e":[0,0,12,2,7,8],
@@ -242,12 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1PainterlyMetadata.html#a1a26f235aa63e47fd2914aafa06414de":[1,0,9,8,5],
 "structGaussianSplatting_1_1PainterlyMetadata.html#a3bb7cf6b59fa4fc77c63e12882547bc1":[0,0,12,9,3],
 "structGaussianSplatting_1_1PainterlyMetadata.html#a3bb7cf6b59fa4fc77c63e12882547bc1":[1,0,9,8,3],
-"structGaussianSplatting_1_1PainterlyMetadata.html#a704fb2a0ed072d56b93f9128d156a9d8":[0,0,12,9,1],
-"structGaussianSplatting_1_1PainterlyMetadata.html#a704fb2a0ed072d56b93f9128d156a9d8":[1,0,9,8,1],
-"structGaussianSplatting_1_1PainterlyMetadata.html#aabf1d8b1a17d950b2e94d1bdaf351ce1":[0,0,12,9,2],
-"structGaussianSplatting_1_1PainterlyMetadata.html#aabf1d8b1a17d950b2e94d1bdaf351ce1":[1,0,9,8,2],
-"structGaussianSplatting_1_1PainterlyMetadata.html#abcc8471f82ef25e04ac5662cb374940f":[0,0,12,9,6],
-"structGaussianSplatting_1_1PainterlyMetadata.html#abcc8471f82ef25e04ac5662cb374940f":[1,0,9,8,6],
-"structGaussianSplatting_1_1PainterlyMetadata.html#ac178546a2cc6a9d16c34a04c2deba265":[0,0,12,9,0],
-"structGaussianSplatting_1_1PainterlyMetadata.html#ac178546a2cc6a9d16c34a04c2deba265":[1,0,9,8,0]
+"structGaussianSplatting_1_1PainterlyMetadata.html#a704fb2a0ed072d56b93f9128d156a9d8":[0,0,12,9,1]
 };

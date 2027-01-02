@@ -1,5 +1,6 @@
 var NAVTREEINDEX28 =
 {
+"namespacegs__object__detail.html#a046e7f6eedc97f0a118c6dbadb56648e":[0,0,45,5],
 "namespacegs__object__detail.html#a137b747f59151e3cbcf5a2c0c84cf414":[0,0,45,8],
 "namespacegs__object__detail.html#a71752b81546ca3f39db9bfe7d318af36":[0,0,45,6],
 "namespacegs__object__detail.html#a97a9ae3df497b53ca87dec0e168a90f6":[0,0,45,4],
@@ -248,6 +249,5 @@ var NAVTREEINDEX28 =
 "namespacegs__world__writer.html#a533d5c9b1e2a65baf97003088ce6328e":[0,0,64,22],
 "namespacegs__world__writer.html#a8b1f4c27d3c41ac5f8906944f0885a75":[0,0,64,27],
 "namespacegs__world__writer.html#a91a9caa2a6ffa720239faf90af7efa74":[0,0,64,24],
-"namespacegs__world__writer.html#ad77f9ae40d8df80734e1b93d34520d2d":[0,0,64,23],
-"namespacegs__world__writer.html#ada361ea93d7678c5267ad41e583414f5":[0,0,64,20]
+"namespacegs__world__writer.html#ad77f9ae40d8df80734e1b93d34520d2d":[0,0,64,23]
 };

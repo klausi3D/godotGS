@@ -1,5 +1,12 @@
 var NAVTREEINDEX68 =
 {
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#ae248fdfa66c023c09029ea022cc4c244":[1,0,25,14,1],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#ae6a95ee1be32af2b95a704fd4878a4df":[0,0,34,14,2],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#ae6a95ee1be32af2b95a704fd4878a4df":[1,0,25,14,2],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#af1e875283a678bd7f5b1c82742ca2bca":[0,0,34,14,0],
+"structgs__hlod__runtime_1_1SelectionSnapshot.html#af1e875283a678bd7f5b1c82742ca2bca":[1,0,25,14,0],
+"structgs__hlod__runtime_1_1SnapshotAsset.html":[0,0,34,10],
+"structgs__hlod__runtime_1_1SnapshotAsset.html":[1,0,25,10],
 "structgs__hlod__runtime_1_1SnapshotAsset.html#a001ae0a4bef62f6e24a7119fe9292f61":[0,0,34,10,4],
 "structgs__hlod__runtime_1_1SnapshotAsset.html#a001ae0a4bef62f6e24a7119fe9292f61":[1,0,25,10,4],
 "structgs__hlod__runtime_1_1SnapshotAsset.html#a0621406b0da759839339a2333c5f09ca":[0,0,34,10,0],
@@ -242,12 +249,5 @@ var NAVTREEINDEX68 =
 "structgs__hlod__world__route__check_1_1ImportFailure.html#aae648494c9407499471d03d832eadc00":[1,0,29,0,4],
 "structgs__hlod__world__route__check_1_1ImportFailure.html#ab7cc54500a34ba1d71f4574aa6c94768":[0,0,40,0,3],
 "structgs__hlod__world__route__check_1_1ImportFailure.html#ab7cc54500a34ba1d71f4574aa6c94768":[1,0,29,0,3],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#aee3eb8cf4bacc13f590dd8b268da75e0":[0,0,40,0,1],
-"structgs__hlod__world__route__check_1_1ImportFailure.html#aee3eb8cf4bacc13f590dd8b268da75e0":[1,0,29,0,1],
-"structgs__hlod__world__route__check_1_1ImportNote.html":[0,0,40,1],
-"structgs__hlod__world__route__check_1_1ImportNote.html":[1,0,29,1],
-"structgs__hlod__world__route__check_1_1ImportNote.html#a1f60df77c93a04ec9b9cccc5772a32e6":[0,0,40,1,0],
-"structgs__hlod__world__route__check_1_1ImportNote.html#a1f60df77c93a04ec9b9cccc5772a32e6":[1,0,29,1,0],
-"structgs__hlod__world__route__check_1_1ImportNote.html#a2235be325a8dbf6f17c1a302c8786953":[0,0,40,1,3],
-"structgs__hlod__world__route__check_1_1ImportNote.html#a2235be325a8dbf6f17c1a302c8786953":[1,0,29,1,3]
+"structgs__hlod__world__route__check_1_1ImportFailure.html#aee3eb8cf4bacc13f590dd8b268da75e0":[0,0,40,0,1]
 };

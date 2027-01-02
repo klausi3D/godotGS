@@ -1,5 +1,12 @@
 var NAVTREEINDEX49 =
 {
+"structGaussianSplatting_1_1TileGlobalSortResources.html#abc00fcec4c99f76c6662f4cf2ee16fc0":[1,0,9,58,59],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#abdac7f3c1bdbd528c8cb6c9cbbde4383":[0,0,12,59,1],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#abdac7f3c1bdbd528c8cb6c9cbbde4383":[1,0,9,58,1],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#abfd2e6450f58a24bd92676f4832bae8a":[0,0,12,59,36],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#abfd2e6450f58a24bd92676f4832bae8a":[1,0,9,58,36],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#ac2ef624f23a3e2f0f0e375d7d50d948a":[0,0,12,59,5],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#ac2ef624f23a3e2f0f0e375d7d50d948a":[1,0,9,58,5],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#ad1b161af6ce9696e51056e6c3c3cc5f1":[0,0,12,59,16],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#ad1b161af6ce9696e51056e6c3c3cc5f1":[1,0,9,58,16],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#ad91f7979d01b170474f5856097a4c02c":[0,0,12,59,3],
@@ -242,12 +249,5 @@ var NAVTREEINDEX49 =
 "structGaussianSplatting_1_1TilePrefixParamsLayout.html#af3661363eaa74987c95581a33b31e89d":[1,0,9,47,2],
 "structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html":[0,0,12,49],
 "structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html":[1,0,9,48],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a4f57af4a6b5c8f2c831d342c0c820e80":[0,0,12,49,2],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a4f57af4a6b5c8f2c831d342c0c820e80":[1,0,9,48,2],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a7639f4a17e843ef9a28e1327bafd4cfa":[0,0,12,49,3],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a7639f4a17e843ef9a28e1327bafd4cfa":[1,0,9,48,3],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#ae28cede56b4e62cb0ae91a02fdd9a229":[0,0,12,49,0],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#ae28cede56b4e62cb0ae91a02fdd9a229":[1,0,9,48,0],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#aed25192681f412f6a988058957f3100f":[0,0,12,49,1],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#aed25192681f412f6a988058957f3100f":[1,0,9,48,1]
+"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a4f57af4a6b5c8f2c831d342c0c820e80":[0,0,12,49,2]
 };

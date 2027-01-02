@@ -1,5 +1,12 @@
 var NAVTREEINDEX52 =
 {
+"structGaussianSplatting_1_1TileSHCacheBuffers.html#a3c7b20ed39935f6b13021441707d945a":[1,0,9,61,6],
+"structGaussianSplatting_1_1TileSHCacheBuffers.html#a429f3ac465a1cf2bfb937853c4959eab":[0,0,12,62,1],
+"structGaussianSplatting_1_1TileSHCacheBuffers.html#a429f3ac465a1cf2bfb937853c4959eab":[1,0,9,61,1],
+"structGaussianSplatting_1_1TileSHCacheBuffers.html#a8cb8b5226b4f935a9e604add9804e003":[0,0,12,62,0],
+"structGaussianSplatting_1_1TileSHCacheBuffers.html#a8cb8b5226b4f935a9e604add9804e003":[1,0,9,61,0],
+"structGaussianSplatting_1_1TileSHCacheBuffers.html#aa8f8fd9c7d18e24fca0aeb2598bf34fb":[0,0,12,62,5],
+"structGaussianSplatting_1_1TileSHCacheBuffers.html#aa8f8fd9c7d18e24fca0aeb2598bf34fb":[1,0,9,61,5],
 "structGaussianSplatting_1_1TileSHCacheBuffers.html#aaf416cb2cacb15a312e53f8a52dd08be":[0,0,12,62,9],
 "structGaussianSplatting_1_1TileSHCacheBuffers.html#aaf416cb2cacb15a312e53f8a52dd08be":[1,0,9,61,9],
 "structGaussianSplatting_1_1TileSHCacheBuffers.html#ac368bcb82435f120dc9eff3e8fdef070":[0,0,12,62,3],
@@ -242,12 +249,5 @@ var NAVTREEINDEX52 =
 "structGaussianSplatting_1_1TileTimingState.html#a59025a4d3a566f73e92b34d41939c49f":[1,0,9,75,11],
 "structGaussianSplatting_1_1TileTimingState.html#a635e2593473c139c15b036de0c63c7ed":[0,0,12,76,24],
 "structGaussianSplatting_1_1TileTimingState.html#a635e2593473c139c15b036de0c63c7ed":[1,0,9,75,24],
-"structGaussianSplatting_1_1TileTimingState.html#a6d0856e374b83c225f51856d4ecb2378":[0,0,12,76,19],
-"structGaussianSplatting_1_1TileTimingState.html#a6d0856e374b83c225f51856d4ecb2378":[1,0,9,75,19],
-"structGaussianSplatting_1_1TileTimingState.html#a77c8f0ad8bf5abcd95aedb92864b1780":[0,0,12,76,27],
-"structGaussianSplatting_1_1TileTimingState.html#a77c8f0ad8bf5abcd95aedb92864b1780":[1,0,9,75,27],
-"structGaussianSplatting_1_1TileTimingState.html#a78dec6facf2373cbb05599a92bc07e2d":[0,0,12,76,2],
-"structGaussianSplatting_1_1TileTimingState.html#a78dec6facf2373cbb05599a92bc07e2d":[1,0,9,75,2],
-"structGaussianSplatting_1_1TileTimingState.html#a7a18521f8a20376f4941ea0be4e3e240":[0,0,12,76,21],
-"structGaussianSplatting_1_1TileTimingState.html#a7a18521f8a20376f4941ea0be4e3e240":[1,0,9,75,21]
+"structGaussianSplatting_1_1TileTimingState.html#a6d0856e374b83c225f51856d4ecb2378":[0,0,12,76,19]
 };
