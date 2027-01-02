@@ -364,7 +364,9 @@ gh workflow run gpu_single.yml -f ref=my-branch -f base=master -f kind=script -f
 `kind=runtime-scenario` takes the name of a scenario of `runtime_scenarios.json`. `minutes` (1 to 30, default 10) is the
 limit for each commit. For a scenario or a script both binaries run the files of `ref`; C++ tests are in the binary,
 so `base` must already contain them. A script runs in the empty project `hlod_main_view_project` with 60 fixed frames per
-second, sets its own window size, writes its pictures and JSON to the folder in `GODOTGS_OUTPUT_DIR` and ends with `quit(0)`.
+second, writes its pictures and JSON to the folder in `GODOTGS_OUTPUT_DIR` and ends with `quit(0)`. The window of that
+project has 64 x 64 pixels: draw a few frames first and then set `root.size`, or take the picture from a `SubViewport`.
+A size that is set in `_initialize()` before the first frame has no effect.
 
 Each commit is PASS, FAIL, TIMEOUT or NOT_RUN (nothing matched, asserted or written). The run is green if `ref` is PASS and
 `base` is PASS or FAIL; the summary says "base red, ref green" or "no red proof". It is also red, and void, if other load
