@@ -1793,6 +1793,34 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
     state.hlod_shadow_rows_contract_refusal_site = detail;
 }
 
+// One pending change: from this prepared bundle to this set of objects.
+static uint64_t hlod_shadow_held_change(const GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_assets) {
+    return hash_murmur3_one_64(p_assets, hash_murmur3_one_64(p_state.hlod_instance_asset_generation, hash_murmur3_one_64(p_state.hlod_bundle_builds)));
+}
+
+// Whether the shadow passes of this frame cast from the accepted bundle although splat objects wait to be packed: a new or edited
+// asset, or another detail. The publication that packs them runs after these passes, so the bundle is still whole, and without
+// it the picture would have no splat shadow at all. An object that only hides, returns or changes its shadow never gets here
+// (keep_hlod_instance_region). The rows are not refreshed and not latched, so the publication stays free to change them (#1545).
+// Only an object that is visible and casts now does so: the record looks it up by its key. For any other reason, such as another
+// world, device or grading or a buffer that is gone, the passes refuse as before. A change holds for one frame: without a main
+// view nothing is published, and the old objects must not go on casting (#1577).
+bool GaussianSplatRenderer::hold_hlod_shadow_bundle() const {
+    const auto &state = get_resource_state();
+    if (!state.has_hlod_prepared_bundle()) { return false; }
+    const char *rebuild = nullptr;
+    if (hlod_prepared_contract_change(&rebuild).action == gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) { return false; }
+    const String why = rebuild ? rebuild : ""; // Empty: every check passed, only the set of assets differs.
+    if (!why.is_empty() && why != "asset_set_not_streamed" && why != "object_detail") { return false; }
+    if (state.hlod_shadow_rows_held_frame != live_server_frame() &&
+            state.hlod_shadow_rows_held_change == hlod_shadow_held_change(state, hlod_admitted_asset_generation(GaussianSplatSceneDirector::get_singleton()))) { return false; }
+    // Another detail is found before the buffers are looked at.
+    for (uint32_t i = 0; i < state.hlod_relative.owned_count; ++i) {
+        if (!state.hlod_relative.owned[i].is_valid() || !get_device_state().rd->buffer_is_valid(state.hlod_relative.owned[i])) { return false; }
+    }
+    return true;
+}
+
 gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     finish_hlod_resize(gs_hlod_route_clock::ServerFrame(live_server_frame()));
     auto &state = get_resource_state();
@@ -1843,9 +1871,14 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // #2048: an object that hid or returned changes the rows alone. Do it now, or every shadow is missing for this frame.
     if (commit_before_latch && state.has_hlod_prepared_bundle() &&
             hlod_prepared_contract_change().action == gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY) {
-        keep_hlod_instance_region(); // Where it cannot, the change is still pending and refused below.
+        keep_hlod_instance_region(); // Where it cannot, the change is still pending below.
     }
-    if (commit_before_latch && state.has_hlod_prepared_bundle() &&
+    // What has to be packed first waits for this frame's colour publication. The shadows come from the accepted bundle until then.
+    const bool held = commit_before_latch && hold_hlod_shadow_bundle();
+    if (held && state.hlod_shadow_rows_held_frame == live_server_frame() && state.hlod_shadow_rows_held_upload == record.draw_list_upload) {
+        return refuse(gs_shadow_caster::Refusal::NONE); // Formed for an earlier pass of this frame.
+    }
+    if (!held && commit_before_latch && state.has_hlod_prepared_bundle() &&
             hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) {
         ++state.hlod_shadow_rows_commit_pending_refusals;
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
@@ -1855,7 +1888,7 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     const auto domain = gs_shadow_caster::current_rows_refusal(record, state.hlod_instance_row_data, state.hlod_instance_row_keys);
     if (domain != gs_shadow_caster::Refusal::NONE) { return refuse(gs_shadow_caster::Refusal::ROWS_MISMATCH); }
 #ifdef TESTS_ENABLED
-    if (GSSplatIdentityTestControl::rows_after_shadow.load()) {
+    if (!held && GSSplatIdentityTestControl::rows_after_shadow.load()) {
         // O2: deliberately keep the preceding valid GPU rows for the caster.
         // The colour refresh bypasses this test latch and uploads the new rows.
         state.hlod_shadow_rows_server_frame = gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : 0;
@@ -1869,19 +1902,19 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // Render thread, outside any draw/compute list. RD::buffer_update stages a copy and tracks COPY_TO against prior
     // shader reads, including previous-frame stages (rendering_device.cpp:457-536; rendering_device_graph.h:185-190;
     // rendering_device_graph.cpp:550-582,1678-1696). The same buffer is safe: GPU reads -> update -> new reads, no sync().
-    if (!refresh_hlod_instance_rows(&upload_refusal)) { return refuse(upload_refusal); }
-    if (state.hlod_instance_asset_generation != hlod_admitted_asset_generation(director)) {
+    if (!held && !refresh_hlod_instance_rows(&upload_refusal)) { return refuse(upload_refusal); }
+    if (!held && state.hlod_instance_asset_generation != hlod_admitted_asset_generation(director)) {
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
-    if (state.hlod_instance_generation != hlod_row_generation(director)) {
+    if (!held && state.hlod_instance_generation != hlod_row_generation(director)) {
         return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT);
     }
     LocalVector<uint64_t> caster_keys;
     const bool world_casts = director->collect_hlod_shadow_caster_keys_for_renderer(this, caster_keys);
-    if (state.hlod_instance_asset_generation != hlod_admitted_asset_generation(director)) {
+    if (!held && state.hlod_instance_asset_generation != hlod_admitted_asset_generation(director)) {
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
-    if (state.hlod_instance_generation != hlod_row_generation(director)) {
+    if (!held && state.hlod_instance_generation != hlod_row_generation(director)) {
         return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT);
     }
     gs_shadow_caster::build_row_casts(state.hlod_instance_row_keys, world_casts, caster_keys, record.row_casts);
@@ -1893,6 +1926,12 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
         const int asset = state.hlod_instance_region.find(record.row_asset_ids[row]);
         if (asset < 0) { return refuse(gs_shadow_caster::Refusal::ROWS_MISMATCH); }
         record.instance_splats += state.hlod_instance_region.assets[asset].splat_count;
+    }
+    if (held) {
+        state.hlod_shadow_rows_held_frame = live_server_frame();
+        state.hlod_shadow_rows_held_change = hlod_shadow_held_change(state, hlod_admitted_asset_generation(director));
+        state.hlod_shadow_rows_held_upload = record.draw_list_upload;
+        return refuse(gs_shadow_caster::Refusal::NONE);
     }
     state.hlod_shadow_rows_generation = state.hlod_instance_generation;
     state.hlod_shadow_rows_server_frame = gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : 0;
