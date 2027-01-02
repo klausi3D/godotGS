@@ -81,6 +81,10 @@ struct InstanceRegion {
 	uint32_t reduced_rows = 0;
 	uint32_t detail_unmerged_chunks = 0;
 	uint64_t source_row_splats = 0;
+	// #2048: packed assets that no row names: hidden, removed or out of range. They stay until their memory is needed.
+	uint32_t unused_assets = 0;
+	uint64_t unused_records = 0;
+	uint64_t drawn_records() const { return records - unused_records; } // What the next packing keeps: the price of the objects.
 
 	int find(uint64_t p_asset_id) const {
 		uint32_t lo = 0, hi = assets.size();
@@ -96,6 +100,24 @@ struct InstanceRegion {
 	}
 };
 
+// #2048: whether the atlas already holds all that p_needed (planned, not packed) asks for: the same splats at the same level.
+inline bool region_holds(const InstanceRegion &p_packed, const InstanceRegion &p_needed) {
+	if (p_packed.detail_divisor != p_needed.detail_divisor) { return false; }
+	for (const InstanceAsset &asset : p_needed.assets) {
+		const int index = p_packed.find(asset.asset_id);
+		if (index < 0 || asset.data_id == 0) { return false; }
+		const InstanceAsset &packed = p_packed.assets[index];
+		if (packed.data_id != asset.data_id || packed.data_revision != asset.data_revision ||
+				packed.detail_source.eligible != asset.detail_source.eligible) { return false; }
+	}
+	return true;
+}
+// Unused assets keep their place up to this share of the route's memory limit (on a card with 8 GB: about 600 MB).
+constexpr uint64_t UNUSED_ASSETS_SHARE = 8;
+inline bool unused_assets_may_stay(const InstanceRegion &p_region, uint64_t p_record_stride, uint64_t p_route_limit) {
+	return p_region.unused_records <= p_route_limit / UNUSED_ASSETS_SHARE / p_record_stride;
+}
+
 // Holding out new assets may leave the same IDs but new payloads in the admitted set.
 inline bool can_reuse_instance_region(const InstanceRegion &p_prepared, const InstanceRegion &p_candidate,
 		const LocalVector<uint64_t> &p_held_out) {
@@ -107,10 +129,11 @@ inline bool can_reuse_instance_region(const InstanceRegion &p_prepared, const In
 		if (index < 0 || asset.data_id == 0) { return false; }
 		const InstanceAsset &packed = p_prepared.assets[index];
 		if (packed.data_id != asset.data_id || packed.data_revision != asset.data_revision ||
-				packed.detail_source.eligible != asset.detail_source.eligible || packed.splat_count != asset.splat_count) { return false; }
+				packed.detail_source.eligible != asset.detail_source.eligible || packed.splat_count != asset.splat_count ||
+				(p_prepared.unused_assets && !packed.detail_source.copies)) { return false; }
 		++admitted;
 	}
-	return admitted == p_prepared.assets.size();
+	return admitted + p_prepared.unused_assets == p_prepared.assets.size();
 }
 
 // Dense id of an asset in a bundle with this region, or UINT32_MAX when the bundle does not pack it.
@@ -145,6 +168,13 @@ inline bool tally_rows(const Rows &p_rows, InstanceRegion &r_region) {
 		r_region.row_splats += asset.splat_count;
 		r_region.source_row_splats += asset.detail_source.count;
 		r_region.reduced_rows += uint32_t(asset.splat_count < asset.detail_source.count);
+	}
+	r_region.unused_assets = 0;
+	r_region.unused_records = 0;
+	for (const InstanceAsset &asset : r_region.assets) {
+		if (asset.detail_source.copies) { continue; }
+		++r_region.unused_assets;
+		r_region.unused_records += asset.splat_count;
 	}
 	return true;
 }

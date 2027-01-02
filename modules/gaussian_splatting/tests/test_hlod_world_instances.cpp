@@ -208,6 +208,59 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic object detail cannot reuse anothe
 	CHECK_FALSE(can_reuse_instance_region(old, candidate, held));
 }
 
+// #2048: the atlas serves other rows only with the same splats at the same level. The ID of an asset alone says nothing.
+// Mutations: compare the ID alone; leave out the level; count unused objects as needed. Each is red here.
+TEST_CASE("[GaussianSplatting][HLOD] an atlas is kept only for the same content at the same level, and unused objects have a limit") {
+	InstanceRegion packed;
+	for (uint64_t id : { 11, 12 }) {
+		InstanceAsset asset;
+		asset.asset_id = id;
+		asset.data_id = id + 30;
+		asset.data_revision = 5;
+		asset.detail_source = { 400, id == 11 ? 1u : 0u, true };
+		asset.splat_count = 400;
+		packed.assets.push_back(asset);
+	}
+	packed.unused_assets = 1;
+	packed.unused_records = 400;
+	InstanceRegion needed;
+	needed.assets.push_back(packed.assets[1]);
+	CHECK(region_holds(packed, needed));
+	needed.assets[0].data_revision = 6; // Edited while hidden.
+	CHECK_FALSE(region_holds(packed, needed));
+	needed.assets[0].data_revision = 5;
+	needed.assets[0].data_id = 99; // Loaded again.
+	CHECK_FALSE(region_holds(packed, needed));
+	needed.assets[0].data_id = 42;
+	needed.assets[0].detail_source.eligible = false;
+	CHECK_FALSE(region_holds(packed, needed));
+	needed.assets[0].detail_source.eligible = true;
+	needed.detail_divisor = 2;
+	CHECK_FALSE(region_holds(packed, needed));
+	needed.detail_divisor = 1;
+	needed.assets[0].asset_id = 13; // Never packed.
+	CHECK_FALSE(region_holds(packed, needed));
+
+	CHECK(unused_assets_may_stay(packed, 100, 400 * 100 * UNUSED_ASSETS_SHARE));
+	CHECK_FALSE(unused_assets_may_stay(packed, 100, 400 * 100 * UNUSED_ASSETS_SHARE - 8));
+
+	// A changed object in the rows of now may still reuse the tables beside an unused one, but not in its place.
+	InstanceRegion candidate = packed;
+	candidate.assets.resize(1);
+	LocalVector<uint64_t> held;
+	CHECK(can_reuse_instance_region(packed, candidate, held));
+	candidate.assets[0] = packed.assets[1];
+	CHECK_FALSE(can_reuse_instance_region(packed, candidate, held));
+
+	// An unused object takes no place in the next atlas.
+	gs_object_detail::Budget budget;
+	budget.rows = 400;
+	budget.atlas = 400;
+	CHECK(gs_object_detail::choose(packed.assets, budget) == 1);
+	packed.assets[1].detail_source.copies = 1;
+	CHECK(gs_object_detail::choose(packed.assets, budget) == 2);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a pool is priced again only for a real step of free room") {
 	using gs_hlod_budget::pool_room_grew;
 	static constexpr uint64_t G = 1000;

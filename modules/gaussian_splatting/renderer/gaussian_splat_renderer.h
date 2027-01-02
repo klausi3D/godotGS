@@ -1019,6 +1019,10 @@ public:
     // r_branch (optional): the check that decided a FULL_REBUILD (render stat hlod_last_rebuild_reason).
     gs_hlod_bundle::ContractChangeDecision hlod_prepared_contract_change(const char **r_branch = nullptr) const;
     bool refresh_hlod_instance_region();
+    bool keep_hlod_instance_region();
+    void hlod_adopt_instance_rows(const gs_hlod_bundle::InstanceRegion &p_region, const gs_hlod_bundle::Rows &p_rows,
+            const LocalVector<uint64_t> &p_keys, uint64_t p_row_generation, uint64_t p_asset_generation);
+    void hlod_yield_unused_assets(bool p_only_beside = false);
     bool publish_hlod_bundle(bool p_relative);
     // Re-uploads the prepared bundles' instance and grading rows in place when only the director's row generation moved
     // (gs_hlod_bundle::PreparedRows::REUPLOAD). False when the rows can no longer be served in place (the caller releases).

@@ -3240,7 +3240,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 			scene.tree->process(0.0);
 			if (target.clear_to_black()) { renderer->render_scene_instance(&view.render); }
 			advance_device_frame();
-			const bool now = state.hlod_streaming && state.hlod_world_draw_records > 0 && (state.hlod_instance_region.records > 0) == p_object &&
+			const bool now = state.hlod_streaming && state.hlod_world_draw_records > 0 && (state.hlod_instance_region.drawn_records() > 0) == p_object && // Its splats may stay packed (#2048), its price not.
 					state.hlod_route_ledger.retiring_bytes() == 0;
 			settled = now ? settled + 1 : 0;
 			return settled >= 8;
@@ -5169,6 +5169,307 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
 	CHECK_MESSAGE(lit == expected, "the world lights ", lit, " pixels, ", expected, " before");
 	for (int i = 0; i < 8; ++i) { CHECK(render_frame(scene.tree, renderer, target, small_view).world == expected); }
+}
+
+// ---- #2048: the splats of a hidden object stay in the atlas until their memory is needed ----
+
+// A whole world, a small object that always draws, and a large one that hides. A frame has a gap when one of the first two is missing.
+struct HiddenObjectStage {
+	Scene scene{ true };
+	TestGaussianSplatting::GsTestPresentTarget &target;
+	View view;
+	Ref<GaussianSplatRenderer> renderer;
+	GaussianSplatNode3D *large = nullptr;
+	GaussianSplatNode3D *added = nullptr;
+	bool light_first = false;
+	int frames = 0, gaps = 0, unshadowed = 0;
+	String gap;
+
+	HiddenObjectStage(TestGaussianSplatting::GsTestPresentTarget &p_target, const Ref<GaussianSplatWorld> &p_world) :
+			target(p_target), view(p_target) {
+		scene.add_world(p_world);
+		renderer = scene.renderer();
+		// The first picture of a process makes the shaders, on a busy machine for more than the deadline of a settle().
+		for (int i = 0; i < 2 && renderer.is_valid(); ++i) { frame(); }
+	}
+	~HiddenObjectStage() {
+		if (renderer.is_valid()) {
+			renderer->test_set_hlod_route_limit_override(0);
+			renderer->test_set_hlod_foreign_device_bytes(0);
+		}
+		for (GaussianSplatNode3D *node : { large, added }) {
+			if (!node) { continue; }
+			scene.parent->remove_child(node);
+			memdelete(node);
+		}
+	}
+	const GaussianRenderFacadeState::ResourceState &state() const { return renderer->get_resource_state(); }
+	GaussianSplatNode3D *add(uint32_t p_splats) {
+		GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
+		node->set_splat_asset(object_asset_of(p_splats));
+		node->set_position(Vector3(0.1f, -1.5f, -4.0f));
+		scene.parent->add_child(node);
+		return node;
+	}
+	void frame(TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view) {
+		if (light_first) {
+			scene.tree->process(0.0);
+			unshadowed += renderer->refresh_hlod_shadow_rows() == gs_shadow_caster::Refusal::NONE ? 0 : 1;
+		}
+		const FrameLight light = render_frame(scene.tree, renderer, p_target, p_view);
+		++frames;
+		if (state().hlod_frame_active && state().has_hlod_prepared_bundle() && light.world > 0 && light.object > 0 &&
+				state().hlod_world_draw_records > 0 && state().hlod_instance_draw_records > 0) { return; }
+		if (gaps++ == 0) {
+			gap = vformat("first in frame %d: world %d, object %d, reason %s", frames, light.world, light.object, state().hlod_reason);
+		}
+	}
+	void frame() { frame(target, view); }
+	// Frames until `p_done` holds and nothing retires or loads.
+	template <typename F>
+	TestGaussianSplatting::GSPumpOutcome settle(F p_done) {
+		return TestGaussianSplatting::gs_pump_until([&]() {
+			frame();
+			return state().hlod_frame_active && !state().hlod_route_ledger.retiring_bytes() && !state().hlod_pending_candidate.active && p_done();
+		});
+	}
+	// The large object draws once and hides. Its splats stay.
+	bool hide_large(uint32_t p_splats) {
+		if (!large) { large = add(p_splats); }
+		large->set_visible(true);
+		if (!settle([&]() { return state().hlod_instance_region.records >= p_splats + 4u && !state().hlod_instance_region.unused_assets; }).ready()) { return why("does not draw"); }
+		large->set_visible(false);
+		const bool hidden = settle([&]() { return state().hlod_instance_region.unused_records == p_splats; }).ready();
+		count_from_here();
+		return (hidden && !state().hlod_streaming && state().hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE) || why("is not kept");
+	}
+	bool why(const char *p_step) const { // False, and what the stage looks like.
+		const auto &now = state();
+		MESSAGE("the large object ", p_step, ": ", now.hlod_reason, ", visible ", large->is_visible_in_tree(), ", rows ", now.hlod_instance_rows, ", records ",
+				now.hlod_instance_region.records, ", unused ", now.hlod_instance_region.unused_records, ", retiring ", now.hlod_route_ledger.retiring_bytes(),
+				", active ", now.hlod_frame_active, ", pending ", now.hlod_pending_candidate.active, ", streaming ", now.hlod_streaming, ", keeps ",
+				now.hlod_instance_region_keeps, ", builds ", now.hlod_bundle_builds, " (", now.hlod_last_rebuild_reason, "), frames ", frames);
+		return false;
+	}
+	void count_from_here() {
+		frames = gaps = unshadowed = 0;
+		gap = String();
+	}
+	// What a bundle without the hidden splats takes (no quantization here).
+	uint64_t packed_bytes() const { return state().hlod_relative.bytes - state().hlod_instance_region.unused_records * sizeof(PackedGaussian); }
+};
+
+// A frame that finds out that memory lacks draws on with the bundle it began with; a later one packs beside it, without the
+// hidden splats. Mutation: the wish counts at once (red: gaps, the world too).
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: hidden objects give their memory back without a gap beside a whole world (#2048)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	constexpr uint32_t LARGE = 100000;
+	for (const String &trigger : { String("device guard"), String("device guard, light first"), String("overlap storage"), String("larger view") }) {
+		// The storage starts with what the world needs at most: next to nothing where it has to grow.
+		HiddenObjectStage stage(target, trigger == "overlap storage" ? wall_world() : dense_wall_world(4096, 0.06f));
+		if (stage.renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		const auto &state = stage.state();
+		if (trigger == "overlap storage") {
+			stage.added = stage.add(20000);
+			if (!stage.settle([&]() { return state.hlod_instance_region.assets.size() == 2; }).ready()) { FAIL("premise: ", state.hlod_reason); continue; }
+		}
+		if (!stage.hide_large(LARGE)) { FAIL(trigger, ": premise: the large object is not hidden beside a whole world"); continue; }
+		const uint64_t builds = state.hlod_bundle_builds, packed = stage.packed_bytes();
+		const auto gone = [&]() { return state.hlod_instance_region.unused_assets == 0; };
+		if (trigger.begins_with("device guard")) {
+			stage.light_first = trigger.ends_with("light first");
+			stage.renderer->test_set_hlod_foreign_device_bytes(int64_t(state.device_vram_ledger.limit()));
+			const auto settled = stage.settle(gone);
+			CHECK_MESSAGE(settled.ready(), trigger, ": unused ", state.hlod_instance_region.unused_records, " ", settled.describe());
+			// The guard holds for good. One packing was enough.
+			for (int i = 0; i < 60; ++i) { stage.frame(); }
+			CHECK(state.hlod_bundle_builds == builds + 1);
+			CHECK_MESSAGE(stage.unshadowed <= 2, trigger, ": ", stage.unshadowed, " frames without splat shadows");
+			// Where old and new do not fit beside each other, the whole picture is worth more than the memory.
+			stage.renderer->test_set_hlod_foreign_device_bytes(0);
+			if (!stage.settle([]() { return true; }).ready() || state.hlod_instance_region.unused_assets) { FAIL("premise: not settled"); continue; }
+			const int gaps = stage.gaps;
+			CHECK_MESSAGE(gaps == 0, trigger, ": ", gaps, " gaps, ", stage.gap);
+			if (!stage.hide_large(LARGE)) { FAIL(trigger, ": premise: not hidden again"); continue; }
+			stage.renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.total() + stage.packed_bytes() / 2));
+			stage.renderer->test_set_hlod_foreign_device_bytes(int64_t(state.device_vram_ledger.limit()));
+			const uint64_t before = state.hlod_bundle_builds;
+			for (int i = 0; i < 60; ++i) { stage.frame(); }
+			CHECK(state.hlod_bundle_builds == before);
+			CHECK(state.hlod_instance_region.unused_records == LARGE);
+		} else if (trigger == "overlap storage") {
+			const uint32_t storage = stage.renderer->get_tile_renderer()->get_allocated_overlap_capacity();
+			const uint64_t limit = state.hlod_route_ledger.total() + packed + 65536;
+			stage.renderer->test_set_hlod_route_limit_override(int64_t(limit));
+			stage.added->set_scale(Vector3(40, 40, 40)); // Each of its splats now covers many tiles.
+			const auto settled = stage.settle(gone);
+			CHECK_MESSAGE(settled.ready(), trigger, ": unused ", state.hlod_instance_region.unused_records, ", storage ", storage, " -> ",
+					stage.renderer->get_tile_renderer()->get_allocated_overlap_capacity(), " ", settled.describe());
+			for (int i = 0; i < 10; ++i) { stage.frame(); }
+			CHECK(stage.renderer->get_tile_renderer()->get_allocated_overlap_capacity() > storage);
+			CHECK(state.hlod_route_ledger.total() <= limit);
+		} else {
+			// The larger view finds no room. Base and fix draw nothing in it then; the bundle must live on, and the view draws soon.
+			stage.renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.total() + packed + 65536));
+			TestGaussianSplatting::GsTestPresentTarget larger(Size2i(512, 512));
+			if (!larger.is_valid()) { FAIL("present target: ", larger.get_failure()); continue; }
+			View larger_view(larger);
+			int dark = 0, released = 0;
+			const auto drawn = TestGaussianSplatting::gs_pump_until([&]() {
+				stage.scene.tree->process(0.0);
+				if (!larger.clear_to_black()) { return false; }
+				stage.renderer->render_scene_instance(&larger_view.render);
+				advance_device_frame();
+				released += state.has_hlod_prepared_bundle() ? 0 : 1;
+				const bool lit = state.hlod_frame_active && state.hlod_world_draw_records > 0 && state.hlod_instance_draw_records > 0;
+				dark += lit ? 0 : 1;
+				return lit;
+			});
+			CHECK_MESSAGE(drawn.ready(), trigger, ": ", state.hlod_reason, " ", drawn.describe());
+			CHECK_MESSAGE(dark > 0, "premise: the larger view was never refused");
+			CHECK_MESSAGE(released == 0, trigger, ": ", released, " of ", dark, " dark frames had no bundle");
+			CHECK_MESSAGE(gone(), trigger, ": unused ", state.hlod_instance_region.unused_records);
+			MESSAGE(trigger, ": ", dark, " frames until it draws");
+		}
+		CHECK_MESSAGE(stage.gaps == 0, trigger, ": ", stage.gaps, " gaps, ", stage.gap);
+	}
+}
+
+// Hidden splats are no reason to refuse a world or a lower budget. The control packs them out, finds the limits and
+// draws under them. Then the same limits with hidden splats. Mutation: they are priced (red: both refused).
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: hidden objects do not refuse another world or a lower budget (#2048)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	using gs_hlod_budget::WorldAdmission;
+	constexpr uint32_t LARGE = 200000; // 34 MiB.
+	constexpr uint64_t ROOM = 2 * gs_hlod_budget::MIB;
+	const Ref<GaussianSplatWorld> first = dense_wall_world(4096, 0.06f), next = dense_wall_world(20000, 0.02f);
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	String reason;
+	if (next->bake_hlod() != OK || next->capture_hlod_runtime_snapshot(snapshot, reason) != OK) { FAIL("premise: ", reason); return; }
+	int64_t mb = 1;
+	uint64_t hi = 0;
+	for (bool hidden : { false, true }) {
+		const String arm = hidden ? "hidden" : "control";
+		HiddenObjectStage stage(target, first);
+		if (stage.renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		const auto &state = stage.state();
+		const auto &renderer = stage.renderer;
+		const auto whole = [&]() { return !state.hlod_streaming && !state.hlod_instance_region.unused_assets; };
+		// Both arms draw the large object once and hide it, so the route holds the same sorter and storage. The control packs it out.
+		const auto hide = [&]() {
+			if (!stage.hide_large(LARGE)) { return false; }
+			if (!hidden) {
+				stage.renderer->hlod_yield_unused_assets();
+				if (!stage.settle(whole).ready()) { return false; }
+			}
+			stage.count_from_here();
+			return true;
+		};
+		const auto held = [&]() { return state.hlod_route_ledger.total() - state.hlod_instance_region.unused_records * sizeof(PackedGaussian); };
+		if (!hide()) { FAIL(arm, ": premise: not hidden: ", state.hlod_reason); continue; }
+
+		// A lower budget.
+		while (!hidden && mb < 4096 && renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats(), mb).kind != WorldAdmission::WHOLE) { ++mb; }
+		if (!hidden) { mb = MAX(mb, int64_t((held() + ROOM) / gs_hlod_budget::MIB)); }
+		CHECK_MESSAGE((state.hlod_route_ledger.total() > uint64_t(mb) * gs_hlod_budget::MIB) == hidden, "premise: ", arm, " ", state.hlod_route_ledger.total(), " B, ", mb, " MiB");
+		const uint64_t refusals = state.hlod_budget_change_refusals;
+		settings.budget.set(mb);
+		const auto lowered = stage.settle([&]() { return state.hlod_budget_g_bytes == uint64_t(mb) * gs_hlod_budget::MIB; });
+		CHECK_MESSAGE(lowered.ready(), arm, ": ", mb, " MiB: ", state.hlod_budget_change_last_refusal, " ", lowered.describe());
+		for (int i = 0; i < 20; ++i) { stage.frame(); }
+		CHECK(state.hlod_budget_change_refusals == refusals);
+		CHECK(state.hlod_world_admission == WorldAdmission::WHOLE);
+		CHECK(state.hlod_instance_region.unused_assets == 0);
+		CHECK_MESSAGE(state.hlod_route_ledger.total() <= uint64_t(mb) * gs_hlod_budget::MIB, arm, ": ", state.hlod_route_ledger.total(), " B under ", mb, " MiB");
+		CHECK_MESSAGE(stage.gaps == 0, arm, ": lower budget: ", stage.gaps, " gaps, ", stage.gap);
+		settings.budget.set(0);
+		if (!stage.settle([&]() { return state.hlod_budget_g_bytes > uint64_t(mb) * gs_hlod_budget::MIB && !state.hlod_streaming; }).ready()) { FAIL(arm, ": premise: not back: ", state.hlod_reason); continue; }
+
+		// Another world.
+		if (!hide()) { FAIL(arm, ": premise: not hidden again: ", state.hlod_reason); continue; }
+		if (!hidden) {
+			hi = state.hlod_budget_g_bytes;
+			for (uint64_t lo = 0; hi - lo > 65536;) {
+				const uint64_t mid = lo + (hi - lo) / 2;
+				(probe_kind(renderer, snapshot, mid) == WorldAdmission::WHOLE ? hi : lo) = mid;
+			}
+			hi = MAX(hi, held() + uint64_t(snapshot->leaf_count + snapshot->parent_count) * sizeof(PackedGaussian)) + ROOM;
+		}
+		renderer->test_set_hlod_route_limit_override(0);
+		stage.large->set_visible(true);
+		if (!stage.settle([&]() { return state.hlod_instance_region.records >= LARGE; }).ready()) { FAIL("premise: the large object does not draw: ", state.hlod_reason); continue; }
+		CHECK_MESSAGE(probe_kind(renderer, snapshot, hi) == WorldAdmission::REFUSED, "premise: the world fits beside the drawn object");
+		renderer->test_set_hlod_route_limit_override(0);
+		if (!hide()) { FAIL(arm, ": premise: not hidden at last: ", state.hlod_reason); continue; }
+		renderer->test_set_hlod_route_limit_override(int64_t(hi));
+		stage.scene.world_node->set_world(next);
+		stage.scene.world_node->apply_world(); // At once, not prepared beside the drawn one.
+		const auto replaced = stage.settle([&]() { return state.hlod_snapshot.is_valid() && state.hlod_snapshot->leaf_count == 20000 && whole(); });
+		CHECK_MESSAGE(replaced.ready(), arm, ": leaves ", state.hlod_snapshot.is_valid() ? state.hlod_snapshot->leaf_count : 0u, ", ", state.hlod_reason, ", ",
+				state.hlod_world_admission_last_refusal, " ", replaced.describe());
+		CHECK(state.hlod_world_admission == WorldAdmission::WHOLE);
+		CHECK_MESSAGE(state.hlod_route_ledger.total() <= hi, arm, ": ", state.hlod_route_ledger.total(), " B under ", hi);
+		// The old atlas, hidden splats included, goes before the new world is drawn. Without hidden ones both fit.
+		CHECK_MESSAGE(stage.gaps <= (hidden ? 2 : 0), arm, ": another world under ", hi, " B: ", stage.gaps, " of ", stage.frames, " frames dark, ", stage.gap);
+		MESSAGE(arm, ": ", mb, " MiB, then a world under ", hi, " B: ", stage.gaps, " of ", stage.frames, " frames dark, ", stage.gap);
+	}
+}
+
+// A world that loads beside the drawn one (#1933) takes no hidden splats along, so it needs no room for them.
+// Mutation: they are priced a second time (red: refused, and nothing is uploaded).
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world is prepared beside the drawn one and a hidden object (#2048)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	constexpr uint32_t LARGE = 200000;
+	const Ref<GaussianSplatWorld> first = dense_wall_world(4096, 0.06f), next = dense_wall_world(20000, 0.02f);
+	if (first->bake_hlod() != OK || next->bake_hlod() != OK) { FAIL("premise: a world has no tree"); return; }
+	HiddenObjectStage stage(target, first);
+	if (stage.renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const auto &state = stage.state();
+	if (!stage.hide_large(LARGE)) { FAIL("premise: not hidden beside a whole world: ", state.hlod_reason); return; }
+	// Room for all that is there, the new world and half of the hidden splats.
+	const uint64_t limit = state.hlod_route_ledger.total() + 2u * 20000u * sizeof(PackedGaussian) + uint64_t(LARGE) / 2u * sizeof(PackedGaussian);
+	stage.renderer->test_set_hlod_route_limit_override(int64_t(limit));
+	stage.renderer->test_reset_hlod_route_peak();
+	stage.scene.world_node->set_world(next);
+	REQUIRE_MESSAGE(stage.scene.world_node->get_edit_status() == GaussianSplatWorld3D::EDIT_STATUS_UPDATING, "premise: the world was not prepared");
+	bool uploaded = false, refused = false, hidden = true;
+	const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+		RenderingServer::get_singleton()->emit_signal(SNAME("frame_pre_draw"));
+		if (!uploaded && !refused) { hidden = state.hlod_instance_region.unused_records == LARGE; }
+		uploaded = uploaded || state.hlod_incoming.atlas.owned_count != 0;
+		refused = refused || stage.renderer->get_incoming_world_state() == GaussianSplatRenderer::IncomingWorldState::REFUSED;
+		stage.frame();
+		return state.hlod_frame_active && state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot->source_world == next;
+	});
+	CHECK_MESSAGE(shown.ready(), state.hlod_reason, " ", shown.describe());
+	CHECK_MESSAGE(hidden, "premise: the hidden splats went before the world was loaded");
+	CHECK(uploaded);
+	CHECK_FALSE(refused);
+	CHECK_MESSAGE(stage.gaps == 0, stage.gaps, " of ", stage.frames, " frames with a gap, ", stage.gap);
+	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= limit, "route peak ", state.hlod_route_ledger.peak_bytes(), " over ", limit);
+	MESSAGE("prepared and shown after ", stage.frames, " frames, ", stage.gaps, " gaps, peak ", state.hlod_route_ledger.peak_bytes(), " of ", limit);
+}
+
+// A new object must not stay out because an invisible one holds the place. Mutation: no call in hlod_refuse_new_objects (red: it stays out).
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a hidden object makes room for a new one (#2048)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	constexpr uint32_t LARGE = 40000, ADDED = 20000;
+	HiddenObjectStage stage(target, dense_wall_world(4096, 0.06f));
+	if (stage.renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const auto &state = stage.state();
+	if (!stage.hide_large(LARGE)) { FAIL("premise: not hidden beside a whole world: ", state.hlod_reason); return; }
+	// Old and new fit beside each other without the hidden splats, and not with them.
+	const uint64_t limit = state.hlod_route_ledger.total() + stage.packed_bytes() + uint64_t(ADDED) * sizeof(PackedGaussian) / 2u;
+	stage.renderer->test_set_hlod_route_limit_override(int64_t(limit));
+	const uint64_t refusals = state.hlod_object_admission_refusals;
+	stage.added = stage.add(ADDED);
+	const auto drawn = stage.settle([&]() { return state.hlod_instance_region.assets.size() == 2 && !state.hlod_instance_region.unused_assets; });
+	CHECK_MESSAGE(drawn.ready(), "assets ", state.hlod_instance_region.assets.size(), ", unused ", state.hlod_instance_region.unused_records, ", ",
+			state.hlod_last_object_admission_refusal, " ", drawn.describe());
+	CHECK_MESSAGE(state.hlod_object_admission_refusals > refusals, "premise: the new object was never refused");
+	CHECK_MESSAGE(stage.gaps == 0, stage.gaps, " of ", stage.frames, " frames with a gap, ", stage.gap);
+	CHECK(state.hlod_route_ledger.total() <= limit);
+	MESSAGE("the new object drew after ", stage.frames, " frames");
 }
 
 } // namespace TestHlodRouteBudget

@@ -651,6 +651,19 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 			_scene.remove_child(capacity_node)
 			capacity_node.free()
 			capacity_node = null
+			# The splats of a removed object stay packed behind the world until the next full packing (#2048), and the world
+			# draws on. The atlas is read back whole and has to be the world alone, so a new grading, as above, packs it anew.
+			var kept := false
+			var kept_deadline := _step_deadline()
+			while Time.get_ticks_msec() < kept_deadline and not kept:
+				await RenderingServer.frame_post_draw
+				var ks: Dictionary = _renderer.get_render_stats()
+				kept = Time.get_ticks_msec() < kept_deadline and bool(ks.get("hlod_active", false)) and int(ks.get("hlod_world_draw_records", 0)) > 0 and int(ks.get("hlod_instance_unused_records", -1)) == capacity_reserve + 64
+			if not _check(kept, "Capacity control: the world does not draw over the kept splats of the removed object"):
+				return false
+			var same_grading := ColorGradingResource.new()
+			same_grading.exposure = 0.25
+			_renderer.test_set_hlod_grading(same_grading)
 			if not _check(int(refused["max_splats"]) == previous_max, "Capacity control changed max_splats"):
 				return false
 		deadline = _step_deadline()
@@ -3284,9 +3297,11 @@ func _run_light_view_object_proof_body() -> bool:
 #                   predicate holds on no judged frame and the floor is lit;
 #   no_reach      - control (b): the behind ball moved out of the light's reach. The pass is handed, draws nothing and is
 #                   counted in shadow_offscreen_passes_no_reach, never as a cast or refused pass;
-#   asset_added / asset_removed - the remaining limit (#1577): an object added, then removed, while nothing is on screen.
-#                   Only a main view rebuilds the asset set, so each frame's pass is handed, refused with its reason and
-#                   counted (shadow_caster_passes_refused), and draws nothing;
+#   asset_added   - the remaining limit (#1577): an object added while nothing is on screen. Only a main view packs its
+#                   splats, so each frame's pass is handed, refused with its reason and counted
+#                   (shadow_caster_passes_refused), and draws nothing;
+#   asset_removed - that object is gone again. All that is left is packed already, so the pass itself takes the new rows
+#                   (#2048): the gate holds again on every frame, without a main view;
 #   no_caster     - control (a): the behind ball's cast_shadow off too. No splat instance casts, so no pass at all.
 # An externally set GODOTGS_TEST_SHADOW_OFFSCREEN_PASS_DISABLED=1 runs the gate phases without the route: the
 # route-neutral red run of this gate.
@@ -3461,9 +3476,9 @@ func _run_offscreen_caster_proof(camera: Camera3D, renderer: GaussianSplatRender
 	if not await _off_control_phase(camera, renderer, control, off, deadline, "no_reach", 1, 1):
 		return false
 	behind.position = LV_BEHIND_CENTER
-	# The remaining limit (#1577): an object added, then removed, while no splat instance is on screen changes the asset
-	# set, which only a main view rebuilds. Each frame's off-screen pass is handed and refused, counted with its reason,
-	# and draws nothing: never a stale bundle.
+	# The remaining limit (#1577): an object added while no splat instance is on screen has to be packed, which only a main
+	# view does. Each frame's off-screen pass is handed and refused, counted with its reason, and draws nothing: never a
+	# stale bundle. Once the object is gone, nothing has to be packed: the behind ball casts again (#2048).
 	var extra := GaussianSplatNode3D.new()
 	extra.set_splat_asset(_wi_ball(Color(0.2, 0.2, 0.8), 23))
 	extra.position = OFF_EXTRA_CENTER
@@ -3471,7 +3486,7 @@ func _run_offscreen_caster_proof(camera: Camera3D, renderer: GaussianSplatRender
 	if not await _off_control_phase(camera, renderer, control, off, deadline, "asset_added", 1, 0, 1):
 		return false
 	extra.queue_free()
-	if not await _off_control_phase(camera, renderer, control, off, deadline, "asset_removed", 1, 0, 1):
+	if not await _off_gate_phase(camera, renderer, control, off, deadline, "asset_removed", true):
 		return false
 	behind.set_cast_shadow(false)
 	return await _off_control_phase(camera, renderer, control, off, deadline, "no_caster", 0, 0)

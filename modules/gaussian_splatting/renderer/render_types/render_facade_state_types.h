@@ -587,6 +587,10 @@ struct ResourceState {
     // records take their T from it) with each row's stable instance key, and the splat-ref capacities the bundles were
     // built for.
     gs_hlod_bundle::InstanceRegion hlod_instance_region;
+    // #2048: a view, the sorter or the device needs memory that unused assets hold: the next publication packs without them.
+    bool hlod_unused_assets_yield_asked = false; // By a frame. In force with the next publication: a frame keeps the contract it began with.
+    bool hlod_unused_assets_yield = false;
+    uint64_t hlod_instance_region_keeps = 0; // Changes of the drawn objects that packed nothing.
     gs_hlod_bundle::Rows hlod_instance_row_data;
     LocalVector<uint64_t> hlod_instance_row_keys;
     // #1313: the scene's visible objects the prepared rows do not hold, as world spheres (xyz, radius); rebuilt only when

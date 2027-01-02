@@ -2630,6 +2630,214 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	DirAccess::remove_absolute(path);
 }
 
+// The pixels of a colour channel in the band of the object above the wall.
+static int colour_above_wall(const TestGaussianSplatting::GsTestPresentTarget &p_target, int p_channel) {
+	const Vector<uint8_t> pixels = p_target.read_pixels();
+	int found = 0;
+	for (int i = WORLD_ROWS_END * VIEW_SIZE.x * 4; i + 3 < pixels.size(); i += 4) {
+		const int own = pixels[i + p_channel];
+		found += int(own > 20 && own > 2 * pixels[i + (p_channel + 1) % 3] && own > 2 * pixels[i + (p_channel + 2) % 3]);
+	}
+	return found;
+}
+
+// #2048: an object that hides, returns, changes its shadow or leaves packs nothing: same atlas, no build, right in the next frame.
+// What was edited, loaded again or made anew in the meantime is packed, and its old splats are never seen.
+// Mutations: never keep the region (red: builds and atlas); compare the asset ID alone (red: the old colour shows); leave the
+// change to the view (red: no shadow in that frame).
+static void check_atlas_kept(const Ref<GaussianSplatWorld> &p_world, bool p_streamed, bool p_detail) {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	DetailSetting detail;
+	ps->set_setting(detail.key, p_detail);
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(p_world.is_valid(), true, p_world);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("no shared renderer"); return; }
+	scene.object->set_position(Vector3(0, -1.5f, -4));
+	scene.object->set_cast_shadow(true);
+	static const Vector3 RED(2, -2, -2), GREEN(-2, 2, -2), BLUE(-2, -2, 2);
+	const Ref<GaussianSplatAsset> asset = object_asset(4, RED);
+	GaussianSplatNode3D *other = memnew(GaussianSplatNode3D);
+	other->set_splat_asset(asset);
+	other->set_position(Vector3(0, 1.75f, -4));
+	other->set_cast_shadow(false);
+	scene.tree->get_root()->add_child(other);
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const auto draw = [&]() {
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { return false; }
+		renderer->render_scene_instance(&view.render);
+		return end_frame(renderer) && state.hlod_frame_active && lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0 &&
+				(!p_world.is_valid() || lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) > 0);
+	};
+	const auto shows = [&](int p_channel, const String &p_what) {
+		int wrong = 0;
+		const auto reached = TestGaussianSplatting::gs_pump_until([&]() {
+			const bool drawn = draw();
+			for (int c = 0; c < 3; ++c) { wrong += int(c != p_channel && colour_above_wall(target, c) > 0); }
+			return drawn && colour_above_wall(target, p_channel) > 0 && state.hlod_route_ledger.retiring_bytes() == 0 && !state.hlod_pending_candidate.active;
+		});
+		CHECK_MESSAGE(reached.ready(), p_what, ": reason ", state.hlod_reason, " ", reached.describe());
+		CHECK_MESSAGE(wrong == 0, p_what, ": old splats in ", wrong, " frames");
+	};
+	shows(0, "first");
+	CHECK(state.hlod_streaming == p_streamed);
+	CHECK(state.hlod_objects_only != p_world.is_valid());
+
+	const uint64_t builds = state.hlod_bundle_builds;
+	const RID atlas = state.hlod_relative.buffers.atlas_gaussian_buffer;
+	bool light_first = false;
+	const auto kept = [&](const String &p_what, bool p_drawn, int p_casts) {
+		const uint64_t keeps = state.hlod_instance_region_keeps;
+		if (light_first) {
+			// The shadow passes of a frame come before its view. They cast the objects of now and the world of the last view.
+			scene.tree->process(0.0);
+			const gs_shadow_caster::Refusal refusal = renderer->refresh_hlod_shadow_rows();
+			CHECK_MESSAGE(refusal == gs_shadow_caster::Refusal::NONE, p_what, ": no shadow, ", String(gs_shadow_caster::refusal_reason(refusal)));
+			CHECK_MESSAGE(renderer->prepare_hlod_light_view_casters(), p_what);
+			CHECK_MESSAGE(state.hlod_shadow_light_view.casters.size() == 1u + uint32_t(p_casts), p_what, ": casters ", state.hlod_shadow_light_view.casters.size());
+			CHECK_MESSAGE((state.hlod_shadow_light_view.world_records > 0) == p_world.is_valid(), p_what);
+			CHECK_MESSAGE(state.hlod_instance_region_keeps == keeps + 1, p_what, ": in the shadow pass");
+		}
+		CHECK_MESSAGE(draw(), p_what, ": a gap, reason ", state.hlod_reason);
+		CHECK_MESSAGE((colour_above_wall(target, 0) > 0) == p_drawn, p_what);
+		CHECK_MESSAGE(state.hlod_instance_region_keeps == keeps + 1, p_what);
+		CHECK_MESSAGE(state.hlod_bundle_builds == builds, p_what, ": built for ", state.hlod_last_rebuild_reason);
+		CHECK_MESSAGE(state.hlod_relative.buffers.atlas_gaussian_buffer == atlas, p_what);
+		CHECK_MESSAGE(state.hlod_instance_region.unused_assets == uint32_t(!p_drawn), p_what);
+		const auto &casts = state.hlod_shadow_caster_record.row_casts;
+		CHECK_MESSAGE(casts.size() == (p_drawn ? 3u : 2u), p_what, ": rows ", casts.size());
+		if (p_drawn && casts.size() == 3) { CHECK_MESSAGE(int(casts[2]) == p_casts, p_what); }
+		CHECK_MESSAGE(draw(), p_what, ": the frame after it, reason ", state.hlod_reason);
+		CHECK_MESSAGE(state.hlod_instance_region_keeps == keeps + 1, p_what, ": again without a change");
+	};
+	for (int round = 0; round < 4; ++round) {
+		light_first = round % 2 == 1;
+		other->set_visible(false);
+		kept("hidden", false, 0);
+		other->set_visible(true);
+		kept("shown", true, 0);
+		other->set_cast_shadow(true);
+		kept("shadow on", true, 1);
+		other->set_cast_shadow(false);
+		kept("shadow off", true, 0);
+	}
+
+	light_first = false;
+	// Edited while hidden: the same asset, other splats.
+	other->set_visible(false);
+	kept("hidden before the edit", false, 0);
+	CHECK(asset->copy_from(object_asset(4, GREEN)) == OK);
+	other->set_visible(true);
+	shows(1, "edited while hidden");
+	// Gone, and a new object with another asset in its place.
+	scene.tree->get_root()->remove_child(other);
+	memdelete(other);
+	CHECK_MESSAGE(draw(), "removed: a gap, reason ", state.hlod_reason);
+	CHECK(colour_above_wall(target, 1) == 0);
+	other = memnew(GaussianSplatNode3D);
+	other->set_splat_asset(object_asset(4, BLUE));
+	other->set_position(Vector3(0, 1.75f, -4));
+	scene.tree->get_root()->add_child(other);
+	shows(2, "made anew");
+	scene.tree->get_root()->remove_child(other);
+	memdelete(other);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: an object without a world hides, returns and changes its shadow without packing (#2048)") {
+	check_atlas_kept(Ref<GaussianSplatWorld>(), false, false);
+	check_atlas_kept(Ref<GaussianSplatWorld>(), false, true);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: an object beside a world hides, returns and changes its shadow without packing (#2048)") {
+	Ref<GaussianSplatWorld> resident;
+	resident.instantiate();
+	resident->set_gaussian_data(wall_data());
+	check_atlas_kept(resident, false, false);
+	check_atlas_kept(resident, false, true);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_keep_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+	} else {
+		check_atlas_kept(paged, true, false);
+		check_atlas_kept(paged, true, true);
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+}
+
+// #2048: hidden objects must not hold memory for good. Over their share they go at once; when a view is refused memory, they go
+// with the next frame. Mutations: no limit (red: the large one stays); no call in note_hlod_view_refusal (red: the small one stays).
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: hidden objects give their memory back (#2048)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ps) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	struct RouteBudget {
+		ProjectSettings *ps = ProjectSettings::get_singleton();
+		const char *key = "rendering/gaussian_splatting/hlod/route_vram_budget_mb";
+		bool had = ps->has_setting(key);
+		Variant previous = had ? ps->get_setting(key) : Variant();
+		~RouteBudget() {
+			if (had) { ps->set_setting(key, previous); } else { ps->clear(key); }
+		}
+	} route_budget;
+	ps->set_setting(route_budget.key, 200); // An eighth holds about 149,000 records of 176 bytes.
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	GaussianSplatNode3D *other = memnew(GaussianSplatNode3D);
+	scene.tree->get_root()->add_child(other);
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const auto frame = [&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		return end_frame(renderer) && state.hlod_frame_active && state.hlod_route_ledger.retiring_bytes() == 0;
+	};
+	for (int splats : { 100000, 200000 }) {
+		other->set_splat_asset(object_asset(splats));
+		other->set_visible(true);
+		const auto both = TestGaussianSplatting::gs_pump_until([&]() { return frame() && state.hlod_instance_region.records == uint32_t(splats) + 4; });
+		if (!both.ready()) { FAIL(splats, ": reason ", state.hlod_reason, " ", both.describe()); break; }
+		const uint64_t bytes = state.hlod_relative.bytes;
+		other->set_visible(false);
+		if (splats == 100000) {
+			frame();
+			CHECK(state.hlod_frame_active);
+			CHECK(state.hlod_instance_region.unused_records == 100000);
+			// The old row tables still retire. A refused view waits for them before anything is packed again.
+			CHECK(state.hlod_route_ledger.retiring_bytes() > 0);
+			renderer->note_hlod_view_refusal("hlod_view_size_memory_limit");
+			CHECK_FALSE(state.hlod_unused_assets_yield_asked);
+			const auto settled = TestGaussianSplatting::gs_pump_until([&]() { return frame(); });
+			CHECK_MESSAGE(settled.ready(), settled.describe());
+			CHECK(state.hlod_instance_region.unused_records == 100000);
+			renderer->note_hlod_view_refusal("hlod_view_size_memory_limit");
+			CHECK(state.hlod_unused_assets_yield_asked);
+		}
+		const auto alone = TestGaussianSplatting::gs_pump_until([&]() { return frame() && state.hlod_instance_region.records == 4; });
+		CHECK_MESSAGE(alone.ready(), splats, ": records ", state.hlod_instance_region.records, " ", alone.describe());
+		CHECK(state.hlod_instance_region.unused_assets == 0);
+		CHECK(state.hlod_relative.bytes + uint64_t(splats) * 100 < bytes);
+		CHECK_FALSE(state.hlod_unused_assets_yield_asked);
+	}
+	scene.tree->get_root()->remove_child(other);
+	memdelete(other);
+}
+
 // #1719: a GaussianSplatWorld3D hidden in the tree (its own `visible`, or a hidden Node3D parent) draws and casts no splat while
 // visible node instances share its renderer, and shows again without a rebuild of its bundle. Hiding only the world's render
 // instance did not hide it: the shared renderer is still called for the visible object (here called directly, as Godot does
