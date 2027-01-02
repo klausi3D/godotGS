@@ -1,5 +1,12 @@
 var NAVTREEINDEX30 =
 {
+"render__debug__types_8h_source.html":[2,0,0,0,11,0,1],
+"render__device__manager_8cpp.html":[2,0,0,0,4,21],
+"render__device__manager_8h.html":[2,0,0,0,4,22],
+"render__device__manager_8h_source.html":[2,0,0,0,4,22],
+"render__device__orchestrator_8cpp.html":[2,0,0,0,11,75],
+"render__device__orchestrator_8h.html":[2,0,0,0,11,76],
+"render__device__orchestrator_8h_source.html":[2,0,0,0,11,76],
 "render__diagnostics__orchestrator_8cpp.html":[2,0,0,0,11,77],
 "render__diagnostics__orchestrator_8h.html":[2,0,0,0,11,78],
 "render__diagnostics__orchestrator_8h_source.html":[2,0,0,0,11,78],
@@ -242,12 +249,5 @@ var NAVTREEINDEX30 =
 "structChunkMetaGPU.html#ae814f922f5b735f6561d32fce619a517":[1,0,63,1],
 "structChunkMetaGPU.html#af0ac5afba594cc1422c6f736355fc489":[1,0,63,6],
 "structChunkQuantizationGPU.html":[1,0,65],
-"structChunkQuantizationGPU.html#a05010d92d38371faafd6e015ce00be6e":[1,0,65,4],
-"structChunkQuantizationGPU.html#a0ce3d37ab9f5a6e27352de8f0841bbf9":[1,0,65,6],
-"structChunkQuantizationGPU.html#a1aa139de3a82006ee48bd6ac9250bb1b":[1,0,65,7],
-"structChunkQuantizationGPU.html#a4ff376c3841550a2da7dd6109be1b829":[1,0,65,0],
-"structChunkQuantizationGPU.html#a5b2b1d80188435642857099eceb54293":[1,0,65,3],
-"structChunkQuantizationGPU.html#aac97d7fdc50120a6c1efc38c6919fb07":[1,0,65,1],
-"structChunkQuantizationGPU.html#acea237c60ef01f9d494567424999bec6":[1,0,65,5],
-"structChunkQuantizationGPU.html#af486d387b23369c4dc1941823761c540":[1,0,65,2]
+"structChunkQuantizationGPU.html#a05010d92d38371faafd6e015ce00be6e":[1,0,65,4]
 };

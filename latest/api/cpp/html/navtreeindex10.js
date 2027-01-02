@@ -1,5 +1,8 @@
 var NAVTREEINDEX10 =
 {
+"classGaussianSplatting_1_1GaussianSceneSerializer.html#a60e77e3625b5636c02e7ccfd3a7fa6e8":[1,0,9,19,9],
+"classGaussianSplatting_1_1GaussianSceneSerializer.html#a7cda13b2be2a387ec6cc2355cece765f":[0,0,12,20,17],
+"classGaussianSplatting_1_1GaussianSceneSerializer.html#a7cda13b2be2a387ec6cc2355cece765f":[1,0,9,19,17],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a806fd678e4ccaa0717f35c832c256cb7":[0,0,12,20,8],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a806fd678e4ccaa0717f35c832c256cb7":[1,0,9,19,8],
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#a8a3b95067018dd4ada8fc4ef8ce91ef7":[0,0,12,20,1],
@@ -246,8 +249,5 @@ var NAVTREEINDEX10 =
 "classHlodNodeStreamer.html#a7ab84cab0dc6731f1972c99aa141db92":[1,0,168,14],
 "classHlodNodeStreamer.html#a7c6b7321644aa310e8fcf1beece2ed5c":[1,0,168,13],
 "classHlodNodeStreamer.html#a851a0fe8bff724dbed0eac9ab697177a":[1,0,168,40],
-"classHlodNodeStreamer.html#a8970850b4a53b9929fb46e3af6a4fc00":[1,0,168,22],
-"classHlodNodeStreamer.html#a8c589358f961a6192b6ff8d81dd87c13":[1,0,168,17],
-"classHlodNodeStreamer.html#a8f450e8ec5dc9b91a08fdca062df0633":[1,0,168,18],
-"classHlodNodeStreamer.html#a94559732c4df8d77d1b43d2c72876251":[1,0,168,25]
+"classHlodNodeStreamer.html#a8970850b4a53b9929fb46e3af6a4fc00":[1,0,168,22]
 };

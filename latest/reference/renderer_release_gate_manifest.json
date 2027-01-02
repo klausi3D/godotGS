@@ -215,7 +215,7 @@
       },
       {
         "name": "WorldSceneTree",
-        "minimum_test_cases": 71,
+        "minimum_test_cases": 72,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,
@@ -239,7 +239,7 @@
       },
       {
         "name": "RouteBudgetSceneTree",
-        "minimum_test_cases": 70,
+        "minimum_test_cases": 74,
         "allow_skips": false,
         "allow_timeout": false,
         "allow_rid_leaks": false,

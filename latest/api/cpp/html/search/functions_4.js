@@ -91,11 +91,12 @@ var searchData=
   ['draw_5fsplat_5fbound_88',['draw_splat_bound',['../namespacegs__hlod__bundle.html#a98b7edd190e339e93e6ce86f3ff4cb9e',1,'gs_hlod_bundle']]],
   ['drawn_89',['drawn',['../classgs__hlod__runtime_1_1ViewSet.html#a681908226c42eff83720cf25fa44614d',1,'gs_hlod_runtime::ViewSet']]],
   ['drawn_5forigin_5frevision_90',['drawn_origin_revision',['../classgs__hlod__runtime_1_1ViewSet.html#abe142284bf979410c794ffb55daac8a4',1,'gs_hlod_runtime::ViewSet']]],
-  ['draws_91',['draws',['../structgs__shadow__caster_1_1PassPlan.html#aac658765232d9ebeb0858416fdd7f877',1,'gs_shadow_caster::PassPlan']]],
-  ['draws_5fhlod_5fworld_92',['draws_hlod_world',['../classGaussianSplatRenderer.html#a0fd69c5b9bf8879dac74a42fc3b715db',1,'GaussianSplatRenderer']]],
-  ['drop_5freport_93',['drop_report',['../structGaussianSplatting_1_1GpuPassTiming_1_1FrameTotalGate.html#a701546d72ff9cb491cbaf21b4b7c77a0',1,'GaussianSplatting::GpuPassTiming::FrameTotalGate']]],
-  ['dropped_5ftext_94',['dropped_text',['../structgs__world__rewrite_1_1Report.html#a6afbe8a16b445263a53b0ef6316543de',1,'gs_world_rewrite::Report']]],
-  ['due_95',['due',['../classgs__hlod__route__policy_1_1RetrySeries.html#a8e49bce19641a84b327e031023b69e8d',1,'gs_hlod_route_policy::RetrySeries']]],
-  ['dump_5fgpu_5fdebug_5fcounters_96',['dump_gpu_debug_counters',['../structTileRendererDebugStats.html#a67c0cfdb133df2c0a65801a35b152ed5',1,'TileRendererDebugStats']]],
-  ['dump_5fpipeline_5ftrace_5fto_5ffile_97',['dump_pipeline_trace_to_file',['../classGaussianSplatRenderer.html#a5b6379004903ff323b29abf7a70ca706',1,'GaussianSplatRenderer::dump_pipeline_trace_to_file()'],['../classRenderDebugStateOrchestrator.html#a1f94e8bd81383aeb58bb90ab2efac1fd',1,'RenderDebugStateOrchestrator::dump_pipeline_trace_to_file()']]]
+  ['drawn_5frecords_91',['drawn_records',['../structgs__hlod__bundle_1_1InstanceRegion.html#abd1abd32668e43325e2ccfeb84633662',1,'gs_hlod_bundle::InstanceRegion']]],
+  ['draws_92',['draws',['../structgs__shadow__caster_1_1PassPlan.html#aac658765232d9ebeb0858416fdd7f877',1,'gs_shadow_caster::PassPlan']]],
+  ['draws_5fhlod_5fworld_93',['draws_hlod_world',['../classGaussianSplatRenderer.html#a0fd69c5b9bf8879dac74a42fc3b715db',1,'GaussianSplatRenderer']]],
+  ['drop_5freport_94',['drop_report',['../structGaussianSplatting_1_1GpuPassTiming_1_1FrameTotalGate.html#a701546d72ff9cb491cbaf21b4b7c77a0',1,'GaussianSplatting::GpuPassTiming::FrameTotalGate']]],
+  ['dropped_5ftext_95',['dropped_text',['../structgs__world__rewrite_1_1Report.html#a6afbe8a16b445263a53b0ef6316543de',1,'gs_world_rewrite::Report']]],
+  ['due_96',['due',['../classgs__hlod__route__policy_1_1RetrySeries.html#a8e49bce19641a84b327e031023b69e8d',1,'gs_hlod_route_policy::RetrySeries']]],
+  ['dump_5fgpu_5fdebug_5fcounters_97',['dump_gpu_debug_counters',['../structTileRendererDebugStats.html#a67c0cfdb133df2c0a65801a35b152ed5',1,'TileRendererDebugStats']]],
+  ['dump_5fpipeline_5ftrace_5fto_5ffile_98',['dump_pipeline_trace_to_file',['../classGaussianSplatRenderer.html#a5b6379004903ff323b29abf7a70ca706',1,'GaussianSplatRenderer::dump_pipeline_trace_to_file()'],['../classRenderDebugStateOrchestrator.html#a1f94e8bd81383aeb58bb90ab2efac1fd',1,'RenderDebugStateOrchestrator::dump_pipeline_trace_to_file()']]]
 ];

@@ -39,6 +39,7 @@ var namespacegs__shadow__caster =
     ] ],
     [ "admitted_instance_splats", "namespacegs__shadow__caster.html#a1743fed0e72a00512985a671ccb97160", null ],
     [ "build_row_casts", "namespacegs__shadow__caster.html#aa288b7c9de63f8f24266a4ad98605bcf", null ],
+    [ "carry_record", "namespacegs__shadow__caster.html#a54d60709c8c8a59a59c3a1108505336e", null ],
     [ "caster_atlas_sample", "namespacegs__shadow__caster.html#a7e6dd078a22fb4babe3367de98fe88a9", null ],
     [ "caster_depth_gradient", "namespacegs__shadow__caster.html#adf39fceec9aee97a82e768cacd58f41e", null ],
     [ "caster_fragment_depth", "namespacegs__shadow__caster.html#aa753a4ab049fc0e80897f759c4ad9f47", null ],

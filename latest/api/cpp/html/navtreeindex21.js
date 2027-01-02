@@ -1,5 +1,8 @@
 var NAVTREEINDEX21 =
 {
+"functions_u.html":[1,3,0,21],
+"functions_v.html":[1,3,0,22],
+"functions_vars.html":[1,3,2],
 "functions_vars.html":[1,3,2,0],
 "functions_vars_a.html":[1,3,2,1],
 "functions_vars_b.html":[1,3,2,2],
@@ -246,8 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__splat__hlod__tiled__bake_8h.html":[2,0,0,0,2,42],
 "gaussian__splat__hlod__tiled__bake_8h_source.html":[2,0,0,0,2,42],
 "gaussian__splat__hlod__tiled__internal_8h.html":[2,0,0,0,2,43],
-"gaussian__splat__hlod__tiled__internal_8h_source.html":[2,0,0,0,2,43],
-"gaussian__splat__hlod__tiled__workers_8cpp.html":[2,0,0,0,2,44],
-"gaussian__splat__hlod__tree_8cpp.html":[2,0,0,0,2,45],
-"gaussian__splat__hlod__tree_8cpp.html#a960e442f7594e6f4c734c7063529cfc5":[2,0,0,0,2,45,0]
+"gaussian__splat__hlod__tiled__internal_8h_source.html":[2,0,0,0,2,43]
 };

@@ -146,6 +146,8 @@ Functions</h2></td></tr>
 <tr class="memitem:ad66ec887a0ee65c17dd3418121fc4a2d" id="r_ad66ec887a0ee65c17dd3418121fc4a2d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad66ec887a0ee65c17dd3418121fc4a2d">object_tail_pages</a> (uint64_t p_pages, uint32_t p_percent)</td></tr>
 <tr class="memitem:a8c54fd38cbbaba9b9ce02489c4160d19" id="r_a8c54fd38cbbaba9b9ce02489c4160d19"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__bundle_1_1ObjectTailPlacement.html">ObjectTailPlacement</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8c54fd38cbbaba9b9ce02489c4160d19">place_object_tail</a> (uint64_t p_total_node_pages, uint64_t p_page_budget, uint32_t p_percent)</td></tr>
 <tr class="memitem:ade51593e63eddf31e162636293a10fce" id="r_ade51593e63eddf31e162636293a10fce"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ade51593e63eddf31e162636293a10fce">packed_projection_indices_fit</a> (uint32_t p_atlas, uint32_t p_draw_bound, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region)</td></tr>
+<tr class="memitem:a8e7fe5bd2bd9b8277caec2581e5fa261" id="r_a8e7fe5bd2bd9b8277caec2581e5fa261"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8e7fe5bd2bd9b8277caec2581e5fa261">region_holds</a> (const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_packed, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_needed)</td></tr>
+<tr class="memitem:acc728dccedab60ef6da0d63b4c9bc64e" id="r_acc728dccedab60ef6da0d63b4c9bc64e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acc728dccedab60ef6da0d63b4c9bc64e">unused_assets_may_stay</a> (const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region, uint64_t p_record_stride, uint64_t p_route_limit)</td></tr>
 <tr class="memitem:a0ebb07a3ad9a5f3d080c9b394a7bd82d" id="r_a0ebb07a3ad9a5f3d080c9b394a7bd82d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0ebb07a3ad9a5f3d080c9b394a7bd82d">can_reuse_instance_region</a> (const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_prepared, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_candidate, const LocalVector&lt; uint64_t &gt; &amp;p_held_out)</td></tr>
 <tr class="memitem:a3b584f5a796f2a4fe8de8d645f053a13" id="r_a3b584f5a796f2a4fe8de8d645f053a13"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3b584f5a796f2a4fe8de8d645f053a13">dense_id_for_asset</a> (uint64_t p_asset_id, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region)</td></tr>
 <tr class="memitem:a84ea7cd0bbb53ca7859883b6ba584688" id="r_a84ea7cd0bbb53ca7859883b6ba584688"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a84ea7cd0bbb53ca7859883b6ba584688">tally_rows</a> (const <a class="el" href="structgs__hlod__bundle_1_1Rows.html">Rows</a> &amp;p_rows, <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;r_region)</td></tr>
@@ -199,6 +201,7 @@ Variables</h2></td></tr>
 <tr class="memitem:ace143557f0a0682c639d8d69cbe0c48e" id="r_ace143557f0a0682c639d8d69cbe0c48e"><td class="memItemLeft" align="right" valign="top">constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ace143557f0a0682c639d8d69cbe0c48e">WORLD_FLOOR_NUMERATOR</a> = 1</td></tr>
 <tr class="memitem:a5d07f490c6e2af20a636add3b5f612a6" id="r_a5d07f490c6e2af20a636add3b5f612a6"><td class="memItemLeft" align="right" valign="top">constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5d07f490c6e2af20a636add3b5f612a6">WORLD_FLOOR_DENOMINATOR</a> = 2</td></tr>
 <tr class="memitem:ad92285d4724b46921d5f4c82b4303eca" id="r_ad92285d4724b46921d5f4c82b4303eca"><td class="memItemLeft" align="right" valign="top">constexpr const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad92285d4724b46921d5f4c82b4303eca">INSTANCE_REFUSAL_REASON</a> = &quot;hlod_instance_reserve_exceeds_object_share&quot;</td></tr>
+<tr class="memitem:ac9b9d4c30d80b23f3b04d9e267851e7d" id="r_ac9b9d4c30d80b23f3b04d9e267851e7d"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9b9d4c30d80b23f3b04d9e267851e7d">UNUSED_ASSETS_SHARE</a> = 8</td></tr>
 <tr class="memitem:a0501278f9c17f1e4e3dd9f8d72790338" id="r_a0501278f9c17f1e4e3dd9f8d72790338"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0501278f9c17f1e4e3dd9f8d72790338">WORLD_MIN_UNKNOWN</a> = UINT64_MAX</td></tr>
 <tr class="memitem:abc876149ccec3f3cdfbe78967b9dfad1" id="r_abc876149ccec3f3cdfbe78967b9dfad1"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc876149ccec3f3cdfbe78967b9dfad1">SPLAT_RESERVE_NUMERATOR</a> = 5</td></tr>
 <tr class="memitem:af6f76a7f9527f48a08fc05eb7b23fb99" id="r_af6f76a7f9527f48a08fc05eb7b23fb99"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af6f76a7f9527f48a08fc05eb7b23fb99">SPLAT_RESERVE_DENOMINATOR</a> = 4</td></tr>
@@ -1387,6 +1390,35 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
 
 </div>
 </div>
+<a id="a8e7fe5bd2bd9b8277caec2581e5fa261" name="a8e7fe5bd2bd9b8277caec2581e5fa261"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8e7fe5bd2bd9b8277caec2581e5fa261">&#9670;&#160;</a></span>region_holds()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_bundle::region_holds </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_packed</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_needed</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ab1f9ce99200efa51902112a2346a1ffa" name="ab1f9ce99200efa51902112a2346a1ffa"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab1f9ce99200efa51902112a2346a1ffa">&#9670;&#160;</a></span>relative_capacity()</h2>
 
@@ -1678,6 +1710,40 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype"><a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_region</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="acc728dccedab60ef6da0d63b4c9bc64e" name="acc728dccedab60ef6da0d63b4c9bc64e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acc728dccedab60ef6da0d63b4c9bc64e">&#9670;&#160;</a></span>unused_assets_may_stay()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_bundle::unused_assets_may_stay </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_region</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_record_stride</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_route_limit</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -2355,6 +2421,28 @@ template&lt;typename Fits&gt; </div>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_hlod_bundle::SPLAT_RESERVE_NUMERATOR = 5</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac9b9d4c30d80b23f3b04d9e267851e7d" name="ac9b9d4c30d80b23f3b04d9e267851e7d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac9b9d4c30d80b23f3b04d9e267851e7d">&#9670;&#160;</a></span>UNUSED_ASSETS_SHARE</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_bundle::UNUSED_ASSETS_SHARE = 8</td>
         </tr>
       </table>
   </td>
