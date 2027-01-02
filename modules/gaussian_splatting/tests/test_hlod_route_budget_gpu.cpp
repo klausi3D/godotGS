@@ -2251,6 +2251,145 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the accepted change (reason ", state.hlod_reason, ")");
 }
 
+// #2063: grow the real sorter at the same safe point as the held-stream test. A camera
+// move would also change the grid and make this depend on timing and on the device.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a whole world cannot lose its atlas to retained overlap storage (#2063)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	using namespace gs_hlod_budget;
+	for (const bool object : { false, true }) {
+		settings.budget.set(0);
+		Scene scene(object, true);
+		scene.add_world(wall_world());
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("missing scene renderer"); return; }
+		View view(target);
+		const String failure = pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) { FAIL(failure); return; }
+		auto &state = renderer->get_resource_state();
+		const auto snapshot = state.hlod_snapshot;
+		const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+		if (snapshot.is_null() || snapshot->is_paged() || tile.is_null()) { FAIL("need an in-memory world and tile renderer"); return; }
+		const auto &ledger = state.hlod_route_ledger;
+		const auto lit = [&](FrameLight p_light) {
+			return p_light.world > 0 && state.hlod_world_draw_records > 0 && state.hlod_frame_active &&
+					(!object || (p_light.object > 0 && state.hlod_instance_draw_records > 0));
+		};
+		const auto whole = [&]() {
+			return state.hlod_world_admission == WorldAdmission::WHOLE && !state.hlod_streaming && !state.hlod_objects_only &&
+					state.hlod_prepared_snapshot == snapshot && state.hlod_snapshot == snapshot && !state.hlod_pending_candidate.active;
+		};
+		const auto settle = [&]() {
+			const auto ready = TestGaussianSplatting::gs_pump_until([&]() {
+				const FrameLight light = render_frame(scene.tree, renderer, target, view);
+				return whole() && lit(light) && ledger.retiring_bytes() == 0 && ledger.peak_samples() > 0;
+			});
+			if (!ready.ready()) { FAIL_CHECK("whole world did not settle: ", state.hlod_reason, " ", ready.describe()); return false; }
+			return true;
+		};
+		if (!settle()) { return; }
+		const uint64_t old_g = state.hlod_budget_g_bytes;
+		const auto probe = [&](int64_t p_mb) { return renderer->admit_hlod_world(snapshot, renderer->get_max_splats(), p_mb); };
+		const auto first_whole = [&]() -> int64_t {
+			for (int64_t mb = 1; mb <= 256 && uint64_t(mb) * MIB < old_g; ++mb) {
+				const auto d = probe(mb);
+				if (d.kind == WorldAdmission::WHOLE && !d.drops_transparent_order && d.classes.g == uint64_t(mb) * MIB) { return mb; }
+			}
+			return 0;
+		};
+		const int64_t first = first_whole();
+		if (!first) { FAIL("no lower whole admission for the small wall"); return; }
+		// Leave room for the second probe to price a larger peak beside the object.
+		const uint64_t goal = MAX<uint64_t>(2 * (uint64_t(first) + 2) * MIB, tile->get_hlod_overlap_live_storage_bytes() + MIB);
+		uint32_t want = 65536;
+		while (want < (1u << 24) && tile->get_hlod_overlap_storage_bytes(want) < goal) { want *= 2; }
+		want = tile->clamp_hlod_overlap_records(want);
+		const uint64_t cost = tile->get_hlod_overlap_storage_bytes(want);
+		if (cost < goal || cost > 128 * MIB || cost > old_g / 4 || ledger.total() > old_g - cost ||
+				tile->ensure_hlod_overlap_capacity(want, want, state.device_vram_ledger.headroom()) != TileRenderer::HlodOverlapGrowth::GREW) {
+			FAIL("could not grow the sorter under G_old: ", cost, " B, G_old ", old_g);
+			return;
+		}
+		if (!settle()) { return; }
+		const int64_t mb = first_whole();
+		const auto price = probe(mb);
+		const uint64_t g = uint64_t(mb) * MIB, storage = tile->get_hlod_overlap_live_storage_bytes();
+		if (!mb || !whole() || price.kind != WorldAdmission::WHOLE || price.classes.g != g || price.drops_transparent_order ||
+				(price.classes.inputs.object_records > 0) != object || state.hlod_instance_region.unused_assets ||
+				ledger.live_bytes(RouteOwnedLedger::TILE_BUFFERS) < storage || storage <= g || ledger.total() > old_g ||
+				ledger.retiring_bytes() || state.hlod_transparent_order.live_bytes || state.hlod_view_extent.allocated != state.hlod_view_extent.drawn) {
+			FAIL("missing price/physical gap: object ", object, ", G ", g, ", storage ", storage, ", live ", ledger.live_bytes());
+			return;
+		}
+		const uint64_t refusals = state.hlod_budget_change_refusals, accepted = state.hlod_budget_readmissions;
+		const uint64_t builds = state.hlod_bundle_builds, freed = ledger.freed_bytes(RouteOwnedLedger::BUNDLE);
+		const auto source = state.hlod_budget_g_source;
+		const auto old_setting = state.hlod_budget_g_setting_mb;
+		renderer->test_reset_hlod_route_peak();
+		settings.budget.set(mb);
+		int frames = 0, dark = 0, first_dark = -1, last_dark = -1;
+		String reason, brake;
+		const int window = int(rd->get_frame_delay()) + 2 + 2 * int(gs_hlod_route_policy::BRAKE_BACKOFF.max_wait);
+		const auto watched = TestGaussianSplatting::gs_pump_until([&]() {
+			const FrameLight light = render_frame(scene.tree, renderer, target, view);
+			if (!lit(light)) {
+				if (dark == 0) { first_dark = frames; reason = state.hlod_reason; brake = state.hlod_emergency_brake_reason; }
+				++dark;
+				last_dark = frames;
+			}
+			++frames;
+			return true;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, window);
+		if (!watched.ready()) { FAIL("observation: ", watched.describe()); return; }
+		MESSAGE("#2063 object ", object, ", G ", old_g, " -> ", g, ", overlap ", storage, ", first/last dark ", first_dark, "/", last_dark,
+				", first reason ", reason, ", brake ", brake, ", final reason ", state.hlod_reason, ", retiring ", ledger.retiring_bytes());
+		CHECK_MESSAGE(dark == 0, dark, " of ", frames, " frames lost the world or its object");
+		CHECK(whole());
+		CHECK(state.hlod_bundle_builds == builds);
+		CHECK(ledger.freed_bytes(RouteOwnedLedger::BUNDLE) == freed);
+		CHECK(state.hlod_budget_change_refusals == refusals + 1);
+		CHECK(state.hlod_budget_change_last_refusal == String("hlod_budget_change_refused:coarsest_cut_exceeds_world_class"));
+		CHECK(state.hlod_budget_g_refused_setting_mb == mb);
+		CHECK(state.hlod_budget_readmissions == accepted);
+		CHECK(state.hlod_budget_g_setting_mb == old_setting);
+		CHECK(state.hlod_budget_g_source == source);
+		CHECK(state.hlod_budget_g_bytes == old_g);
+		CHECK(state.hlod_budget_classes.g == old_g);
+		CHECK(state.device_vram_ledger.limit() == old_g);
+		CHECK(ledger.peak_bytes() > 0);
+		CHECK(ledger.peak_bytes() <= old_g);
+		if (!whole() || dark || state.hlod_budget_g_bytes != old_g) { continue; }
+
+		// Different, feasible reduction. Only retirement puts the route one byte over it.
+		// The hold must draw and expire, not latch a second refusal or free the bundle.
+		const int64_t fit_mb = int64_t(ledger.live_bytes() / MIB) + 2;
+		const uint64_t fit = uint64_t(fit_mb) * MIB;
+		const auto feasible = probe(fit_mb);
+		if (fit >= old_g || feasible.kind != WorldAdmission::WHOLE || feasible.classes.g != fit || feasible.drops_transparent_order ||
+				ledger.retiring_bytes() || ledger.live_bytes() > fit) { FAIL("missing retirement-only control"); return; }
+		const uint64_t held = state.hlod_frame_over_budget_held_frames;
+		state.hlod_route_ledger.retire_bytes(fit + 1 - ledger.live_bytes(), gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()));
+		settings.budget.set(fit_mb);
+		renderer->test_reset_hlod_route_peak();
+		int gaps = 0;
+		const auto resumed = TestGaussianSplatting::gs_pump_until([&]() {
+			if (!lit(render_frame(scene.tree, renderer, target, view))) { ++gaps; }
+			return ledger.retiring_bytes() == 0 && state.hlod_budget_g_bytes == fit && !state.hlod_frame_over_budget_held;
+		});
+		CHECK_MESSAGE(resumed.ready(), resumed.describe(), " ", state.hlod_reason);
+		CHECK(gaps == 0);
+		CHECK(state.hlod_frame_over_budget_held_frames > held);
+		CHECK(state.hlod_budget_change_refusals == refusals + 1);
+		CHECK(state.hlod_budget_readmissions == accepted + 1);
+		CHECK(state.hlod_budget_g_refused_setting_mb == -1);
+		CHECK(state.hlod_budget_classes.g == fit);
+		CHECK(state.device_vram_ledger.limit() == fit);
+		CHECK(ledger.total() <= fit);
+		CHECK(ledger.peak_bytes() == fit + 1);
+		CHECK(ledger.freed_bytes(RouteOwnedLedger::BUNDLE) == freed);
+		CHECK(whole());
+	}
+}
+
 // N-c4-3: route-owned bytes over G that the device has not yet freed (retiring) brake with FRAME_OVER_BUDGET and are held:
 // the current bundle is held (plan 5.2: held, p_allow_hold true, counted), and once the bytes retire the route is active again. The retiring bytes are
 // injected into the route's ledger (the same entry a release makes).
@@ -4317,6 +4456,102 @@ static Ref<GaussianSplatWorld> close_wall_world(uint32_t p_count) {
 	world.instantiate();
 	world->set_gaussian_data(data);
 	return world;
+}
+
+// #2063 as it comes up in a game: the record storage grows for a large view that is close to the world, nothing is grown by hand. The
+// budget is the lowest one whose price the world fits, and the route holds more than that. The world stays in every frame, and the same
+// budget is taken once the view needs less: also when it becomes smaller in the very frame in which the budget is lowered again.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a lower budget does not darken a whole world after a large close view (#2063)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	using namespace gs_hlod_budget;
+	settings.budget.set(0);
+	Scene scene(false, true);
+	scene.add_world(close_wall_world(256));
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	TestGaussianSplatting::GsTestPresentTarget large(Size2i(1920, 1080)), small(Size2i(640, 360));
+	if (renderer.is_null() || !large.is_valid() || !small.is_valid()) { FAIL("no renderer or no target"); return; }
+	View large_view(large), small_view(small);
+	large_view.scene.cam_projection.set_perspective(70.0f, 16.0f / 9.0f, 0.1f, 100.0f);
+	small_view.scene.cam_projection = large_view.scene.cam_projection;
+	View *view = &large_view;
+	auto &state = renderer->get_resource_state();
+	const auto &ledger = state.hlod_route_ledger;
+	const auto draws = [&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view->render);
+		advance_device_frame();
+		return state.hlod_frame_active && state.hlod_world_draw_records > 0;
+	};
+	int64_t mb = 0;
+	const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
+		if (!draws() || state.hlod_world_admission != WorldAdmission::WHOLE || state.hlod_streaming || ledger.retiring_bytes()) { return false; }
+		mb = 0;
+		while (++mb < 1024 && renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats(), mb).kind != WorldAdmission::WHOLE) {}
+		return ledger.live_bytes() > uint64_t(mb) * MIB;
+	});
+	if (!grown.ready()) { FAIL("the route never held more than the lowest budget of the world: ", mb, " MiB, live ", ledger.live_bytes(), ", ", state.hlod_reason, " ", grown.describe()); return; }
+	const uint64_t old_g = state.hlod_budget_g_bytes, refusals = state.hlod_budget_change_refusals;
+	const int window = int(rd->get_frame_delay()) + 2 + 2 * int(gs_hlod_route_policy::BRAKE_BACKOFF.max_wait);
+	const auto dark_frames = [&]() {
+		int dark = 0;
+		for (int i = 0; i < window; ++i) { dark += draws() ? 0 : 1; }
+		return dark;
+	};
+	MESSAGE("lowest budget ", mb, " MiB, live ", ledger.live_bytes() / MIB, " MiB, G ", old_g / MIB, " MiB");
+	settings.budget.set(mb);
+	const int dark_large = dark_frames();
+	CHECK_MESSAGE(dark_large == 0, "large view: ", dark_large, " of ", window, " frames dark, ", state.hlod_reason);
+	CHECK(state.hlod_budget_change_refusals == refusals + 1);
+	CHECK(state.hlod_budget_g_bytes == old_g);
+
+	settings.budget.set(0);
+	CHECK(draws());
+	view = &small_view;
+	settings.budget.set(mb);
+	const int dark_small = dark_frames();
+	CHECK_MESSAGE(dark_small == 0, "smaller view: ", dark_small, " of ", window, " frames dark, ", state.hlod_reason);
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == uint64_t(mb) * MIB, "the smaller view did not get the budget: G ", state.hlod_budget_g_bytes / MIB, " MiB, ", state.hlod_budget_change_last_refusal);
+	CHECK(ledger.total() <= state.hlod_budget_g_bytes);
+
+	// Two views of one frame that fill the grid of an earlier one in one direction each: it never counts as spare. A budget that does
+	// not fit is still refused, once, and not asked for again in every frame.
+	struct Pair {
+		const char *name;
+		Size2i first, second;
+	};
+	for (const Pair &pair : { Pair{ "two halves", Size2i(320, 360), Size2i(320, 360) }, Pair{ "a wide and a high view", Size2i(640, 180), Size2i(320, 360) } }) {
+		settings.budget.set(0);
+		for (int i = 0; i < 4; ++i) { CHECK(draws()); }
+		TestGaussianSplatting::GsTestPresentTarget first(pair.first), second(pair.second);
+		if (!first.is_valid() || !second.is_valid()) { FAIL("no target for ", pair.name); return; }
+		View views[] = { View(first), View(second) };
+		const auto dark_views = [&]() {
+			int dark = 0;
+			scene.tree->process(0.0);
+			for (View &each : views) {
+				renderer->render_scene_instance(&each.render);
+				dark += state.hlod_frame_active && state.hlod_world_draw_records > 0 ? 0 : 1;
+			}
+			advance_device_frame();
+			return dark;
+		};
+		int dark = 0;
+		for (int i = 0; i < 8; ++i) { dark += dark_views(); }
+		const Vector2i full(small.get_size());
+		if (state.hlod_view_extent.allocated != full || state.hlod_view_extent.drawn == full || state.hlod_budget_g_bytes != old_g) {
+			FAIL(pair.name, ": premise: grid ", String(state.hlod_view_extent.allocated), ", view ", String(state.hlod_view_extent.drawn), ", G ", state.hlod_budget_g_bytes);
+			return;
+		}
+		const uint64_t refused_before = state.hlod_budget_change_refusals;
+		settings.budget.set(1);
+		for (int i = 0; i < 4; ++i) { dark += dark_views(); }
+		const uint64_t refused_soon = state.hlod_budget_change_refusals - refused_before;
+		for (int i = 0; i < 40; ++i) { dark += dark_views(); }
+		CHECK_MESSAGE(refused_soon == 1, pair.name, ": ", refused_soon, " refusals in 4 frames");
+		CHECK_MESSAGE(state.hlod_budget_change_refusals == refused_before + 1, pair.name, ": ", state.hlod_budget_change_refusals - refused_before, " refusals in 44 frames");
+		CHECK_MESSAGE(dark == 0, pair.name, ": ", dark, " dark views, ", state.hlod_reason);
+		CHECK(state.hlod_budget_g_bytes == old_g);
+	}
 }
 
 // Leaves of the two +10 % window cases. The window has to be wider than their search resolution (16 KiB, about 6800 records
