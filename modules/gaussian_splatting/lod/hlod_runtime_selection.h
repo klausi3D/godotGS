@@ -17,7 +17,7 @@ namespace gs_hlod_runtime {
 // n + edge + q, with the area term q = footprint x f^2 x w x <1 / d^2> / s^2 (the footprint is the baked sum of a x b in m^2).
 // The bake stores no sum of a + b. For n equal square splats the edge term is exactly 2 sqrt(n q); a spread of sizes
 // lowers it (Cauchy: sum sqrt(a b) / s <= sqrt(n q)), elongated splats raise it, and a frustum that cuts the node lowers
-// all three terms. The factor is therefore empirical, between 0 and that 2 (#1734): with 1.25 the estimate stayed at 0.8 times
+// all three terms (ViewWindow below). The factor is therefore empirical, between 0 and that 2 (#1734): with 1.25 the estimate stayed at 0.8 times
 // the measured records or more; 0.5 and 1 did not. Not covered by any term: the low-pass filter widens each drawn splat to
 // a few pixels, and splats below the cull threshold cost nothing. ADR 6.5 has the data, the rejected forms and the limits.
 //
@@ -70,15 +70,104 @@ inline double view_angle_factor(const Plane *p_frustum) {
 inline double tile_coverage_records(double p_splats, double p_area_tiles) {
 	return p_splats + kRecordEdgeFactor * std::sqrt(p_splats * p_area_tiles) + p_area_tiles;
 }
+// p_area_limit: an upper bound of the area term q, if the caller has one (ViewWindow::bound()).
 inline double estimate_overlap_records(double p_splats, double p_footprint, double p_center_distance, double p_radius,
-		double p_focal_pixels, double p_tile_area, double p_view_angle_factor) {
-	return tile_coverage_records(p_splats, p_footprint * p_focal_pixels * p_focal_pixels * p_view_angle_factor / p_tile_area *
-					mean_inverse_square_distance(p_center_distance, p_radius));
+		double p_focal_pixels, double p_tile_area, double p_view_angle_factor, double p_area_limit = INFINITY) {
+	return tile_coverage_records(p_splats, MIN(p_area_limit, p_footprint * p_focal_pixels * p_focal_pixels * p_view_angle_factor / p_tile_area *
+					mean_inverse_square_distance(p_center_distance, p_radius)));
 }
 // One-route PR-9: an orthographic view has the same pixels per metre at every distance.
-inline double estimate_overlap_records_orthographic(double p_splats, double p_footprint, double p_pixels_per_metre, double p_tile_area) {
-	return tile_coverage_records(p_splats, p_footprint * p_pixels_per_metre * p_pixels_per_metre / p_tile_area);
+inline double estimate_overlap_records_orthographic(double p_splats, double p_footprint, double p_pixels_per_metre, double p_tile_area,
+		double p_area_limit = INFINITY) {
+	return tile_coverage_records(p_splats, MIN(p_area_limit, p_footprint * p_pixels_per_metre * p_pixels_per_metre / p_tile_area));
 }
+// The part of a node outside the image costs nothing (#1754). n and q above count the whole node, so the closer the camera came, the
+// more a node was priced for what lies beside the image, without limit: 14 times the records at 2.3 m of image height on a flat
+// world, 133 times at 0.3 m. The cut then stopped at coarse levels, or found none that fits. Two bounds from the node's box:
+//   q <= kViewMargin x footprint / A x (tiles of the image under the box),
+//   n in the image <= n x min(1, kViewMargin x the share of the box inside the image edge that cuts off most of it).
+// footprint / A is how many layers of splats lie on top of each other. A is the outline of the box along the view axis, which
+// grass or a cloud fills with splats that face the camera. It never counts for more than the largest side of the box: a surface inside is
+// that large. In a box thinner than its splats are wide they lie in its plane and look as narrow as the plane does, so the
+// layers of a flat piece of ground do not rise when it is seen from the side; A is not below kViewMinOutline of the largest side.
+// The margin stands for splats that are not spread evenly over the box. ADR 6.5 has the measurements and the limits.
+constexpr double kViewMargin = 2.0;
+constexpr double kViewMinOutline = 0.25;
+constexpr double kViewNearDepth = 0.1; // Of the box's half depth: no step when a box beside the camera comes into the image.
+struct ViewWindow {
+	double axis[3][3] = {}; // Right, up and backward of the view.
+	double low[2] = {}, high[2] = {}; // The image on the plane at distance 1 (perspective), or in metres from the camera.
+	double edge[4][3] = {}; // Outward normals of the edges, which a perspective camera lies on.
+	bool orthographic = false;
+	bool valid = false; // false: the planes are no rectangular view, and nothing is bounded.
+
+	ViewWindow(const Plane *p_frustum, const Vector3 &p_camera, bool p_orthographic) :
+			orthographic(p_orthographic) {
+		const Vector3 backward = p_frustum[0].normal;
+		const int positive[2] = { 4, 3 }, negative[2] = { 2, 5 }; // Right and left, top and bottom.
+		Vector3 directions[3] = { Vector3(), Vector3(), backward };
+		for (int i = 0; i < 2; ++i) {
+			const Vector3 &p = p_frustum[positive[i]].normal, &n = p_frustum[negative[i]].normal;
+			const double sine_p = double(p.dot(backward)), sine_n = double(n.dot(backward));
+			const double cosine_p = std::sqrt(1.0 - sine_p * sine_p), cosine_n = std::sqrt(1.0 - sine_n * sine_n);
+			if (!(cosine_p > 1.0e-4) || !(cosine_n > 1.0e-4)) { return; }
+			const Vector3 side = (p - backward * real_t(sine_p)) / real_t(cosine_p), other = (n - backward * real_t(sine_n)) / real_t(cosine_n);
+			if (!(side.dot(other) < -0.999f)) { return; }
+			directions[i] = side;
+			high[i] = orthographic ? -double(p_frustum[positive[i]].distance_to(p_camera)) : sine_p / cosine_p;
+			low[i] = orthographic ? double(p_frustum[negative[i]].distance_to(p_camera)) : -sine_n / cosine_n;
+			if (!(high[i] > low[i])) { return; }
+			for (int k = 0; k < 3; ++k) {
+				edge[2 * i][k] = p[k];
+				edge[2 * i + 1][k] = n[k];
+			}
+		}
+		if (!(std::fabs(directions[0].dot(directions[1])) < 1.0e-3f)) { return; }
+		for (int i = 0; i < 3; ++i) {
+			for (int k = 0; k < 3; ++k) { axis[i][k] = directions[i][k]; }
+		}
+		valid = true;
+	}
+	static double reach(const double *p_axis, const double *p_half) {
+		return std::fabs(p_axis[0]) * p_half[0] + std::fabs(p_axis[1]) * p_half[1] + std::fabs(p_axis[2]) * p_half[2];
+	}
+	static double dot(const double *p_a, const double *p_b) { return p_a[0] * p_b[0] + p_a[1] * p_b[1] + p_a[2] * p_b[2]; }
+	// For a box at p_center from the camera: r_splats is lowered to the splats in the image, and q's bound is returned. p_half
+	// are the half extents, p_rest those without a displacement margin: the box moves over the image, its splats stay as dense.
+	double bound(const double *p_center, const double *p_half, const double *p_rest, double p_footprint, double p_focal_pixels, double p_tile_area, double &r_splats) const {
+		const double sides[3] = { p_rest[1] * p_rest[2], p_rest[0] * p_rest[2], p_rest[0] * p_rest[1] };
+		const int thin = sides[0] > sides[1] ? (sides[0] > sides[2] ? 0 : 2) : (sides[1] > sides[2] ? 1 : 2);
+		if (!valid || !(sides[thin] > 0.0) || !(p_footprint > 0.0) || !(r_splats > 0.0)) { return INFINITY; }
+		const double facing = MIN(1.0, std::fabs(axis[2][thin]));
+		const double narrowed = MIN(1.0, facing + 2.0 * p_rest[thin] * std::sqrt(r_splats / p_footprint * (1.0 - facing * facing)));
+		const double outline = reach(axis[2], sides) / MAX(narrowed, 1.0e-9);
+		const double layers = p_footprint / (4.0 * MIN(sides[thin], MAX(outline, kViewMinOutline * sides[thin])));
+		const double middle_depth = -dot(axis[2], p_center), half_depth = reach(axis[2], p_half), least_depth = MAX(kViewNearDepth * half_depth, 1.0e-6);
+		const double far_depth = middle_depth + half_depth, near_depth = MAX(middle_depth - half_depth, least_depth);
+		double area = p_focal_pixels * p_focal_pixels / p_tile_area, share = 1.0;
+		if (!orthographic) { area *= CLAMP(far_depth / least_depth, 0.0, 1.0); } // Comes in from behind the camera.
+		for (int i = 0; i < 2; ++i) {
+			const double middle = dot(axis[i], p_center), half = reach(axis[i], p_half);
+			double from = middle - half, to = middle + half;
+			if (!orthographic && far_depth > 0.0) {
+				from /= from < 0.0 ? near_depth : far_depth;
+				to /= to > 0.0 ? near_depth : far_depth;
+			}
+			const double seen = MAX(0.0, MIN(to, high[i]) - MAX(from, low[i]));
+			area *= seen;
+			if (orthographic) {
+				share = MIN(share, seen / MAX(2.0 * reach(axis[i], p_rest), 1.0e-9));
+			} else {
+				for (int k = 2 * i; k < 2 * i + 2; ++k) {
+					const double depth = reach(edge[k], p_half);
+					share = MIN(share, CLAMP(0.5 - 0.5 * dot(edge[k], p_center) / MAX(depth, 1.0e-9), 0.0, 1.0));
+				}
+			}
+		}
+		r_splats *= MIN(1.0, kViewMargin * share);
+		return kViewMargin * layers * area;
+	}
+};
 // The factor on the footprint that keeps the estimate from falling when a displacement margin enlarges the ball from
 // p_rest_radius to p_radius: r^2 <1 / d^2> falls with x = D / r, so (p_radius / p_rest_radius)^2 suffices at every distance
 // and is exact in the centre.
