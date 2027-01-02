@@ -31,6 +31,7 @@ sys.path.insert(0, str(HERE))
 import dispatch_lane as lane  # noqa: E402
 import flythrough_controls as fc  # noqa: E402
 import flythrough_verdict as fv  # noqa: E402
+import probe_summary as ps  # noqa: E402
 import run_probe as rp  # noqa: E402
 from test_flythrough_verdict import _hlod_inputs, drop_window  # noqa: E402
 
@@ -201,7 +202,8 @@ def _hlod_run(control: Optional[str]) -> dict:
 
 
 class HlodControls(unittest.TestCase):
-    def run_all(self, summary_for, code: int = 0, resident: int = 100, warmed: Optional[list] = None) -> dict:
+    def run_all(self, summary_for, code: int = 0, resident: int = 100, warmed: Optional[list] = None,
+                route_budget_mb: int = 0) -> dict:
         def runner(cmd, **_kw):
             cid = cmd[cmd.index("--control") + 1]
             summary = summary_for(cid)
@@ -215,7 +217,41 @@ class HlodControls(unittest.TestCase):
             (tree / "world.gsplatworld").write_bytes(b"x")
             return fc.run_hlod_controls(["probe"], tree, Path(tmp) / "out", _hlod_inputs(), runner=runner,
                                         residency_probe=lambda path: (resident, 100),
-                                        warm=lambda files: (warmed if warmed is not None else []).append([p.name for p in files]) or 1)
+                                        warm=lambda files: (warmed if warmed is not None else []).append([p.name for p in files]) or 1,
+                                        route_budget_mb=route_budget_mb)
+
+    def test_a_control_under_another_memory_limit_is_invalid(self) -> None:
+        """#2051: every other value is the captured one, so the gate still ends with the expected tuple."""
+        def flown(record: Optional[dict]):
+            def summary_for(cid: str) -> dict:
+                summary = _hlod_run(cid)
+                diagnostics = summary["worlds"]["A"]["hlod"]["diagnostics"]
+                diagnostics.pop("route_budget", None)
+                if record is not None:
+                    diagnostics["route_budget"] = record
+                return summary
+            return summary_for
+        mib = 1024**2
+        good = ps.route_budget_record(4915, [[4915 * mib, "setting"]])
+        # The probe ends with 1 for a missed settle too, so its exit code proves nothing here.
+        for code in (0, 1):
+            self.assertEqual(self.run_all(flown(good), code=code, route_budget_mb=4915)["verdict"], "PASS")
+        bad = {
+            "the limit of the card": ps.route_budget_record(4915, [[6144 * mib, "device_limit"]]),
+            "the limit of the card, by chance the same": ps.route_budget_record(4915, [[4915 * mib, "device_limit"]]),
+            "not measured": ps.route_budget_record(4915, None),
+            "another request": ps.route_budget_record(6000, [[6000 * mib, "setting"]]),
+            "no request": ps.route_budget_record(0, [[4915 * mib, "setting"]]),
+            "no record": None,
+        }
+        for name, record in bad.items():
+            for code in (0, 1):
+                rep = self.run_all(flown(record), code=code, route_budget_mb=4915)
+                self.assertEqual(rep["verdict"], fv.INVALID, name)
+                self.assertEqual([(r["status"], r["forced"]) for r in rep["controls"]], [(fv.INVALID, False)] * 5, name)
+                self.assertTrue(all("route budget" in r["reason"] for r in rep["controls"]), name)
+            # Without a request the limit is the card's own, and the controls say nothing about it.
+            self.assertEqual(self.run_all(flown(record))["verdict"], "PASS", name)
 
     def test_each_control_fires_its_tuple(self) -> None:
         rep = self.run_all(_hlod_run)

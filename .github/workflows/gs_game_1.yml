@@ -9,6 +9,11 @@ on:
         description: Build the synthetic raw V4 T0 semantic cache if absent/stale
         type: boolean
         default: true
+      route_vram_budget_mb:
+        description: "Memory budget of the splat route in MiB for every arm (hlod/route_vram_budget_mb); 0 = the limit of the card. The run fails if it did not take effect"
+        required: false
+        type: string
+        default: "0"
 
 permissions:
   contents: read
@@ -102,6 +107,7 @@ jobs:
       DISABLE_VULKAN_OW_OVERLAY_LAYER: '1'
       NODEVICE_SELECT: '1'
       GS_GAME_PRIME: ${{ inputs.prime_world_cache }}
+      GS_GAME_ROUTE_BUDGET_MB: ${{ inputs.route_vram_budget_mb || '0' }}
     defaults:
       run:
         working-directory: repo
@@ -140,7 +146,7 @@ jobs:
         run: |
           PRIME=()
           if [ "$GS_GAME_PRIME" = "true" ]; then PRIME=(--prime-world-cache); fi
-          python3 tests/runtime/gs_game_1_lane.py --godot-binary bin/godot.linuxbsd.editor.x86_64 --cache-root /opt/actions-runner/godotgs-world-cache --out "$RUNNER_TEMP/gs-game-1" --job-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "${PRIME[@]}"
+          python3 tests/runtime/gs_game_1_lane.py --godot-binary bin/godot.linuxbsd.editor.x86_64 --cache-root /opt/actions-runner/godotgs-world-cache --out "$RUNNER_TEMP/gs-game-1" --job-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --route-vram-budget-mb "$GS_GAME_ROUTE_BUDGET_MB" "${PRIME[@]}"
       - name: Postflight - GPU contention verdict
         id: contention_postflight
         if: always()

@@ -2824,8 +2824,8 @@ class HlodProbe(unittest.TestCase):
         diag = extract(result, None, {})["diagnostics"]
         for key in ("hlod_route_owned_bytes", "hlod_bundle_device_bytes"):
             self.assertEqual(diag[key]["status"], ps.MISSING)
-        self.assertEqual(diag["configured_budget"]["value"], 4096 * 1024**2)
-        self.assertIn("vram_budget_mb", diag["configured_budget"]["source"])
+        self.assertEqual(diag["route_budget"]["status"], ps.MISSING)
+        self.assertIsNone(diag["route_budget"]["effective_bytes"])
         self.assertEqual(diag["hlod_ledger_limit_bytes"]["status"], ps.MISSING)
         result["final_render_stats"]["device_vram_ledger"] = {"limit_bytes": 321}
         native_budget = extract(result, None, {})["diagnostics"]["hlod_ledger_limit_bytes"]
@@ -2844,6 +2844,8 @@ class HlodProbe(unittest.TestCase):
         old = types.ModuleType("m32_base_probe")
         old.__file__ = str(HERE / "run_probe.py")
         exec(compile(code, old.__file__, "exec"), old.__dict__)
+        # #2051: the one setting that left the plan. The engine retired it; it changed nothing.
+        self.assertEqual(old.TUNED_SETTINGS.pop("rendering/gaussian_splatting/streaming/vram_budget_mb"), 4096)
         path = pp.resolve_path(manifest())
         plan = rp.path_plan(Path("world.gsplatworld"), path, 2)
         self.assertEqual(plan, old.path_plan(Path("world.gsplatworld"), path, 2))
@@ -2886,6 +2888,28 @@ class HlodProbe(unittest.TestCase):
         hlod = rp.path_plan(Path("world.gsplatworld"), path, 2, arm="hlod")
         self.assertIs(hlod.pop("shared_layers_t0"), True)
         self.assertEqual(hlod, plan)
+        budget = rp.path_plan(Path("world.gsplatworld"), path, 2, arm="hlod", route_budget_mb=4915)
+        self.assertEqual(budget["project_settings"], {**plan["project_settings"], ps.ROUTE_BUDGET_SETTING: 4915})
+
+    def test_the_route_budget_record_names_what_was_measured(self):
+        mib = 1024**2
+        for requested, observed, status, effective in (
+                (0, [[6000 * mib, "device_limit"]], ps.OK, 6000 * mib), (4915, [[4915 * mib, "setting"]], ps.OK, 4915 * mib),
+                (4915, [[6000 * mib, "device_limit"]], ps.FAIL, 6000 * mib), (4915, [[0, "setting"]], ps.FAIL, 0),
+                (4915, [[4915 * mib, "setting"], [6000 * mib, "device_limit"]], ps.FAIL, None),
+                (4915, [[4915 * mib, "device_limit"]], ps.INVALID, 4915 * mib),  # The device would have chosen it too.
+                (4915, [[4915 * mib, "setting"], [None, None]], ps.MISSING, None), (4915, [[None, "setting"]], ps.MISSING, None),
+                (4915, [[4915 * mib, None]], ps.MISSING, None), (4915, [], ps.MISSING, None), (4915, None, ps.MISSING, None),
+                (0, None, ps.MISSING, None), (0, [[1, "device_limit"], [2, "device_limit"]], ps.INVALID, None)):
+            with self.subTest(requested=requested, observed=observed):
+                record = ps.route_budget_record(requested, observed)
+                self.assertEqual((record["status"], record["effective_bytes"]), (status, effective))
+
+    def test_the_driver_records_the_limit_of_every_frame_that_the_route_drew(self):
+        text = (HERE / "probe_world.gd").read_text(encoding="utf-8")
+        block = text[text.index('if stats.get("hlod_active") == true:'):text.index('for key in ["hlod_route_owned_bytes"')]
+        self.assertIn('[stats.get("hlod_budget_g_bytes"), stats.get("hlod_budget_g_source")]', block)
+        self.assertIn('_shared_layers_peaks["route_budgets"].append(budget)', block)
 
     def test_driver_peak_collection_is_opt_in_and_preserves_absence(self):
         text = (HERE / "probe_world.gd").read_text()
@@ -3012,6 +3036,27 @@ class HlodProbe(unittest.TestCase):
             physical = json.loads((tmp / "good" / rp.SUMMARY_NAME).read_text())["worlds"]["A"]
             self.assertEqual(physical["hlod"]["route_evidence"]["status"], ps.OK)
             self.assertIs(physical["source_identity"]["verified"], True)
+            # #2051: a requested budget that the renderer did not use fails the run; an unproven one is no pass either.
+            mib = 1024**2
+            for requested, observed, code in (
+                    (4915, [[4915 * mib, "setting"]], rp.EXIT_OK), (4915, [[6144 * mib, "device_limit"]], rp.EXIT_FAIL),
+                    (4915, [[0, "setting"]], rp.EXIT_FAIL), (4915, None, rp.EXIT_INVALID),
+                    (4915, [[4915 * mib, "device_limit"]], rp.EXIT_INVALID), (0, [[6144 * mib, "device_limit"]], rp.EXIT_OK)):
+                with self.subTest(requested=requested, observed=observed), mock.patch.object(rp, "run_godot", return_value={
+                        **good, "result": {**result, "shared_layers_peaks": {"route_budgets": observed}}}) as run:
+                    self.assertEqual(rp.main([
+                        "--godot-binary", str(binary), "--world", f"A={tree}", "--arm", "hlod", "--world-manifest",
+                        f"A={source / rp.MANIFEST_NAME}", "--no-sweep", "--passes", "1", "--out", str(tmp / "budget"),
+                        *(["--route-vram-budget-mb", str(requested)] if requested else [])]), code)
+                    self.assertEqual(run.call_args.args[1]["project_settings"].get(ps.ROUTE_BUDGET_SETTING), requested or None)
+                    written = json.loads((tmp / "budget" / rp.SUMMARY_NAME).read_text())
+                    record = written["worlds"]["A"]["hlod"]["diagnostics"]["route_budget"]
+                    self.assertEqual((record["requested_mb"], record["observed"]), (requested, observed))
+                    self.assertEqual(any("route budget" in p for p in written["problems"]), code != rp.EXIT_OK)
+            with mock.patch.object(rp, "run_godot") as run:  # The flat arm has no such budget.
+                self.assertEqual(rp.main(["--godot-binary", str(binary), "--world", f"T0={tree}", "--no-sweep",
+                                          "--route-vram-budget-mb", "4915", "--out", str(tmp / "flat")]), rp.EXIT_NOT_RUN)
+                run.assert_not_called()
             foreign = {**good, "result": {**result, "loaded_file_sha256": digest}}
             with mock.patch.object(rp, "run_godot", return_value=foreign):
                 rp.main(["--godot-binary", str(binary), "--world", f"A={tree}", "--arm", "hlod", "--world-manifest",

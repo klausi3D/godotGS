@@ -22,7 +22,8 @@ What runs:
 
 1. **Fly-through, per world** (one Godot process): the ADR section 7.2 path,
    resolved against the world's manifest by probe_path.py, at the tuned settings
-   (G-c: 4M visible cap, 400 m far plane, 4096 MB budget, 480 chunks; 1920x1080,
+   (G-c: 4M visible cap, 400 m far plane, 480 chunks, the memory budget of the device
+   unless ``--route-vram-budget-mb`` asks for less; 1920x1080,
    vsync off, chunk-streaming route, quantized streaming off). Moving segments are
    paced by wall clock (pass A); stops and teleports pump until missing chunks = 0
    or a wall-clock deadline (pass B settle) and capture a checkpoint. A checkpoint
@@ -110,9 +111,7 @@ ASPECT = RESOLUTION[0] / RESOLUTION[1]
 TUNED_SETTINGS: Dict[str, object] = {
     "rendering/gaussian_splatting/streaming/route_policy": 1,
     "rendering/gaussian_splatting/instance_pipeline/enabled": True,
-    "rendering/gaussian_splatting/streaming/vram_budget_mb": 4096,
-    # 480 >= the largest needed set M1 tier A met (449, run 42427296940); the atlas pages
-    # still fit the 4096 MB budget (ADR G-c).
+    # 480 >= the largest needed set M1 tier A met (449, run 42427296940; ADR G-c).
     "rendering/gaussian_splatting/streaming/max_chunks_in_vram": 480,
     "rendering/gaussian_splatting/compression/per_chunk_quantization": 0,
 }
@@ -386,21 +385,22 @@ def trace_integrity(run: Dict[str, object]) -> Tuple[Optional[ps.Trace], Dict[st
 # --------------------------------------------------------------------------
 
 
-def control_settings(control: Optional[str]) -> Dict[str, object]:
-    """The tuned settings with a BV-13a control's overrides (flythrough_controls.HLOD_CONTROLS)."""
-    if control is None:
-        return dict(TUNED_SETTINGS)
-    return dict(TUNED_SETTINGS, **fc.definition(control).get("project_settings", {}))
+def control_settings(control: Optional[str], route_budget_mb: int = 0) -> Dict[str, object]:
+    """The tuned settings with the requested route budget (#2051; 0 = the device's, no setting) and a BV-13a
+    control's overrides (flythrough_controls.HLOD_CONTROLS)."""
+    budget = {ps.ROUTE_BUDGET_SETTING: route_budget_mb} if route_budget_mb else {}
+    overrides = {} if control is None else fc.definition(control).get("project_settings", {})
+    return dict(TUNED_SETTINGS, **budget, **overrides)
 
 
 def path_plan(world: Path, path: dict, passes: int, max_fps: int = 0, control: Optional[str] = None,
-              screenshots: Optional[dict] = None, *, arm: str = "flat") -> dict:
+              screenshots: Optional[dict] = None, *, arm: str = "flat", route_budget_mb: int = 0) -> dict:
     plan = {
         "schema": "godotgs-bv07-probe-plan/1",
         "mode": "path",
         "world": world.as_posix(),
         "resolution": list(RESOLUTION),
-        "project_settings": control_settings(control),
+        "project_settings": control_settings(control, route_budget_mb),
         "node": {"max_splat_count": TUNED_VISIBLE_CAP, "max_render_distance_m": TUNED_FAR_M},
         "camera": CAMERA,
         "first_pose": path["segments"][0]["pose"],
@@ -625,7 +625,7 @@ def screenshot_record(shots: object) -> Dict[str, object]:
     return rec
 
 
-def hlod_summary(result: dict, trace, run: dict) -> dict:
+def hlod_summary(result: dict, trace, run: dict, route_budget_mb: int = 0) -> dict:
     """Native route proof and diagnostics; no chunk oracle or acceptance substitution."""
     import shared_layers_t0 as shared
 
@@ -649,11 +649,7 @@ def hlod_summary(result: dict, trace, run: dict) -> dict:
             f"native {name} unavailable")
 
     diagnostics = {key: measured(peaks.get(key), key) for key in ("hlod_route_owned_bytes", "hlod_bundle_device_bytes")}
-    budget_key = "rendering/gaussian_splatting/streaming/vram_budget_mb"
-    diagnostics["configured_budget"] = {
-        "value": TUNED_SETTINGS[budget_key] * 1024**2, "unit": "bytes",
-        "source": f"run_probe.py:TUNED_SETTINGS[{budget_key}] (unchanged requested setting; not an HLOD G2a denominator)",
-    }
+    diagnostics["route_budget"] = ps.route_budget_record(route_budget_mb, peaks.get("route_budgets"))
     ledger = final.get("device_vram_ledger") or {}
     diagnostics["hlod_ledger_limit_bytes"] = {
         **measured(ledger.get("limit_bytes"), "device_vram_ledger.limit_bytes"),
@@ -1050,7 +1046,12 @@ def main(argv: Sequence[str]) -> int:
     ap.add_argument("--screenshot-moving-every", type=int, default=0, metavar="N",
                     help="also save a viewport PNG every N moving frames (0 = off, the measurement setting: "
                          "each capture stalls the frame it follows). Checkpoints are always captured.")
+    ap.add_argument("--route-vram-budget-mb", type=int, default=0, metavar="MIB",
+                    help=f"HLOD arm: {ps.ROUTE_BUDGET_SETTING} for the flight (0 = not set, the limit of the device). "
+                         "The run fails if the renderer did not use it")
     args = ap.parse_args(argv)
+    if args.route_vram_budget_mb < 0:
+        ap.error("--route-vram-budget-mb must be >= 0")
     if args.screenshot_moving_every < 0:
         ap.error("--screenshot-moving-every must be >= 0")
 
@@ -1061,7 +1062,7 @@ def main(argv: Sequence[str]) -> int:
         "report_only": True,
         "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "host": {"platform": platform.platform(), "python": platform.python_version()},
-        "settings": {"tuned": control_settings(args.control), "visible_cap": TUNED_VISIBLE_CAP, "far_m": TUNED_FAR_M,
+        "settings": {"tuned": control_settings(args.control, args.route_vram_budget_mb), "visible_cap": TUNED_VISIBLE_CAP, "far_m": TUNED_FAR_M,
                      "camera": CAMERA, "resolution": list(RESOLUTION), "settle_deadlines_s": SETTLE},
         "worlds": {},
         "problems": [],
@@ -1082,8 +1083,8 @@ def main(argv: Sequence[str]) -> int:
             summary["arm"] = "hlod"
             if set(worlds) != {"A"} or set(source_manifests) != {"A"} or not args.no_sweep or args.no_path:
                 raise ProbeError("NOT_RUN: HLOD requires A-only source/render maps, --no-sweep and the path", EXIT_NOT_RUN)
-        elif source_manifests or args.control is not None:
-            raise ProbeError("NOT_RUN: --world-manifest and the HLOD controls require --arm hlod", EXIT_NOT_RUN)
+        elif source_manifests or args.control is not None or args.route_vram_budget_mb:
+            raise ProbeError("NOT_RUN: --world-manifest, --route-vram-budget-mb and the HLOD controls require --arm hlod", EXIT_NOT_RUN)
         if not worlds:
             raise ProbeError("NOT_RUN: no --world given; there is nothing to probe", EXIT_NOT_RUN)
         if not args.godot_binary.is_file():
@@ -1151,13 +1152,14 @@ def main(argv: Sequence[str]) -> int:
                 ws["groundtruth"] = {"file": f"{tier}/{probe_groundtruth.GROUNDTRUTH_NAME}",
                                      "sha256": gt["groundtruth_sha256"]}
             shots = {"dir": (wout / SCREENSHOT_DIR).as_posix(), "moving_every_n": args.screenshot_moving_every}
-            run = run_godot(binary, path_plan(d / WORLD_NAME, path, args.passes, args.max_fps, args.control, shots, arm=args.arm),
+            run = run_godot(binary, path_plan(d / WORLD_NAME, path, args.passes, args.max_fps, args.control, shots, arm=args.arm,
+                                              route_budget_mb=args.route_vram_budget_mb),
                             wout / "path_run", args.timeout_s)
             ws["process"] = {k: run[k] for k in ("exit_code", "timed_out", "wall_s", "log")}
             ws["rss"] = run["rss"]
             res = run["result"] or {}
             if args.arm == "hlod":
-                ws["hlod"] = hlod_summary(res, None, run)
+                ws["hlod"] = hlod_summary(res, None, run, args.route_vram_budget_mb)
                 # The process hashes the file it flew; the tree manifest above names the plain world it was built from.
                 ws["source_identity"]["verified"] = res.get("loaded_file_sha256") == ws["world_file_sha256"]
                 if not ws["source_identity"]["verified"]:
@@ -1184,7 +1186,11 @@ def main(argv: Sequence[str]) -> int:
                 ws["flythrough"] = summarise_path(trace, run, path, gt, args.passes, None)
                 ws["flythrough"]["first_visible_ms"] = ps.first_visible(trace, res.get("start_usec"))
                 route_status = ws["hlod"]["route_evidence"]["status"]
-                ws["hlod"] = hlod_summary(res, trace, run)
+                ws["hlod"] = hlod_summary(res, trace, run, args.route_vram_budget_mb)
+                budget = ws["hlod"]["diagnostics"]["route_budget"]
+                if args.route_vram_budget_mb and budget["status"] != ps.OK:
+                    summary["problems"].append(f"{tier}: route budget {budget['status']}: {budget['reason']}")
+                    failed = failed or budget["status"] == ps.FAIL
                 if route_status != ps.OK:
                     ws["hlod"]["route_evidence"]["status"] = route_status
                 for key in ("expected_unique_upload_flat", "uploaded_vs_expected_unique"):

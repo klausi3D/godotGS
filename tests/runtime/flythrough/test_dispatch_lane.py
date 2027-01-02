@@ -2509,8 +2509,8 @@ class HlodAdmission(_CacheCase):
         return self.cli("cache-check", "--cache-root", str(self.cache), "--auto-tree",
                         "--publish-hlod-worlds", "--admission-id", "32:1")
 
-    def launch(self):
-        return self.cli("probe", "--godot-binary", str(self.binary), "--world-root", str(self.world_root),
+    def launch(self, *extra):
+        return self.cli("probe", *extra, "--godot-binary", str(self.binary), "--world-root", str(self.world_root),
                         "--cache-worlds", str(self.out / lane.CACHE_WORLDS_FILE),
                         "--admission-id", "32:1")
 
@@ -2661,6 +2661,23 @@ class HlodProbeStep(_CacheCase):
             record = self.fly(summary={"worlds": {"A": {"cold_pass_io": rp.cold_pass_io(driver)}}})
             self.assertIsNone(record["data"]["cache"]["cold_read_bytes"], passes)
 
+    def test_a_requested_route_budget_reaches_the_flight_and_its_controls(self) -> None:
+        flag = "--route-vram-budget-mb"
+        self.fly(summary={})
+        self.assertNotIn(flag, self.started[-1])
+        launch = self.launch
+        with mock.patch.object(self, "launch", lambda: launch(flag, "4915")):
+            self.fly(summary={})
+        self.assertEqual(self.arg(self.started[-1], flag), "4915")
+        for extra, want in (((), []), ((flag, "4915"), [flag, "4915"])):
+            with mock.patch.object(lane.fc, "run_hlod_controls", return_value={"verdict": "PASS", "reason": "", "controls": []}) as run, \
+                    mock.patch.object(lane, "controls", functools.partial(lane.controls, lock=self.lock)):
+                lane.main(["controls", "--repo", str(self.repo), "--godot-binary", str(self.binary), "--out", str(self.out),
+                           "--cache-worlds", str(self.out / lane.CACHE_WORLDS_FILE), "--admission-id", "32:1", *extra])
+            command = run.call_args.args[0]
+            self.assertEqual(command[command.index(flag):] if flag in command else [], want)
+            self.assertEqual(run.call_args.kwargs["route_budget_mb"], int(want[1]) if want else 0)
+
     def test_a_warm_tree_is_invalid_and_the_probe_never_starts(self) -> None:
         record = self.fly(resident=0.02, summary={})
         self.assertEqual((record["code"], record["status"], self.started), (lane.EXIT_INVALID, "INVALID", []))
@@ -2709,6 +2726,16 @@ class HlodWorkflow(D25AutoTreeWorkflow):
         present = {step.get("run") for step in _steps(_job_block(self.text, "flythrough"))}
         self.assertTrue({"python3 tests/ci/runner_disk_hygiene.py start",
                          "python3 tests/ci/runner_disk_hygiene.py finish"} <= present)
+
+    def test_the_route_budget_input_reaches_the_flight_and_its_controls(self):
+        block = self.text.split("      route_vram_budget_mb:\n", 1)[1].split("      scan_dir:", 1)[0]
+        self.assertIn('default: "0"', block)
+        job = _job_block(self.text, "flythrough")
+        self.assertIn("      BVW_ROUTE_BUDGET_MB: ${{ inputs.route_vram_budget_mb || '0' }}", [line.rstrip() for line in job])
+        for step in ("dispatch_lane.py probe ", "dispatch_lane.py controls "):
+            run = [s["run"] for s in _steps(job) if step in s.get("run", "")]
+            self.assertEqual(len(run), 1)
+            self.assertIn('--route-vram-budget-mb "$BVW_ROUTE_BUDGET_MB"', run[0])
 
     def test_the_schedule_flies_the_hlod_arm(self):
         weekly = self.selected(self.text, mode="", event="schedule")

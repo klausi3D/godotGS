@@ -896,10 +896,15 @@ def _host_cache_from_disk_step(out: Path) -> str:
         return wc.host_cache_label(None)
 
 
+def _route_budget_args(route_budget_mb: int) -> List[str]:
+    """#2051: the probe's option for a requested route budget; 0 leaves the budget to the device."""
+    return ["--route-vram-budget-mb", str(route_budget_mb)] if route_budget_mb else []
+
+
 def probe_hlod(
     repo: Path, godot_binary: Path, tier: str, out: Path, cache_worlds: Optional[Path],
     admission_id: Optional[str], runner: Runner = subprocess.run,
-    lock=None,
+    lock=None, route_budget_mb: int = 0,
 ) -> int:
     """Read-only Tier A render: re-admit under both locks, never generate a fallback."""
     data: dict = {"tier": tier, "arm": "hlod"}
@@ -943,7 +948,8 @@ def probe_hlod(
             probe_out = out / "probe"
             probe_out.mkdir(parents=True, exist_ok=True)
             cmd = [sys.executable, str(entry), "--godot-binary", str(godot_binary), "--arm", "hlod",
-                   "--world", f"A={tree}", "--world-manifest", f"A={source}", "--no-sweep", "--out", str(probe_out)]
+                   "--world", f"A={tree}", "--world-manifest", f"A={source}", "--no-sweep", "--out", str(probe_out),
+                   *_route_budget_args(route_budget_mb)]
             before = _children_read_bytes()
             rc = _run_logged(cmd, out / "logs" / "probe.log", runner, None)
             after = _children_read_bytes()
@@ -979,6 +985,7 @@ def controls(
     only: Optional[Sequence[str]] = None,
     lock: Callable[..., object] = wc.cache_lock,
     sha: Optional[str] = None,
+    route_budget_mb: int = 0,
 ) -> int:
     """The ADR 8.5 forcing controls on the Tier A tree this attempt admitted, after the cold probe.
 
@@ -1000,8 +1007,10 @@ def controls(
         with lock(root, False), lock(root / ".auto-tree-lock", False):  # type: ignore[operator]
             rep = fc.run_hlod_controls(
                 [sys.executable, str(entry), "--godot-binary", str(godot_binary), "--arm", "hlod", "--no-sweep",
-                 "--world", f"A={mapping['worlds']['A']}", "--world-manifest", f"A={mapping['source_manifests']['A']}"],
-                Path(mapping["worlds"]["A"]), out / "controls", base, runner=runner, only=only)
+                 "--world", f"A={mapping['worlds']['A']}", "--world-manifest", f"A={mapping['source_manifests']['A']}",
+                 *_route_budget_args(route_budget_mb)],
+                Path(mapping["worlds"]["A"]), out / "controls", base, runner=runner, only=only,
+                route_budget_mb=route_budget_mb)
         data = {
             "verdict": rep["verdict"],
             "controls": [{k: r.get(k) for k in ("control", "expected", "observed", "status", "reason")}
@@ -2223,6 +2232,7 @@ def _parser() -> argparse.ArgumentParser:
             p.add_argument("--admission-id", required=True)
             p.add_argument("--cache-worlds", type=Path, required=True,
                            help=f"the {CACHE_WORLDS_FILE} cache-check published: probe its tree, cold")
+            p.add_argument("--route-vram-budget-mb", type=int, default=0, help="see run_probe.py (0 = the device's limit)")
 
     p = sub.add_parser("controls")
     common(p, world=False)
@@ -2233,6 +2243,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--admission-id", required=True, help="the attempt that admitted the tree")
     p.add_argument("--only", action="append", choices=sorted(fc.HLOD_CONTROLS), default=None,
                    help="run only this control (repeatable; default: every control)")
+    p.add_argument("--route-vram-budget-mb", type=int, default=0, help="the budget of the flight the controls belong to")
 
     p = sub.add_parser("prime-cache")
     common(p, world=False)
@@ -2346,10 +2357,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.command == "generate":
         return generate(args.repo, args.godot_binary, args.tier, args.world_root, args.out, encoding=args.encoding)
     if args.command == "probe":
-        return probe_hlod(args.repo, args.godot_binary, args.tier, args.out, args.cache_worlds, args.admission_id)
+        return probe_hlod(args.repo, args.godot_binary, args.tier, args.out, args.cache_worlds, args.admission_id,
+                          route_budget_mb=args.route_vram_budget_mb)
     if args.command == "controls":
         return controls(args.repo, args.godot_binary, args.out, args.cache_worlds, args.admission_id, only=args.only,
-                        sha=os.environ.get("GITHUB_SHA"))
+                        sha=os.environ.get("GITHUB_SHA"), route_budget_mb=args.route_vram_budget_mb)
     if args.command == "summarize":
         env = os.environ.get("GITHUB_STEP_SUMMARY")
         meta = {

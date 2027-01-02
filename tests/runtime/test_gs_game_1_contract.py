@@ -109,7 +109,7 @@ class ContractTests(unittest.TestCase):
             sys.path.remove(str(here))
         return lane
 
-    def _execute_lane(self, lane, failing=None):
+    def _execute_lane(self, lane, failing=None, budget=0, used=None):
         """Run execute() with constructed arms; returns the arm calls and the written raw record."""
         import json
         calls = []
@@ -122,7 +122,8 @@ class ContractTests(unittest.TestCase):
             frames = [{"sample": i, "input_digest": f"pose-{i}", "frame": i + 1, "gpu_frame": i + 1, "gpu_frame_valid": True,
                        "frame_ms": 12.0 + offset + plan["dynamics"], "gpu_frame_ms": 4.0} for i in range(20)]
             return {"job_id": plan["job_id"], "run": name, "dynamics": plan["dynamics"], "frames": frames,
-                    "tests_enabled": True, "adapter": "RTX 3080", "rows": {"P1": {"arm": name}}}
+                    "tests_enabled": True, "adapter": "RTX 3080", "rows": {"P1": {"arm": name}},
+                    "route_budget": lane.probe_summary.route_budget_record(plan["route_vram_budget_mb"], (used or {}).get(name, used and used.get("")))}
 
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.object(lane, "run_arm", run_arm), \
@@ -132,7 +133,8 @@ class ContractTests(unittest.TestCase):
             binary = Path(temporary) / "godot"
             binary.write_bytes(b"")
             lane.execute(SimpleNamespace(out=out, job_id="job", godot_binary=binary, cache_root=Path(temporary) / "cache",
-                                         prime_world_cache=False, png_dir=Path(temporary) / "png"))
+                                         prime_world_cache=False, png_dir=Path(temporary) / "png",
+                                         route_vram_budget_mb=budget))
             raw = json.loads((out / "raw.json").read_text(encoding="utf-8"))
             verdict = json.loads((out / "verdict.json").read_text(encoding="utf-8"))
         return calls, raw, verdict
@@ -163,6 +165,59 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(verdict["rows"]["P2"]["state"], "NOT_RUN")
         self.assertIn("dynamics-off-2", verdict["rows"]["P2"]["measurement"]["reason"])
         self.assertIn("producer failed", raw["p2_repeats"]["dynamics-off-2"]["reason"])
+
+    def test_a_requested_route_budget_must_be_proven_in_every_arm(self):
+        """#2051. The limits are constructed; `used` maps an arm to what it saw, "" is every other arm."""
+        lane, mib = self._lane("game_lane_budget"), 1024 ** 2
+        asked, device = [[4915 * mib, "setting"]], [[6144 * mib, "device_limit"]]
+        for budget, used, state in ((4915, {"": asked}, "OK"), (4915, {"": device}, "FAIL"),
+                                    (4915, {"": asked, "control-W1": device}, "FAIL"), (4915, {"": None}, "NOT_RUN"),
+                                    (4915, {"": asked, "dynamics-off-2": None}, "NOT_RUN"),
+                                    (4915, {"": [[4915 * mib, "device_limit"]]}, "INVALID"), (0, {"": device}, None)):
+            with self.subTest(budget=budget, used=used):
+                _, raw, verdict = self._execute_lane(lane, budget=budget, used=used)
+                self.assertEqual((raw["route_vram_budget_mb"], verdict["route_budget"].get("state")), (budget, state))
+                if state not in (None, "OK"):
+                    self.assertEqual(verdict["state"], state)
+                self.assertEqual(len(verdict["route_budget"]["arms"]), len(lane.verdict.P2_RUNS) + len(lane.verdict.CONTROLLED))
+
+    def test_an_arm_without_its_requested_budget_is_no_evidence(self):
+        import json
+        lane, mib = self._lane("game_lane_budget_arm"), 1024 ** 2
+
+        def arm(requested, observed):
+            plan = {"job_id": "job", "control": "none", "dynamics": True, "route_vram_budget_mb": requested}
+
+            def run(cmd, log, runner, timeout):
+                self.assertEqual(json.loads((out / "runs/a/plan.json").read_text(encoding="utf-8"))["route_vram_budget_mb"], requested)
+                (out / "runs/a/raw.json").write_text(json.dumps({
+                    "completed": True, "job_id": "job", "run": "a", "control": "none", "dynamics": True, "sampling_only": False,
+                    "tests_enabled": True, "ledger_cap_verified": True, "rows": {"P1": {}}, "route_budgets": observed}), encoding="utf-8")
+                return 0
+            with tempfile.TemporaryDirectory() as temporary, mock.patch.object(lane.dispatch, "_run_logged", run), \
+                    mock.patch.object(lane.gpu_state, "Recorder", lambda output: contextlib.nullcontext()):
+                out = Path(temporary)
+                return lane.run_arm("godot", "project", plan, out, "a")
+        for requested, observed, rows, rejection in (
+                (4915, [[4915 * mib, "setting"]], {"P1": {}}, None), (0, [[6144 * mib, "device_limit"]], {"P1": {}}, None),
+                (4915, [[6144 * mib, "device_limit"]], {}, "FAIL"), (4915, None, {}, "MISSING"),
+                (4915, [[4915 * mib, "device_limit"]], {}, "INVALID")):
+            with self.subTest(requested=requested, observed=observed):
+                raw = arm(requested, observed)
+                self.assertEqual((raw["rows"], raw.get("rejection", "").split(":")[0] or None), (rows, rejection))
+
+    def test_the_route_budget_input_reaches_the_renderer_and_is_read_back(self):
+        text = (ROOT / ".github/workflows/gs_game_1.yml").read_text(encoding="utf-8")
+        workflow = yaml.safe_load(text)
+        self.assertEqual(workflow.get("on", workflow.get(True))["workflow_dispatch"]["inputs"]["route_vram_budget_mb"]["default"], "0")
+        self.assertEqual(workflow["jobs"]["gs-game-1-gpu"]["env"]["GS_GAME_ROUTE_BUDGET_MB"], "${{ inputs.route_vram_budget_mb || '0' }}")
+        self.assertIn('--route-vram-budget-mb "$GS_GAME_ROUTE_BUDGET_MB"', text)
+        run = self._harness_function("_run")
+        self.assertIn('settings["rendering/gaussian_splatting/hlod/route_vram_budget_mb"] = int(_plan["route_vram_budget_mb"])', run)
+        self.assertLess(run.index('hlod/route_vram_budget_mb"]'), run.index("_setting(key, settings[key])"))
+        sampling = self._harness_function("_sample_frames")
+        self.assertIn('[stats.get("hlod_budget_g_bytes"), stats.get("hlod_budget_g_source")]', sampling)
+        self.assertIn('_raw["route_budgets"] = route_budgets', sampling)
 
     def test_sampling_only_skips_nothing_before_or_inside_the_timing_pass(self):
         run = self._harness_function("_run")

@@ -615,6 +615,23 @@ def attempt(row, measurement, cap):
         return "INVALID", {"reason": str(exc)}
 
 
+def route_budget(record):
+    """#2051: the memory limit of the route in every arm. A requested one (`route_vram_budget_mb`) must be proven in all of
+    them (probe_summary.route_budget_record); an arm without its record is NOT_RUN. Without a request it is only reported."""
+    requested = record.get("route_vram_budget_mb") or 0
+    arms = {"subject": record.get("subject"), "dynamics-off": record.get("dynamics_off"), **(record.get("p2_repeats") or {}),
+            **{"control-" + row: arm for row, arm in (record.get("controls") or {}).items()}}
+    names = [name for name, _ in P2_RUNS] + ["control-" + row for row in CONTROLLED]
+    arms = {name: arm for name, arm in arms.items() if isinstance(arm, dict)}
+    budgets = {name: arms.get(name, {}).get("route_budget") or {} for name in names}
+    out = {"requested_mb": requested, "arms": {
+        name: {k: b.get(k) for k in ("status", "effective_bytes", "source", "reason")} for name, b in budgets.items()}}
+    if requested:
+        states = ["MISSING" if b.get("requested_mb") != requested else b.get("status") for b in budgets.values()]
+        out["state"] = next((s for s in ("FAIL", "INVALID") if s in states), "OK" if set(states) == {"OK"} else "NOT_RUN")
+    return out
+
+
 def verdict(record, expectations=None):
     if expectations is None:
         expectations = json.loads((HERE / "gs_game_1_expectations.json").read_text(encoding="utf-8"))
@@ -668,6 +685,8 @@ def verdict(record, expectations=None):
         elif control_state != "FAIL" and state not in ("NOT_RUN", "INVALID"):
             out.update(state="FAIL", reason="forcing control did not turn its own row red")
     states = [r["state"] for r in result["rows"].values()]
+    result["route_budget"] = route_budget(record)
+    states.append(result["route_budget"].get("state"))
     result["state"] = next((s for s in ("INVALID", "FAIL", "NOT_RUN") if s in states), MEASURED)
     return result
 
@@ -687,11 +706,18 @@ def clock_notes(record):
     return notes + [gpu_state.clock_text("P2", [v for mhz in clocks.values() for v in mhz], advice) + f" By run: {each}."]
 
 
+def budget_text(budget):
+    used = sorted({"not known" if arm["effective_bytes"] is None else f"{arm['effective_bytes'] / 1024 ** 2:.1f} MiB ({arm['source']})"
+                   for arm in budget["arms"].values()})
+    asked = f"{budget['requested_mb']} MiB requested, **{budget['state']}**" if budget["requested_mb"] else "none requested"
+    return f"Memory budget of the splat route: {asked}; the renderer used: {', '.join(used)}."
+
+
 def markdown(result):
     lines = ["# GS-GAME-1 — report-only", "", f"Hardware: {result['hardware']}",
              O6_LABEL, "", "This lane does not establish game alpha.",
              "P1 hard gate: p95 ≤ 25 ms; p99 ≤ 33.3 ms; max at spawn ≤ 50 ms. Target: p95 ≤ 16.7 ms.",
-             "", f"Report state: **{result['state']}**", "",
+             "", f"Report state: **{result['state']}**", "", budget_text(result["route_budget"]), "",
              "| Row | State | Control | ADR §7 threshold (verbatim) | Evidence |",
              "| --- | --- | --- | --- | --- |"]
     for row, value in result["rows"].items():
